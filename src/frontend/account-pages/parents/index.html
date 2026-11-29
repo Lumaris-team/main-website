@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr" data-auth-pending>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#080912">
+    <title>Lumaris — Parents</title>
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
+    <style>html[data-auth-pending] body { visibility: hidden; }</style>
+    <script type="module" src="/account-pages/init-auth.js"></script>
+    <script type="module" src="/lib/settings.js"></script>
+    <link rel="stylesheet" href="/pages/parents/style.css">
+    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261201-squircle"></script>
+  </head>
+  <body>
+    <site-navbar site="parents"></site-navbar>
+
+    <main class="parents">
+      <header class="p-hero">
+        <div class="hero-copy">
+          <p class="hero-eyebrow"><span class="pulse"></span><span id="dateLabel">—</span></p>
+          <h1>Espace <em>parents</em></h1>
+          <p class="hero-sub" id="heroSub">Vue en lecture seule de la scolarité.</p>
+        </div>
+      </header>
+
+      <!-- Onglets internes (miroir de la navbar) -->
+      <nav class="p-tabs" role="tablist">
+        <a class="p-tab" href="#tasks" data-tab="tasks" role="tab">Tâches</a>
+        <a class="p-tab" href="#notes" data-tab="notes" role="tab">Notes</a>
+      </nav>
+
+      <!-- ==================== TASKS ==================== -->
+      <section id="tab-tasks" class="p-panel" role="tabpanel">
+        <div class="kpi-grid" id="taskKpis">
+          <div class="kpi"><span class="kpi-label">À faire aujourd'hui</span><span class="kpi-value" id="kpiToday">—</span></div>
+          <div class="kpi"><span class="kpi-label">Révision estimée aujourd'hui</span><span class="kpi-value" id="kpiTodayTime">—</span></div>
+          <div class="kpi"><span class="kpi-label">Travail restant estimé</span><span class="kpi-value" id="kpiRemaining">—</span></div>
+          <div class="kpi"><span class="kpi-label">Terminées</span><span class="kpi-value" id="kpiDone">—</span></div>
+        </div>
+
+        <div class="p-cols">
+          <div class="p-card">
+            <h2 class="p-card-title">À faire <span class="p-card-hint" id="todayCount"></span></h2>
+            <div id="todayList" class="task-list"><p class="p-empty">Chargement…</p></div>
+          </div>
+          <div class="p-card">
+            <h2 class="p-card-title">Terminées <span class="p-card-hint">récemment</span></h2>
+            <div id="doneList" class="task-list"><p class="p-empty">Chargement…</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== NOTES ==================== -->
+      <section id="tab-notes" class="p-panel" role="tabpanel" hidden>
+        <div class="kpi-grid" id="notesKpis">
+          <div class="kpi"><span class="kpi-label">Moyenne générale</span><span class="kpi-value" id="kpiAvg">—</span></div>
+          <div class="kpi"><span class="kpi-label">Notes ce trimestre</span><span class="kpi-value" id="kpiCount">—</span></div>
+        </div>
+        <div id="periodsWrap"><p class="p-empty">Chargement des notes…</p></div>
+      </section>
+    </main>
+
+    <div id="tip" class="p-tip" hidden></div>
+    <script type="module" src="/pages/parents/script.js"></script>
+  </body>
+</html>

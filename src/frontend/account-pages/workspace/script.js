@@ -7,12 +7,13 @@ import {
   openTestSimulation, openExamPlan, openEditCourseModal,
   examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks, EXAM_PHASES,
 } from "./chapter-tools.js";
-import { renderTimetable, edtStats } from "./timetable.js";
+import { renderTimetable, edtStats, apiEd } from "./timetable.js";
+import { renderNotes, notesStats, setKnownSubjects } from "./notes.js";
 import { initDatePicker, setDayHeat, lumarisDateField, refreshDatePickerLabels, selectDate } from "./date-picker.js";
 import { showLoadingOverlay, hideLoadingOverlay } from "/lib/loading.js";
 import { lumarisAlert, lumarisConfirm, lumarisPrompt } from "/lib/dialog.js";
 import "/lib/select.js"; // auto-enhances every native <select> into a Lumaris dropdown
-import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock } from "./ed-blocks.js";
+import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, hwFields } from "./ed-blocks.js";
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
 
 // Single boot loading: the workspace owns the overlay from the very first
@@ -127,10 +128,14 @@ const state = {
   q: "",
   dayFilter: "",           // "YYYY-MM-DD" | "" — day selected in the general view
   attrFilter: null,        // { field, value, label } — quick filter set by clicking a chip
+  durFilter: "",           // "" | has | none | le30 | m30_90 | gt90 — duration filter
+  groupBy: localStorage.getItem("ws_groupBy") || "due",   // due|subject|priority|label|type|path|none
+  sortBy: localStorage.getItem("ws_sortBy") || "date",    // date|priority|title|recent
+  sortDir: localStorage.getItem("ws_sortDir") === "desc" ? -1 : 1,
   selected: null,            // { kind: "task"|"chapter", table?, row }
 };
 
-const section = () => (state.view === "timetable" ? "timetable" : SUBJECT_VIEWS.includes(state.view) ? "subjects" : "tasks");
+const section = () => (state.view === "timetable" ? "timetable" : state.view === "notes" ? "notes" : SUBJECT_VIEWS.includes(state.view) ? "subjects" : "tasks");
 const templateKind = () => (state.view === "subject" ? "chapter" : state.view === "subjects" ? "subject" : "task");
 
 const $ = (sel) => document.querySelector(sel);
@@ -211,6 +216,7 @@ function recurrenceHTML(entity) {
   const freq = entity?.frequency || rec.freq || "custom";
   const [th = "", tm = ""] = String(rec.time || "").split(":");
   const days = new Set((Array.isArray(rec.days) ? rec.days : []).map(Number));
+  const doms = new Set((Array.isArray(rec.doms) && rec.doms.length ? rec.doms : (rec.dom ? [rec.dom] : [])).map(Number));
   const anchor = entity?.remind_date ? new Date(entity.remind_date) : null;
 
   const seg = FREQ_OPTIONS.map((o) => `
@@ -233,12 +239,13 @@ function recurrenceHTML(entity) {
       ${cfg("weekly", `
         <div class="ws-fchips ws-rec-days">${REC_WEEKDAYS.map(([l, d]) => `
           <button type="button" class="ws-fchip${days.has(d) ? " is-sel" : ""}" data-wd="${d}">${l}</button>`).join("")}
-        </div>${timeRow()}`)}
+        </div>
+        <p class="ws-field-hint">Un ou plusieurs jours — tous cochés = chaque jour.</p>${timeRow()}`)}
       ${cfg("monthly", `
-        <div class="ws-rec-row">
-          <span class="ws-rec-lbl">Jour du mois</span>
-          <input type="number" min="1" max="31" data-rec-dom value="${rec.dom ?? ""}" placeholder="${anchor && !isNaN(anchor) ? anchor.getDate() : "ex. 15"}">
-        </div>${timeRow()}`)}
+        <div class="ws-fchips ws-rec-days">${Array.from({ length: 31 }, (_, i) => i + 1).map((n) => `
+          <button type="button" class="ws-fchip${doms.has(n) ? " is-sel" : ""}" data-dom="${n}">${n}</button>`).join("")}
+        </div>
+        <p class="ws-field-hint">Jours du mois — plusieurs sélectionnables. Le 31 est ramené au dernier jour des mois courts.</p>${timeRow()}`)}
       ${cfg("yearly", `
         <div class="ws-rec-row">
           <span class="ws-rec-lbl">Date</span>
@@ -294,7 +301,7 @@ const TASK_SECTIONS = [
     title: "Détails",
     fields: [
       { key: "text_body", label: "Corps", type: "textarea", rows: 5, placeholder: "Détails, instructions…" },
-      { key: "steps", label: "Étapes", type: "list", placeholder: "Une étape…" },
+      { key: "steps", label: "Étapes", type: "list", placeholder: "Une étape…", withDuration: true },
     ],
   },
   {
@@ -319,6 +326,7 @@ const TASK_SECTIONS = [
       { key: "remind_date", label: "Échéance", type: "datetime" },
       { key: "reminder", label: "Rappel", type: "reminder" },
       { key: "push_tasks", label: "Notifications push", type: "toggle" },
+      { key: "duration", label: "Durée estimée", type: "duration" },
       { key: "recurrence", label: "Récurrence", type: "recurrence", tables: REPEAT_TABLES },
       { key: "periods", label: "Périodes", type: "list", tables: REPEAT_TABLES, placeholder: "ex. 2026-01-05 → 2026-01-16" },
       { key: "excludes_periods", label: "Périodes exclues", type: "list", tables: REPEAT_TABLES, placeholder: "ex. vacances de février" },
@@ -475,9 +483,9 @@ function occursOnDate(rec, freq, anchor, d) {
     return days.includes(d.getDay());
   }
   if (freq === "monthly") {
-    const dom = rec?.dom || anchor.getDate();
+    const doms = Array.isArray(rec?.doms) && rec.doms.length ? rec.doms.map(Number) : [rec?.dom || anchor.getDate()];
     const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    return d.getDate() === Math.min(dom, dim);
+    return doms.some((dom) => d.getDate() === Math.min(dom, dim));
   }
   if (freq === "yearly") {
     const mo = rec?.month || anchor.getMonth() + 1;
@@ -547,6 +555,153 @@ const GROUP_DEFS = [
   ["later", "Plus tard"], ["nodate", "Sans date"], ["done", "Terminées"],
 ];
 
+// ================= Group / sort controls =================
+const GROUP_BY_OPTIONS = [
+  ["due", "Échéance"], ["subject", "Matière"], ["priority", "Priorité"],
+  ["label", "Étiquette"], ["type", "Type"], ["path", "Dossier"], ["none", "Aucun"],
+];
+const SORT_BY_OPTIONS = [
+  ["date", "Date"], ["priority", "Priorité"], ["title", "Titre"], ["recent", "Récent"],
+];
+// Sens par défaut de chaque tri : échéance et titre → croissant, priorité et
+// récent → décroissant.
+const SORT_DEFAULT_DIR = { date: 1, priority: -1, title: 1, recent: -1 };
+
+function persistGroupSort() {
+  try {
+    localStorage.setItem("ws_groupBy", state.groupBy);
+    localStorage.setItem("ws_sortBy", state.sortBy);
+    localStorage.setItem("ws_sortDir", state.sortDir === 1 ? "asc" : "desc");
+  } catch { /* private mode */ }
+}
+
+// Grouping key for attribute modes — returns {key,label,color} or null.
+function attrGroupOf({ row }) {
+  const id = (v) => Number(v) || 0;
+  switch (state.groupBy) {
+    case "subject": {
+      const sid = id(row.subject_id);
+      return { key: `s${sid}`, label: sid ? subjectName(sid) : "Sans matière" };
+    }
+    case "priority": {
+      const pid = id(row.priority_id);
+      const r = lookupRow("priorities", "priority_id", pid);
+      return { key: `p${pid}`, label: r?.name || (pid ? `Priorité ${pid}` : "Sans priorité"), color: r?.color || PRIORITY_COLORS[pid] || "" };
+    }
+    case "label": {
+      const lid = id(row.labels_id);
+      const r = lookupRow("labels", "label_id", lid);
+      return { key: `l${lid}`, label: r?.name || (lid ? `Étiquette ${lid}` : "Sans étiquette"), color: r?.color || "" };
+    }
+    case "type": {
+      const tid = id(row.type_id);
+      const r = lookupRow("types", "type_id", tid);
+      return { key: `t${tid}`, label: r?.name || (tid ? `Type ${tid}` : "Sans type"), color: r?.color || "" };
+    }
+    case "path": {
+      const p = row.path || "/";
+      const f = p !== "/" ? (state.meta.folders || []).find((x) => x.path === p) : null;
+      return { key: `d${p}`, label: f?.name || (p === "/" ? "Racine" : p) };
+    }
+    default:
+      return null;
+  }
+}
+
+// Sort key for an item — occKey (agenda occurrence day) wins over remind_date.
+function sortKeyOf(it) {
+  if (it.occKey) return it.occKey;
+  const iso = it.row.remind_date;
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  return isNaN(t) ? null : t;
+}
+
+function compareItems(a, b) {
+  const ra = a.row, rb = b.row;
+  let c = 0;
+  switch (state.sortBy) {
+    case "priority":
+      c = (Number(ra.priority_id) || 0) - (Number(rb.priority_id) || 0);
+      break;
+    case "title":
+      c = String(ra.title || "").localeCompare(String(rb.title || ""), "fr", { sensitivity: "base" });
+      break;
+    case "recent":
+      c = (Number(ra.task_id) || 0) - (Number(rb.task_id) || 0);
+      break;
+    default: { // date — items without a date always sink to the bottom
+      const da = sortKeyOf(a), db = sortKeyOf(b);
+      if (da == null && db == null) c = 0;
+      else if (da == null) return 1;
+      else if (db == null) return -1;
+      else c = da - db;
+    }
+  }
+  if (c === 0) c = (Number(ra.task_id) || 0) - (Number(rb.task_id) || 0);
+  return state.sortDir === 1 ? c < 0 : c > 0;
+}
+
+// Generic grouper used by renderTaskGroups: returns ordered [{key,label,color,items}].
+function groupItems(rows, view) {
+  const mode = state.groupBy;
+  const groups = new Map();
+  const push = (key, label, color, item) => {
+    if (!groups.has(key)) groups.set(key, { key, label, color: color || "", items: [] });
+    groups.get(key).items.push(item);
+  };
+
+  if (mode === "none") {
+    return [{ key: "all", label: "", color: "", items: rows.slice().sort(compareItems) }];
+  }
+
+  if (["subject", "priority", "label", "type", "path"].includes(mode)) {
+    for (const it of rows) {
+      const g = attrGroupOf(it) || { key: "none", label: "Sans catégorie" };
+      push(g.key, g.label, g.color, it);
+    }
+    // Alphabetical, "Sans …" last
+    return [...groups.values()].sort((a, b) => {
+      const ea = /^Sans|^Racine/.test(a.label), eb = /^Sans|^Racine/.test(b.label);
+      if (ea !== eb) return ea ? 1 : -1;
+      return a.label.localeCompare(b.label, "fr", { sensitivity: "base" });
+    });
+  }
+
+  // mode === "due" — echeance buckets (recurring keeps its kind:frequency
+  // buckets, trash keeps a single bucket, like before)
+  if (view === "trash") {
+    for (const it of rows) push("trash", "Supprimés récemment", "", it);
+    return [{ key: "trash", label: "Supprimés récemment", color: "", items: rows.slice().sort(compareItems) }];
+  }
+  if (view === "recurring") {
+    for (const it of rows) {
+      const kind = tableKind(it.table);
+      push(`${kind}:${it.row.frequency || "custom"}`, "", "", it);
+    }
+    return [...groups.values()].sort((a, b) => a.key.localeCompare(b.key)).map((g) => {
+      g.label = `${g.key.startsWith("event:") ? "Événements" : "Tâches"} · ${g.key.split(":")[1]}`;
+      g.items.sort(compareItems);
+      return g;
+    }).filter((g) => g.items.length);
+  }
+  for (const it of rows) {
+    const { row } = it;
+    const isRepRow = it.table.includes("repeat");
+    // Repeat rows are never globally "done" — bucket by their next pending
+    // occurrence instead of the (possibly old) remind_date anchor.
+    const bucket = !isRepRow && row.is_done ? "done" : dueBucket(isRepRow ? (row.next_date || row.remind_date) : row.remind_date);
+    push(bucket, "", "", it);
+  }
+  const order = GROUP_DEFS.map(([k]) => k);
+  return order.filter((k) => groups.has(k)).map((k) => {
+    const g = groups.get(k);
+    g.label = GROUP_DEFS.find(([x]) => x === k)?.[1] || k;
+    g.items.sort(compareItems);
+    return g;
+  }).filter((g) => g.items.length);
+}
+
 function fmtFilterDay(key) {
   const d = new Date(`${key}T12:00:00`);
   if (isNaN(d)) return key;
@@ -563,6 +718,30 @@ function fmtDate(iso) {
   if (d.toDateString() === now.toDateString()) return `Aujourd'hui · ${time}`;
   if (d.toDateString() === tomorrow.toDateString()) return `Demain · ${time}`;
   return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ` · ${time}`;
+}
+
+// Estimated work time stored as whole minutes (may exceed 60).
+function fmtDur(mins) {
+  const m = Math.round(Number(mins) || 0);
+  if (m <= 0) return "";
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (!h) return `${r}min`;
+  return r ? `${h}h${pad2(r)}` : `${h}h`;
+}
+const pad2 = (n) => String(n).padStart(2, "0");
+
+// Duration quick-filter buckets (minutes).
+const DUR_FILTERS = {
+  "": () => true,
+  has: (m) => m > 0,
+  none: (m) => !(m > 0),
+  le30: (m) => m > 0 && m <= 30,
+  m30_90: (m) => m > 30 && m <= 90,
+  gt90: (m) => m > 90,
+};
+function durMatch(row) {
+  return (DUR_FILTERS[state.durFilter] || DUR_FILTERS[""])(Number(row?.duration) || 0);
 }
 
 function subjectName(id) {
@@ -600,17 +779,25 @@ function attrFilterMatch(row) {
 const HEAT_WINDOW_DAYS = 730;
 
 function buildDayHeat() {
+  // Day → { n: task count, m: estimated minutes } — the picker colors days by
+  // workload (count + duration), not just headcount.
   const counts = new Map();
+  const bump = (key, mins = 0) => {
+    const e = counts.get(key) || { n: 0, m: 0 };
+    e.n += 1;
+    e.m += Math.max(0, Number(mins) || 0);
+    counts.set(key, e);
+  };
   const p2 = (n) => String(n).padStart(2, "0");
   const localKey = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-  const addDate = (d) => { const k = localKey(d); counts.set(k, (counts.get(k) || 0) + 1); };
-  const add = (iso) => {
+  const addDate = (d, mins = 0) => { const k = localKey(d); bump(k, mins); };
+  const add = (iso, mins = 0) => {
     const d = String(iso || "").slice(0, 10);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) counts.set(d, (counts.get(d) || 0) + 1);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) bump(d, mins);
   };
   for (const t of ["tasks", "events"]) {
     for (const r of state.tables[t] || []) {
-      if (r?.remind_date && !r.is_done) add(r.remind_date);
+      if (r?.remind_date && !r.is_done) add(r.remind_date, r.duration);
     }
   }
   const today = new Date();
@@ -620,18 +807,18 @@ function buildDayHeat() {
 
   const expandRepeat = (r) => {
     const anchor = r?.remind_date ? new Date(r.remind_date) : null;
-    if (!anchor || isNaN(anchor)) { if (r?.remind_date) add(r.remind_date); return; }
+    if (!anchor || isNaN(anchor)) { if (r?.remind_date) add(r.remind_date, r.duration); return; }
     anchor.setHours(0, 0, 0, 0);
 
     // Structured recurrence from additional_data.recurrence when available.
     const ad = parseMaybeJSON(r.additional_data);
     const rec = ad?.recurrence && typeof ad.recurrence === "object" && !Array.isArray(ad.recurrence) ? ad.recurrence : null;
     const freq = rec?.freq || String(r.frequency || "custom");
-    if (freq === "custom" || !freq) { addDate(anchor); return; }
+    if (freq === "custom" || !freq) { addDate(anchor, r.duration); return; }
 
     if (freq === "daily") {
       for (let d = new Date(anchor); d <= end; d.setDate(d.getDate() + 1)) {
-        if (d >= start) addDate(d);
+        if (d >= start) addDate(d, r.duration);
       }
       return;
     }
@@ -641,7 +828,7 @@ function buildDayHeat() {
         ? new Set(rec.days.map(Number))
         : new Set([anchor.getDay()]);
       for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-        if (d >= anchor && days.has(d.getDay())) addDate(d);
+        if (d >= anchor && days.has(d.getDay())) addDate(d, r.duration);
       }
       return;
     }
@@ -652,7 +839,7 @@ function buildDayHeat() {
         const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
         const day = Math.min(dom, dim);
         const occ = new Date(d.getFullYear(), d.getMonth(), day);
-        if (occ >= anchor && occ >= start && occ <= end) addDate(occ);
+        if (occ >= anchor && occ >= start && occ <= end) addDate(occ, r.duration);
         d.setMonth(d.getMonth() + 1);
       }
       return;
@@ -663,7 +850,7 @@ function buildDayHeat() {
       for (let y = anchor.getFullYear(); y <= end.getFullYear() + 1; y++) {
         const dim = new Date(y, mo, 0).getDate();
         const occ = new Date(y, mo - 1, Math.min(dy, dim));
-        if (occ >= anchor && occ >= start && occ <= end) addDate(occ);
+        if (occ >= anchor && occ >= start && occ <= end) addDate(occ, r.duration);
       }
     }
   };
@@ -687,6 +874,7 @@ async function loadAll() {
     state.tables = tasksResp?.tables || {};
     state.subjects = subjectsResp?.subjects || [];
     state.chapters = subjectsResp?.chapters || [];
+    setKnownSubjects(state.subjects.map((s) => s.subject_name));
     state.meta = metaResp?.meta || {};
     state.templates = { task: [], subject: [], chapter: [] };
     for (const t of tplResp?.templates || []) {
@@ -711,7 +899,7 @@ function renderAll() {
 function renderChrome() {
   const titles = {
     subjects: "Matières", subject: state.currentSubject?.subject_name || "Matière",
-    timetable: "Emploi du temps",
+    timetable: "Emploi du temps", notes: "Notes",
     all: "Toutes", recurring: "Récurrentes", events: "Événements", afterclass: "Après-cours", trash: "Corbeille",
   };
   $("#pageTitle").textContent = titles[state.view] || "Workspace";
@@ -726,10 +914,13 @@ function renderChrome() {
   taskTabs.hidden = !isTasks;
   // Templates / search / new button are task-subject only
   const isTimetable = section() === "timetable";
-  $("#templateMenu").style.display = isTimetable ? "none" : "";
+  const isNotes = section() === "notes";
+  $("#templateMenu").style.display = isTimetable || isNotes ? "none" : "";
   $(".ws-search").style.display = isTimetable ? "none" : "";
   const dayBtn = document.querySelector(".ws-dayfilter");
   if (dayBtn) dayBtn.style.display = section() === "tasks" ? "" : "none";
+  const gsControls = document.querySelector(".ws-gs-controls");
+  if (gsControls) gsControls.style.display = isTasks ? "" : "none";
   const dayLbl = $("#dayFilterLabel");
   if (dayLbl) {
     dayLbl.textContent = state.dayFilter ? fmtFilterDay(state.dayFilter) : "Jour";
@@ -778,7 +969,10 @@ function renderChrome() {
 
   // Contextual primary actions visibility
   $("#newBtn").textContent = state.view === "subject" ? "＋ Chapitre" : state.view === "subjects" ? "＋ Matière" : "＋ Nouveau";
-  $("#newBtn").style.display = ["trash", "timetable"].includes(state.view) ? "none" : "";
+  const newHidden = ["trash", "timetable", "notes"].includes(state.view);
+  $("#newBtn").style.display = newHidden ? "none" : "";
+  const ng = $("#newGroup");
+  if (ng) ng.style.display = newHidden ? "none" : "";
 }
 
 // ================= Stats =================
@@ -792,6 +986,8 @@ function renderStats() {
   if (state.view === "timetable") {
     const stats = edtStats();
     html = stats || [["…", "emploi du temps"]];
+  } else if (state.view === "notes") {
+    html = notesStats() || [["…", "notes"]];
   } else if (state.view === "subjects") {
     const chapters = state.chapters.length;
     html = [[state.subjects.length, "matières"], [chapters, "chapitres"]];
@@ -799,8 +995,12 @@ function renderStats() {
     const chs = chaptersOf(state.currentSubject.subject_id);
     html = [[chs.length, "chapitres"], [chs.filter((c) => c.body).length, "avec cours"]];
   } else {
-    const repeat = (state.tables.repeat_tasks || []).length + (state.tables.repeat_events || []).length;
-    html = [[pending.length, "à faire"], [today, "aujourd'hui"], [overdue, "en retard"], [repeat, "récurrentes"], [trash, "corbeille"]];
+    const repeatRows = [...(state.tables.repeat_tasks || []), ...(state.tables.repeat_events || [])];
+    const todayKey = dayKeyOf(new Date());
+    const repsPending = repeatRows.filter((r) => r.next_date);
+    const repToday = repsPending.filter((r) => r.next_date === todayKey).length;
+    const repOverdue = repsPending.filter((r) => r.next_date < todayKey).length;
+    html = [[pending.length + repsPending.length, "à faire"], [today + repToday, "aujourd'hui"], [overdue + repOverdue, "en retard"], [repeatRows.length, "récurrentes"], [trash, "corbeille"]];
   }
   $("#statsBar").innerHTML = html.map(([n, l]) => `<span class="ws-stat"><b>${n}</b>${l}</span>`).join("");
 }
@@ -810,9 +1010,14 @@ function renderContent() {
   $("#taskGroups").innerHTML = "";
   $("#subjectGrid").hidden = state.view !== "subjects";
   $("#timetableView").hidden = state.view !== "timetable";
+  $("#notesView").hidden = state.view !== "notes";
   if (state.view === "timetable") {
     $("#emptyState").hidden = true;
     return renderTimetable();
+  }
+  if (state.view === "notes") {
+    $("#emptyState").hidden = true;
+    return renderNotes(state.q);
   }
   if (state.view === "subjects") return renderSubjects();
   if (state.view === "subject") return renderSubjectDetail();
@@ -989,6 +1194,7 @@ function rowsForView() {
       if (!matchesQText(row.title, row.text_body, row.subject_id ? subjectName(row.subject_id) : "", row.path, row.comments)) continue;
       if (view.filter && !view.filter(row)) continue;
       if (!attrFilterMatch(row)) continue;
+      if (!durMatch(row)) continue;
       if (state.dayFilter && state.view === "recurring" && !rowOccursOn(row, t, state.dayFilter)) continue;
       rows.push({ table: t, row });
     }
@@ -1026,6 +1232,7 @@ function renderDayAgenda() {
       if (!matchesQText(row.title, row.text_body, row.subject_id ? subjectName(row.subject_id) : "", row.path, row.comments)) continue;
       if (TASK_VIEWS[state.view].filter && !TASK_VIEWS[state.view].filter(row)) continue;
       if (!attrFilterMatch(row)) continue;
+      if (!durMatch(row)) continue;
       const keys = occurrenceDaysInWindow(row, t, winStart, winEnd);
       if (!keys.length) {
         groups.get("nodate").push({ table: t, row });
@@ -1057,7 +1264,7 @@ function renderDayAgenda() {
   };
 
   groupsEl.innerHTML = AGENDA_ORDER.filter((k) => groups.get(k).length).map((k) => {
-    const items = groups.get(k).slice().sort((a, b) => (a.occKey || "9999").localeCompare(b.occKey || "9999"));
+    const items = groups.get(k).slice().sort(compareItems);
     return `
       <div class="ws-group">
         <div class="ws-group-head"><span>${esc(labels[k])}</span><span class="ws-group-count">${items.length}</span></div>
@@ -1077,34 +1284,13 @@ function renderTaskGroups() {
     return showEmpty(state.q ? "Aucun résultat" : t, state.q ? `Rien ne correspond à « ${state.q} ». ` : s);
   }
 
-  const groups = new Map();
-  for (const item of rows) {
-    const kind = tableKind(item.table);
-    let bucket;
-    if (state.view === "trash") bucket = "trash";
-    else if (state.view === "recurring") bucket = `${kind}:${item.row.frequency || "custom"}`;
-    else if (item.row.is_done) bucket = "done";
-    else bucket = dueBucket(item.row.remind_date);
-    if (!groups.has(bucket)) groups.set(bucket, []);
-    groups.get(bucket).push(item);
-  }
+  const groups = groupItems(rows, state.view);
 
-  const order = state.view === "recurring"
-    ? [...groups.keys()].sort()
-    : state.view === "trash" ? ["trash"] : GROUP_DEFS.map(([k]) => k);
-
-  groupsEl.innerHTML = order.filter((k) => groups.has(k)).map((k) => {
-    const items = groups.get(k);
-    const label = state.view === "recurring"
-      ? `${k.startsWith("event:") ? "Événements" : "Tâches"} · ${k.split(":")[1]}`
-      : state.view === "trash" ? "Supprimés récemment"
-      : (GROUP_DEFS.find(([g]) => g === k)?.[1] || k);
-    return `
+  groupsEl.innerHTML = groups.map((g) => `
       <div class="ws-group">
-        <div class="ws-group-head"><span>${esc(label)}</span><span class="ws-group-count">${items.length}</span></div>
-        <div class="ws-group-items">${items.map((it) => taskRowHTML(it)).join("")}</div>
-      </div>`;
-  }).join("");
+        ${g.label ? `<div class="ws-group-head"><span>${g.color ? `<i class="ws-group-dot" style="background:${esc(g.color)}"></i>` : ""}${esc(g.label)}</span><span class="ws-group-count">${g.items.length}</span></div>` : ""}
+        <div class="ws-group-items">${g.items.map((it) => taskRowHTML(it)).join("")}</div>
+      </div>`).join("");
 
   bindTaskRowEvents(groupsEl);
 }
@@ -1121,9 +1307,14 @@ function bindTaskRowEvents(groupsEl) {
     });
     const check = el.querySelector(".ws-task-check");
     check?.addEventListener("click", async () => {
-      const { table, id } = el.dataset;
+      const { table, id, occ } = el.dataset;
       check.classList.add("spin");
-      try { await apiTasks("toggle", { table, task_id: Number(id) }); await loadAll(); }
+      try {
+        const payload = { table, task_id: Number(id), today: dayKeyOf(new Date()) };
+        if (occ) payload.date = occ;
+        await apiTasks("toggle", payload);
+        await loadAll();
+      }
       catch (e) { toast(e.message); check.classList.remove("spin"); }
     });
     const del = el.querySelector(".ws-task-del");
@@ -1210,9 +1401,17 @@ function tableKind(table) {
 }
 
 function taskRowHTML({ table, row, occKey }) {
-  const done = !!row.is_done;
-  const isTrash = table.startsWith("trash_");
   const isRepeat = table.includes("repeat");
+  // Repeat rows track done state per occurrence day (done_dates JSON) — a row
+  // is "done" only for the occurrence being displayed (occKey), or today in
+  // plain lists. next_date is the nearest occurrence still to do.
+  const doneSet = isRepeat
+    ? new Set((() => { const p = parseMaybeJSON(row.done_dates); return Array.isArray(p) ? p.map(String) : []; })())
+    : null;
+  const done = isRepeat
+    ? (occKey ? doneSet.has(occKey) : doneSet.has(dayKeyOf(new Date())))
+    : !!row.is_done;
+  const isTrash = table.startsWith("trash_");
   const isEvent = tableKind(table) === "event";
   // In agenda mode occKey is the actual occurrence day (may differ from the
   // recurrence anchor remind_date); elsewhere it's undefined → remind_date.
@@ -1231,9 +1430,15 @@ function taskRowHTML({ table, row, occKey }) {
   const stepsCount = jsonCount(row.steps);
   const edCount = (() => { const ad = parseMaybeJSON(row.additional_data); return Array.isArray(ad?.ed_blocks) ? ad.ed_blocks.length : 0; })();
   const showKind = ["all", "recurring", "trash"].includes(state.view);
-  // A recurring row can only be checked/unchecked on its actual occurrence
-  // day — i.e. when the day filter is today (or unset). Other days are view-only.
-  const recLocked = isRepeat && !!state.dayFilter && state.dayFilter !== dayKeyOf(new Date());
+  // A recurring row can only be checked on its nearest pending occurrence
+  // (next_date) — occurrences must be validated in order — and unchecked on
+  // any already-done occurrence. A next_date already in the past (stale UTC
+  // pointer) means nothing is pending until the cron refreshes it.
+  const nextDate = String(row.next_date || "");
+  const hasPending = nextDate >= dayKeyOf(new Date());
+  const recCheckable = !isRepeat || (occKey
+    ? (doneSet.has(occKey) || (hasPending && occKey === nextDate))
+    : hasPending);
 
   // Attribute chips — colored lookups (labels, flags, methods, type, attention, path).
   const labelRow = lookupRow("labels", "label_id", row.labels_id);
@@ -1274,11 +1479,12 @@ function taskRowHTML({ table, row, occKey }) {
     edCount ? go("detail", `ED ${edCount}`, { cls: "ws-chip-ed", title: `${edCount} interaction${edCount > 1 ? "s" : ""} ÉcoleDirecte — ouvrir le détail` }) : "",
     row.remind ? go("detail", "🔔", { cls: "ws-chip-remind", title: "Rappel actif — ouvrir le détail" }) : "",
     row.push_tasks ? go("detail", "📲", { cls: "ws-chip-push", title: "Notification push — ouvrir le détail" }) : "",
+    row.duration ? go("detail", `⏱ ${fmtDur(row.duration)}`, { cls: "ws-chip-dur", title: `Durée estimée ${fmtDur(row.duration)} — ouvrir le détail` }) : "",
   ].join("");
 
   return `
-    <div class="ws-task ${done ? "is-done" : ""} ${isTrash ? "is-trash" : ""}" data-table="${table}" data-id="${row.task_id}" ${priColor ? `style="--pri:${priColor}"` : ""}>
-      <button class="ws-task-check ${done ? "is-done" : ""} ${recLocked ? "is-locked" : ""}" type="button" ${recLocked ? "disabled" : ""} title="${recLocked ? "Récurrente — cochable uniquement le jour de l'occurrence" : done ? "Marquer à faire" : "Marquer comme fait"}">${done ? "✓" : ""}</button>
+    <div class="ws-task ${done ? "is-done" : ""} ${isTrash ? "is-trash" : ""}" data-table="${table}" data-id="${row.task_id}" data-occ="${occKey || ""}" ${priColor ? `style="--pri:${priColor}"` : ""}>
+      <button class="ws-task-check ${done ? "is-done" : ""} ${recCheckable ? "" : "is-locked"}" type="button" ${recCheckable ? "" : "disabled"} title="${!recCheckable ? "Récurrente — seule la prochaine occurrence est cochable" : done ? "Marquer à faire" : "Marquer comme fait"}">${done ? "✓" : ""}</button>
       <div class="ws-task-main">
         <div class="ws-task-title">${esc(row.title || "Sans titre")}</div>
         ${row.text_body ? `<div class="ws-task-sub">${esc(String(row.text_body).slice(0, 90))}${String(row.text_body).length > 90 ? "…" : ""}</div>` : ""}
@@ -1332,10 +1538,14 @@ function detailConfig() {
     return {
       titleKey: "title",
       sections: TASK_SECTIONS,
-      isDone: !!sel.row.is_done,
+      isDone: sel.table.includes("repeat") ? false : !!sel.row.is_done,
       isTrash,
       deleteLabel: isTrash ? "Supprimer définitivement" : "Mettre à la corbeille",
-      badges: [sel.table.replace("_", "-"), sel.row.is_done ? "fait" : "à faire", sel.row.frequency ? `↻ ${sel.row.frequency}` : "", sel.row.linked_action ? `→ ${sel.row.linked_action}` : "", sel.row.after_class ? "après-cours" : ""].filter(Boolean),
+      badges: [sel.table.replace("_", "-"),
+        sel.table.includes("repeat")
+          ? (sel.row.next_date ? `prochaine occurrence ${sel.row.next_date}` : "aucune occurrence à venir")
+          : (sel.row.is_done ? "fait" : "à faire"),
+        sel.row.frequency ? `↻ ${sel.row.frequency}` : "", sel.row.linked_action ? `→ ${sel.row.linked_action}` : "", sel.row.after_class ? "après-cours" : ""].filter(Boolean),
     };
   }
   // chapter
@@ -1367,8 +1577,10 @@ function renderDetail() {
   $("#dTitle").value = row[cfg.titleKey] || "";
   const doneBtn = $("#dToggleDone");
   doneBtn.style.display = cfg.showDoneToggle === false ? "none" : "";
-  doneBtn.textContent = row.is_done ? "↺" : "✓";
-  doneBtn.classList.toggle("is-done", !!row.is_done);
+  const isRepDetail = sel.table.includes("repeat");
+  doneBtn.textContent = isRepDetail ? (row.next_date ? "✓" : "—") : (row.is_done ? "↺" : "✓");
+  doneBtn.classList.toggle("is-done", !isRepDetail && !!row.is_done);
+  doneBtn.disabled = isRepDetail && !row.next_date;
   $("#dDelete").textContent = cfg.deleteLabel;
   $("#dDelete").classList.toggle("is-danger", cfg.isTrash);
   $("#dBadges").innerHTML = cfg.badges.map((b) => `<span class="ws-badge">${esc(b)}</span>`).join("");
@@ -1514,6 +1726,17 @@ function fieldHTML(f, value, ctx = {}) {
         <span class="ws-field-label">${esc(f.label)}</span>
         ${input}
       </div>`;
+  } else if (f.type === "duration") {
+    const mins = value === null || value === undefined || value === "" ? null : Math.round(Number(value));
+    const has = mins !== null && Number.isFinite(mins) && mins > 0;
+    input = `
+      <div class="ws-dur">
+        <input type="number" id="${id}_h" min="0" max="999" step="1" value="${has ? Math.floor(mins / 60) : ""}" placeholder="0">
+        <span class="ws-dur-sep">h</span>
+        <input type="number" id="${id}_m" min="0" max="59" step="1" value="${has ? mins % 60 : ""}" placeholder="0">
+        <span class="ws-dur-sep">min</span>
+      </div>
+      <span class="ws-field-hint">Temps de travail estimé — facultatif.</span>`;
   } else if (f.type === "list") {
     const p = parseMaybeJSON(value);
     let items = Array.isArray(p) ? p : null;
@@ -1521,11 +1744,18 @@ function fieldHTML(f, value, ctx = {}) {
       const t = toLines(value).trim();
       items = t ? t.split("\n").map((s) => s.trim()).filter(Boolean) : [];
     }
-    items = items.map((x) => (typeof x === "string" ? x : JSON.stringify(x)));
-    if (!items.length) items = [""];
+    // Steps may carry a per-item duration: { t: "texte", m: minutes }.
+    items = items.map((x) => {
+      if (x && typeof x === "object" && !Array.isArray(x)) {
+        return { text: String(x.t ?? x.text ?? ""), mins: Number(x.m) > 0 ? Math.round(Number(x.m)) : null };
+      }
+      return { text: typeof x === "string" ? x : JSON.stringify(x), mins: null };
+    });
+    if (!items.length) items = [{ text: "", mins: null }];
     input = `<div class="ws-list" data-list="${f.key}">${items.map((v) => `
-      <div class="ws-list-row">
-        <input type="text" value="${esc(v)}" placeholder="${esc(f.placeholder || "")}">
+      <div class="ws-list-row${f.withDuration ? " has-dur" : ""}">
+        <input type="text" value="${esc(v.text)}" placeholder="${esc(f.placeholder || "")}">
+        ${f.withDuration ? `<input type="number" class="ws-list-min" data-list-min min="0" max="9999" step="1" value="${v.mins ?? ""}" placeholder="min" title="Durée estimée de cette étape (minutes)">` : ""}
         <button type="button" class="ws-icon-btn" data-list-del title="Retirer">✕</button>
       </div>`).join("")}
       <button type="button" class="ws-list-add" data-list-add>＋ Ajouter</button>
@@ -1637,9 +1867,20 @@ function collectFields(sections, titleKey, titleEl, root = document, prev = {}) 
       if (f.type === "list") {
         const listEl = root.querySelector(`[data-list="${f.key}"]`);
         if (!listEl) continue; // field filtered out for this table — keep stored value
-        const rows = [...listEl.querySelectorAll(".ws-list-row input")]
-          .map((i) => i.value.trim()).filter(Boolean);
+        const withDur = !!listEl.querySelector("[data-list-min]");
+        const rows = [...listEl.querySelectorAll(".ws-list-row")].map((r) => {
+          const text = r.querySelector("input[type='text']")?.value.trim() || "";
+          if (!withDur) return text;
+          const m = Number(r.querySelector("[data-list-min]")?.value);
+          return m > 0 ? { t: text, m: Math.round(m) } : text;
+        }).filter((x) => (typeof x === "string" ? x : x.t));
         fields[f.key] = JSON.stringify(rows);
+        continue;
+      }
+      if (f.type === "duration") {
+        const h = Number(root.querySelector(`#f_${f.key}_h`)?.value) || 0;
+        const m = Number(root.querySelector(`#f_${f.key}_m`)?.value) || 0;
+        fields[f.key] = h > 0 || m > 0 ? h * 60 + m : null;
         continue;
       }
       if (f.type === "recurrence") {
@@ -1662,8 +1903,9 @@ function collectFields(sections, titleKey, titleEl, root = document, prev = {}) 
             const days = [...(wrap?.querySelectorAll("[data-wd].is-sel") || [])].map((b) => Number(b.dataset.wd)).sort((a, b) => a - b);
             if (days.length) rec.days = days;
           } else if (freq === "monthly") {
-            const dom = Number(wrap?.querySelector("[data-rec-dom]")?.value);
-            if (dom >= 1 && dom <= 31) rec.dom = dom;
+            const mdoms = [...(wrap?.querySelectorAll("[data-dom].is-sel") || [])].map((b) => Number(b.dataset.dom)).sort((a, b) => a - b);
+            if (mdoms.length === 1) rec.dom = mdoms[0];
+            else if (mdoms.length) rec.doms = mdoms;
           } else if (freq === "yearly") {
             const mo = Number(wrap?.querySelector("[data-rec-month]")?.value);
             const dy = Number(wrap?.querySelector("[data-rec-day]")?.value);
@@ -1721,6 +1963,97 @@ function collectFields(sections, titleKey, titleEl, root = document, prev = {}) 
   }
   if (titleKey && titleEl) fields[titleKey] = titleEl.value;
   return fields;
+}
+
+// Accepts minutes (number), "90", "1h30", "1h 30", "2h", "45min" → minutes.
+function parseDurValue(v) {
+  if (v === null || v === undefined || v === "") return 0;
+  if (typeof v === "number") return Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
+  const s = String(v).trim().toLowerCase();
+  const hm = s.match(/(?:(\d+(?:[.,]\d+)?)\s*h(?:eure?s?)?)?\s*(?:(\d+(?:[.,]\d+)?)\s*(?:min|m)?)?/);
+  if (hm && (hm[1] || hm[2])) {
+    const h = hm[1] ? parseFloat(hm[1].replace(",", ".")) : 0;
+    const m = hm[2] ? parseFloat(hm[2].replace(",", ".")) : 0;
+    return Math.round(h * 60 + m);
+  }
+  const n = Number(s);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+}
+
+// Reinject AI-estimated values into an open form (modal or detail panel).
+// Writes the DOM controls only — nothing is submitted.
+function applyAiFields(root, fields) {
+  let applied = 0;
+  for (const [key, v] of Object.entries(fields || {})) {
+    if (v === undefined || v === null || v === "") continue;
+    const k = CSS.escape(key);
+
+    const boolEl = root.querySelector(`[data-bool="${k}"]`);
+    if (boolEl) {
+      const on = v === true || v === 1 || v === "1" || v === "true";
+      boolEl.classList.toggle("is-on", on);
+      boolEl.setAttribute("aria-pressed", on);
+      applied++;
+      continue;
+    }
+
+    const wrap = root.querySelector(`[data-chips="${k}"]`);
+    if (wrap) {
+      const vals = (Array.isArray(v) ? v : [v]).map(String);
+      wrap.querySelectorAll(".ws-fchip").forEach((c) => c.classList.toggle("is-sel", vals.includes(c.dataset.value)));
+      if (wrap.dataset.chips === "scope") applyFieldVisibility(root);
+      applied++;
+      continue;
+    }
+
+    const listEl = root.querySelector(`[data-list="${k}"]`);
+    if (listEl) {
+      const hasDur = !!listEl.querySelector("[data-list-min]");
+      const raw = Array.isArray(v) ? v : String(v).split("\n");
+      const items = raw.map((x) => {
+        if (x && typeof x === "object" && !Array.isArray(x)) return { text: String(x.t ?? x.text ?? ""), mins: Number(x.m) > 0 ? Math.round(Number(x.m)) : null };
+        const m = String(x).match(/^(.*?)\s*[·|]\s*(\d+)\s*min?$/i);
+        return m ? { text: m[1].trim(), mins: Number(m[2]) } : { text: String(x).trim(), mins: null };
+      }).filter((x) => x.text);
+      const addBtn = listEl.querySelector("[data-list-add]");
+      listEl.querySelectorAll(".ws-list-row").forEach((r) => r.remove());
+      for (const it of items) {
+        const row = document.createElement("div");
+        row.className = `ws-list-row${hasDur ? " has-dur" : ""}`;
+        row.innerHTML = `<input type="text" value="${esc(it.text)}">${hasDur ? `<input type="number" class="ws-list-min" data-list-min min="0" max="9999" step="1" value="${it.mins ?? ""}" placeholder="min">` : ""}<button type="button" class="ws-icon-btn" data-list-del title="Retirer">✕</button>`;
+        listEl.insertBefore(row, addBtn);
+      }
+      applied++;
+      continue;
+    }
+
+    const durH = root.querySelector(`#f_${k}_h`);
+    if (durH) {
+      const mins = parseDurValue(v);
+      durH.value = mins ? Math.floor(mins / 60) : "";
+      const durM = root.querySelector(`#f_${k}_m`);
+      if (durM) durM.value = mins ? mins % 60 : "";
+      applied++;
+      continue;
+    }
+
+    const el = root.querySelector(`#f_${k}`);
+    if (el) {
+      const lp = el.closest("[data-lp-wrap]");
+      if (lp) {
+        // Date pickers store a local "YYYY-MM-DD[THH:mm]" in a hidden input.
+        let s = String(v);
+        if (lp.dataset.lpMode === "datetime" && /^\d{4}-\d{2}-\d{2}$/.test(s)) s += "T12:00";
+        if (lp.dataset.lpMode === "date" && s.length > 10) s = s.slice(0, 10);
+        el.value = s;
+      } else {
+        el.value = Array.isArray(v) ? v.join("\n") : String(v);
+      }
+      applied++;
+    }
+  }
+  refreshDatePickerLabels(root);
+  return applied;
 }
 
 // ================= Field interactions (delegated: modal + detail panel) =================
@@ -1796,7 +2129,7 @@ function bindFieldInteractions() {
       return;
     }
 
-    const wd = e.target.closest("[data-wd]");
+    const wd = e.target.closest("[data-wd],[data-dom]");
     if (wd) { wd.classList.toggle("is-sel"); return; }
 
     const seg = e.target.closest("[data-remseg] .ws-seg");
@@ -1822,10 +2155,11 @@ function bindFieldInteractions() {
     const add = e.target.closest("[data-list-add]");
     if (add) {
       const list = add.closest("[data-list]");
+      const hasDur = !!list.querySelector("[data-list-min]");
       const row = document.createElement("div");
-      row.className = "ws-list-row";
+      row.className = `ws-list-row${hasDur ? " has-dur" : ""}`;
       const ph = list.querySelector(".ws-list-row input")?.placeholder || "";
-      row.innerHTML = `<input type="text" placeholder="${esc(ph)}"><button type="button" class="ws-icon-btn" data-list-del title="Retirer">✕</button>`;
+      row.innerHTML = `<input type="text" placeholder="${esc(ph)}">${hasDur ? `<input type="number" class="ws-list-min" data-list-min min="0" max="9999" step="1" placeholder="min" title="Durée estimée de cette étape (minutes)">` : ""}<button type="button" class="ws-icon-btn" data-list-del title="Retirer">✕</button>`;
       list.insertBefore(row, add);
       row.querySelector("input")?.focus();
       return;
@@ -1874,6 +2208,107 @@ function bindFieldInteractions() {
 
 // ================= Creation / edit modal =================
 // opts: { fullscreen, table (task), template }
+// ================= ED homework suggestions =================
+// The "+" button reveals "✨ Devoirs" on hover: lists undone ÉcoleDirecte
+// homeworks and prefills the task form (never submits). The created task
+// stores homeworks_id + the matched subject, so toggling it checks the
+// devoir on ÉcoleDirecte via the API.
+
+function matchSubjectForDevoir(devoir, subjectName) {
+  const matiere = devoir?.matiere ?? {};
+  const edId = matiere.id ?? matiere.idMatiere ?? devoir?.idMatiere ?? devoir?.matiereId ?? null;
+  const edCode = matiere.code ?? devoir?.codeMatiere ?? null;
+  const name = String(subjectName ?? "").trim().toLowerCase();
+  let s = state.subjects.find((x) =>
+    (edId != null && edId !== "" && String(x.ed_subject_id ?? "") === String(edId)) ||
+    (edCode != null && edCode !== "" && String(x.ed_subject_code ?? "") === String(edCode)));
+  if (!s && name) {
+    s = state.subjects.find((x) => String(x.ed_subject_name ?? "").trim().toLowerCase() === name)
+      || state.subjects.find((x) => String(x.subject_name ?? "").trim().toLowerCase() === name);
+  }
+  return s || null;
+}
+
+function applyHomeworkSuggestion(it) {
+  const d = it.devoir || {};
+  const matiere = d?.matiere ?? {};
+  const matched = matchSubjectForDevoir(d, it.subject);
+  const bodyText = typeof d?.contenu === "string" && d.contenu.trim() ? d.contenu.trim().slice(0, 2000) : "";
+  const values = {
+    title: it.title,
+    text_body: bodyText,
+    scope: "school",
+    is_homework: 1,
+    homeworks_id: it.id,
+    remind_date: `${it.date}T12:00:00`,
+  };
+  if (matched) values.subject_id = String(matched.subject_id);
+  const hiddenFields = {
+    additional_data: JSON.stringify({
+      ed_homework_id: it.id,
+      ed_homework_date: it.date,
+      ed_subject_id: matiere?.id ?? matiere?.idMatiere ?? d?.idMatiere ?? d?.matiereId ?? null,
+      ed_subject_code: matiere?.code ?? d?.codeMatiere ?? null,
+      ed_subject_name: it.subject ?? matiere?.libelle ?? matiere?.nom ?? null,
+      suggested_from: "ed",
+    }),
+  };
+  const root = $("#modalRoot");
+  root.hidden = true;
+  root.innerHTML = "";
+  openEntityModal("task", null, values, { template: state.template, hiddenFields });
+}
+
+async function openHomeworkSuggestions() {
+  const root = $("#modalRoot");
+  root.hidden = false;
+  root.innerHTML = `
+    <div class="ws-modal-backdrop">
+      <div class="ws-modal ws-modal-form" role="dialog" aria-modal="true">
+        <div class="ws-modal-head"><h2>Devoirs ÉcoleDirecte</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
+        <div class="ws-modal-body"><div class="ws-suggest-empty">Chargement des devoirs…</div></div>
+      </div>
+    </div>`;
+  const close = () => { root.hidden = true; root.innerHTML = ""; };
+  root.querySelector("[data-close]").addEventListener("click", close);
+  root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(); });
+  const body = root.querySelector(".ws-modal-body");
+  let resp;
+  try {
+    resp = await apiEd("homeworks", { headers: { filter: "true" } });
+  } catch (e) {
+    body.innerHTML = `<div class="ws-suggest-empty">Impossible de charger les devoirs (${esc(e.message || "Erreur")}).</div>`;
+    return;
+  }
+  const byDate = resp?.data && typeof resp.data === "object" ? resp.data : {};
+  const items = [];
+  for (const [date, list] of Object.entries(byDate)) {
+    if (!Array.isArray(list)) continue;
+    for (const d of list) {
+      const f = hwFields(d);
+      if (f.done || !f.id) continue;
+      items.push({ date, devoir: d, ...f });
+    }
+  }
+  items.sort((a, b) => a.date.localeCompare(b.date));
+  if (!items.length) {
+    body.innerHTML = `<div class="ws-suggest-empty">Aucun devoir en attente.</div>`;
+    return;
+  }
+  body.innerHTML = `<div class="ws-suggest-list">${items.map((it, i) => `
+    <button class="ws-suggest-item" type="button" data-i="${i}">
+      <span class="ws-suggest-date">${esc(fmtFilterDay(it.date))}</span>
+      <span class="ws-suggest-body">
+        <span class="ws-suggest-title">${esc(it.title)}</span>
+        <span class="ws-suggest-sub">${esc([it.subject, "ÉcoleDirecte"].filter(Boolean).join(" · "))}</span>
+      </span>
+      <span class="ws-btn ws-btn-ghost">Utiliser</span>
+    </button>`).join("")}</div>`;
+  body.querySelectorAll(".ws-suggest-item").forEach((btn) => {
+    btn.addEventListener("click", () => applyHomeworkSuggestion(items[Number(btn.dataset.i)]));
+  });
+}
+
 function openEntityModal(kind, id = null, existing = null, opts = {}) {
   const defs = {
     task: { title: id ? "Modifier la tâche" : "Nouvelle tâche", sections: TASK_SECTIONS, titleKey: "title", submit: "Créer la tâche" },
@@ -1934,6 +2369,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
           ${bodyHtml}
         </div>
         <div class="ws-modal-foot">
+          <button class="ws-btn ws-btn-ai" type="button" data-ai-fill title="L'IA estime et remplit les champs à partir du titre et du contenu — rien n'est enregistré">✨ Compléter avec l'IA</button>
           <button class="ws-btn ws-btn-ghost" type="button" data-save-tpl title="Enregistrer les valeurs actuelles comme modèle réutilisable">⬒ Enregistrer comme modèle</button>
           <span class="ws-modal-foot-spacer"></span>
           <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
@@ -1975,6 +2411,40 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
     } catch (e) { toast(e.message); }
   });
 
+  root.querySelector("[data-ai-fill]")?.addEventListener("click", async () => {
+    const btn = root.querySelector("[data-ai-fill]");
+    const old = btn.textContent;
+    btn.disabled = true; btn.textContent = "IA en cours…";
+    try {
+      const modal = root.querySelector(".ws-modal");
+      const table = formTable();
+      const scopeVal = modal.querySelector('[data-chips="scope"] .ws-fchip.is-sel')?.dataset.value || "";
+      const spec = [];
+      for (const sec of defs.sections) {
+        for (const f of sec.fields) {
+          if (!fieldVisible(f, table, scopeVal)) continue;
+          if (["info", "ai-note", "reminder", "recurrence", "attachments", "edblocks"].includes(f.type)) continue;
+          const options = f.type === "chips"
+            ? chipsOptions(f, { entity: values }).map((o) => ({ value: o.value, label: o.label }))
+            : undefined;
+          spec.push({ key: f.key, label: f.label, type: f.type, multi: !!f.multi, options });
+        }
+      }
+      const res = await apiLearning("ai-fill", {
+        kind,
+        title: kind === "task" ? (root.querySelector("#m_title")?.value || "") : "",
+        context: collectAiContext(modal, kind),
+        fields: spec,
+        values: collect(),
+      });
+      const n = applyAiFields(modal, res.fields || {});
+      toast(n ? `${n} champ${n > 1 ? "s" : ""} complété${n > 1 ? "s" : ""} par l'IA` : "L'IA n'a rien pu estimer");
+    } catch (e) {
+      toast(e.message);
+    }
+    btn.disabled = false; btn.textContent = old;
+  });
+
   root.querySelector("[data-submit]").addEventListener("click", async () => {
     const btn = root.querySelector("[data-submit]");
     btn.disabled = true; btn.textContent = "Enregistrement…";
@@ -1994,6 +2464,22 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
             ad.template_id = String(tpl.template_id);
             ad.template_name = tpl.name || "";
             fields.additional_data = JSON.stringify(ad);
+          }
+          // Invisible fields injected by callers (e.g. ED homework suggestions):
+          // merged after collection so they survive hidden/filtered inputs.
+          if (opts.hiddenFields) {
+            for (const [k, v] of Object.entries(opts.hiddenFields)) {
+              if (k === "additional_data" && v) {
+                const cur = parseMaybeJSON(fields.additional_data);
+                const add = parseMaybeJSON(v);
+                fields.additional_data = JSON.stringify({
+                  ...(cur && typeof cur === "object" && !Array.isArray(cur) ? cur : {}),
+                  ...(add && typeof add === "object" && !Array.isArray(add) ? add : {}),
+                });
+              } else {
+                fields[k] = v;
+              }
+            }
           }
           await apiTasks("create", { table, fields });
         }
@@ -2352,7 +2838,7 @@ function bindUI() {
   $("#sectionTabs").addEventListener("click", (e) => {
     const btn = e.target.closest(".ws-seg");
     if (!btn) return;
-    state.view = btn.dataset.section === "subjects" ? "subjects" : btn.dataset.section === "timetable" ? "timetable" : "all";
+    state.view = btn.dataset.section === "subjects" ? "subjects" : btn.dataset.section === "timetable" ? "timetable" : btn.dataset.section === "notes" ? "notes" : "all";
     state.currentSubject = null;
     state.template = null;
     closeDetail();
@@ -2453,6 +2939,42 @@ function bindUI() {
     updateAttrFilterBtn();
   });
 
+  // Group / sort controls — apply to every task view (all, recurring,
+  // events, afterclass, trash) and persist across sessions.
+  const groupSel = $("#groupSelect");
+  const sortSel = $("#sortSelect");
+  if (groupSel) {
+    groupSel.innerHTML = GROUP_BY_OPTIONS.map(([v, l]) => `<option value="${v}" ${v === state.groupBy ? "selected" : ""}>${l}</option>`).join("");
+    groupSel.onchange = () => { state.groupBy = groupSel.value; persistGroupSort(); renderContent(); };
+  }
+  if (sortSel) {
+    sortSel.innerHTML = SORT_BY_OPTIONS.map(([v, l]) => `<option value="${v}" ${v === state.sortBy ? "selected" : ""}>${l}</option>`).join("");
+    sortSel.onchange = () => {
+      state.sortBy = sortSel.value;
+      state.sortDir = SORT_DEFAULT_DIR[sortSel.value] ?? 1;
+      persistGroupSort();
+      const dirBtn = $("#sortDirBtn");
+      if (dirBtn) dirBtn.textContent = state.sortDir === 1 ? "⇅" : "⇅";
+      dirBtn?.classList.toggle("is-active", state.sortDir === -1);
+      renderContent();
+    };
+  }
+  const durSel = $("#durFilter");
+  if (durSel) {
+    durSel.value = state.durFilter || "";
+    durSel.onchange = () => { state.durFilter = durSel.value; renderContent(); };
+  }
+  const dirBtn = $("#sortDirBtn");
+  if (dirBtn) {
+    dirBtn.classList.toggle("is-active", state.sortDir === -1);
+    dirBtn.onclick = () => {
+      state.sortDir *= -1;
+      persistGroupSort();
+      dirBtn.classList.toggle("is-active", state.sortDir === -1);
+      renderContent();
+    };
+  }
+
   let searchTimer;
   $("#searchInput").addEventListener("input", (e) => {
     clearTimeout(searchTimer);
@@ -2481,6 +3003,10 @@ function bindUI() {
         },
       });
     }
+  });
+
+  $("#suggestBtn")?.addEventListener("click", () => {
+    if (["all", "recurring", "events", "afterclass"].includes(state.view)) openHomeworkSuggestions();
   });
 
   $("#dClose").addEventListener("click", closeDetail);
@@ -2524,7 +3050,13 @@ function bindUI() {
   $("#dToggleDone").addEventListener("click", async () => {
     const sel = state.selected;
     if (!sel || sel.kind !== "task") return;
-    try { await apiTasks("toggle", { table: sel.table, task_id: sel.row.task_id }); await loadAll(); }
+    try {
+      const payload = { table: sel.table, task_id: sel.row.task_id, today: dayKeyOf(new Date()) };
+      // Repeat rows: let the backend resolve the nearest pending occurrence —
+      // the stored next_date can be one UTC day stale relative to local time.
+      await apiTasks("toggle", payload);
+      await loadAll();
+    }
     catch (e) { toast(e.message); }
   });
 

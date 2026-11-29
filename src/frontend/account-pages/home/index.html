@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080912">
     <title>Lumaris — Accueil</title>
-    <meta name="description" content="Tableau de bord Lumaris : workspace, intelligence artificielle, fichiers, outils et réglages au même endroit.">
+    <meta name="description" content="Tableau de bord Lumaris : tâches, notes, devoirs et échéances en un coup d'œil.">
     <meta name="robots" content="noindex, nofollow">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,89 +21,118 @@
   <body>
     <site-navbar site="client-worker" current="home"></site-navbar>
 
-    <main class="home-shell">
-      <header class="home-hero">
+    <main class="dash">
+      <!-- ============ Hero ============ -->
+      <header class="dash-hero">
         <div class="hero-copy">
-          <p class="hero-eyebrow"><span class="pulse"></span>Espace personnel</p>
-          <h1>Bonjour,<br><em id="userName">vous</em>.</h1>
-          <p class="hero-sub">Tout ce dont vous avez besoin pour apprendre, organiser et progresser — réuni dans un seul espace.</p>
+          <p class="hero-eyebrow"><span class="pulse"></span><span id="dateLabel">—</span></p>
+          <h1>Bonjour,<br><em id="userName">vous</em><span class="hero-caret" aria-hidden="true"></span></h1>
+          <p class="hero-sub" id="smartSub">Chargement de votre espace…</p>
         </div>
-        <div class="hero-side">
+        <div class="hero-visual">
           <canvas id="meshCanvas" aria-hidden="true"></canvas>
-          <div class="hero-status">
+          <div class="clock-pill">
             <span class="status-dot"></span>
-            <span>Session active</span>
-            <time id="clockLabel">--:--</time>
+            <span id="clockLabel">--:--</span>
           </div>
         </div>
       </header>
 
-      <section class="home-grid" aria-label="Sections">
-        <a class="home-card card-feature" href="/pages/workspace">
-          <span class="card-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/grid.svg"></span>
-          <span class="card-body">
-            <strong>Workspace</strong>
-            <span>Matières, chapitres, tâches, contrôles et révisions.</span>
-          </span>
-          <span class="card-arrow" aria-hidden="true">→</span>
-        </a>
+      <!-- ============ Alerte charge ============ -->
+      <div class="dash-alert" id="workAlert" hidden>
+        <span class="dash-alert-ico" aria-hidden="true">⚠</span>
+        <div class="dash-alert-body">
+          <strong id="workAlertTitle">Semaine chargée</strong>
+          <span id="workAlertText"></span>
+        </div>
+        <a class="dash-alert-link" href="/pages/workspace">Ouvrir le workspace →</a>
+      </div>
 
-        <a class="home-card" href="/pages/ai">
-          <span class="card-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/sparkles.svg"></span>
-          <span class="card-body">
-            <strong>Intelligence</strong>
-            <span>Plusieurs modèles IA pour vous aider au quotidien.</span>
-          </span>
-          <span class="card-arrow" aria-hidden="true">→</span>
-        </a>
-
-        <a class="home-card" href="/pages/files">
-          <span class="card-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/database.svg"></span>
-          <span class="card-body">
-            <strong>Fichiers</strong>
-            <span>Votre espace de stockage cloud personnel.</span>
-          </span>
-          <span class="card-arrow" aria-hidden="true">→</span>
-        </a>
-
-        <a class="home-card" href="/pages/tools">
-          <span class="card-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/wrench.svg"></span>
-          <span class="card-body">
-            <strong>Outils</strong>
-            <span>Calculateurs, convertisseurs et utilitaires scolaires.</span>
-          </span>
-          <span class="card-arrow" aria-hidden="true">→</span>
-        </a>
-
-        <a class="home-card" href="/pages/websites">
-          <span class="card-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/web.svg"></span>
-          <span class="card-body">
-            <strong>Websites</strong>
-            <span>Vos sites et pages enregistrés en un clic.</span>
-          </span>
-          <span class="card-arrow" aria-hidden="true">→</span>
-        </a>
-
-        <a class="home-card card-all" href="/pages/all">
-          <span class="card-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/all.svg"></span>
-          <span class="card-body">
-            <strong>Toutes les pages</strong>
-            <span>Le répertoire complet de votre espace.</span>
-          </span>
-          <span class="card-arrow" aria-hidden="true">→</span>
-        </a>
-
-        <a class="home-card" href="/pages/settings">
-          <span class="card-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/settings.svg"></span>
-          <span class="card-body">
-            <strong>Réglages</strong>
-            <span>Personnalisation, statistiques et préférences.</span>
-          </span>
-          <span class="card-arrow" aria-hidden="true">→</span>
-        </a>
+      <!-- ============ KPIs ============ -->
+      <section class="kpis" id="kpis" aria-label="Indicateurs">
+        <div class="kpi kpi-tasks">
+          <span class="kpi-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/checkmark.svg"></span>
+          <div class="kpi-meta"><strong id="kpiTasks">–</strong><span>Tâches restantes</span></div>
+          <div class="kpi-bar"><i id="kpiTasksBar"></i></div>
+        </div>
+        <div class="kpi kpi-late">
+          <span class="kpi-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/clock.svg"></span>
+          <div class="kpi-meta"><strong id="kpiLate">–</strong><span>En retard</span></div>
+          <div class="kpi-bar"><i id="kpiLateBar"></i></div>
+        </div>
+        <div class="kpi kpi-today">
+          <span class="kpi-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/calendar.svg"></span>
+          <div class="kpi-meta"><strong id="kpiToday">–</strong><span>À faire aujourd'hui</span></div>
+          <div class="kpi-bar"><i id="kpiTodayBar"></i></div>
+        </div>
+        <div class="kpi kpi-hw">
+          <span class="kpi-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/homework.svg"></span>
+          <div class="kpi-meta"><strong id="kpiHw">–</strong><span>Devoirs ED à faire</span></div>
+          <div class="kpi-bar"><i id="kpiHwBar"></i></div>
+        </div>
+        <div class="kpi kpi-notes">
+          <span class="kpi-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/notes.svg"></span>
+          <div class="kpi-meta"><strong id="kpiNotes">–</strong><span>Nouvelles notes</span></div>
+          <div class="kpi-bar"><i id="kpiNotesBar"></i></div>
+        </div>
       </section>
 
-      <footer class="home-footer">
+      <!-- ============ Grille principale ============ -->
+      <section class="dash-grid">
+        <!-- Charge & échéances -->
+        <div class="panel panel-wide">
+          <header class="panel-head">
+            <h2>Charge de la semaine</h2>
+            <span class="panel-hint" id="weekHint"></span>
+          </header>
+          <div class="week-bars" id="weekBars" aria-label="Échéances par jour"></div>
+          <header class="panel-head panel-head-2">
+            <h2>Prochaines échéances</h2>
+            <a class="panel-link" href="/pages/workspace">Workspace →</a>
+          </header>
+          <ul class="deadlines" id="deadlineList"><li class="dash-skel"></li><li class="dash-skel"></li><li class="dash-skel"></li></ul>
+        </div>
+
+        <!-- Nouvelles notes -->
+        <div class="panel">
+          <header class="panel-head">
+            <h2>Nouvelles notes</h2>
+            <a class="panel-link" href="/pages/workspace">Notes →</a>
+          </header>
+          <div class="mark-list" id="newMarks"><div class="dash-skel"></div><div class="dash-skel"></div></div>
+        </div>
+
+        <!-- Devoirs ED -->
+        <div class="panel">
+          <header class="panel-head">
+            <h2>Devoirs ÉcoleDirecte</h2>
+            <span class="panel-hint" id="hwHint"></span>
+          </header>
+          <div class="hw-list" id="hwList"><div class="dash-skel"></div><div class="dash-skel"></div></div>
+        </div>
+
+        <!-- Prochains contrôles -->
+        <div class="panel">
+          <header class="panel-head">
+            <h2>Prochains contrôles</h2>
+            <a class="panel-link" href="/pages/workspace">Matières →</a>
+          </header>
+          <div class="test-list" id="testList"><div class="dash-skel"></div><div class="dash-skel"></div></div>
+        </div>
+      </section>
+
+      <!-- ============ Accès rapide ============ -->
+      <section class="quick" aria-label="Accès rapide">
+        <a class="quick-link" href="/pages/workspace"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/grid.svg"></span><span>Workspace</span></a>
+        <a class="quick-link" href="/pages/ai"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/sparkles.svg"></span><span>Intelligence</span></a>
+        <a class="quick-link" href="/pages/files"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/database.svg"></span><span>Fichiers</span></a>
+        <a class="quick-link" href="/pages/tools"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/wrench.svg"></span><span>Outils</span></a>
+        <a class="quick-link" href="/pages/websites"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/web.svg"></span><span>Websites</span></a>
+        <a class="quick-link" href="/pages/all"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/all.svg"></span><span>Toutes les pages</span></a>
+        <a class="quick-link" href="/pages/settings"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/settings.svg"></span><span>Réglages</span></a>
+      </section>
+
+      <footer class="dash-footer">
         <span>Lumaris — conçu pour apprendre</span>
         <span id="syncLabel">--:--</span>
       </footer>

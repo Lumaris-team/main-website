@@ -70,9 +70,10 @@ if (form) {
     const submitBtn = form.querySelector('button[type="submit"]');
     if (submitBtn) submitBtn.disabled = true;
 
-    // The login worker intentionally never responds on failure — any problem
-    // (wrong credentials, unreachable worker, timeout) surfaces here as the
-    // same generic message. Turnstile keeps its own dedicated errors above.
+    // The login worker answers failures with a CORS-less 404 — the fetch
+    // dies as a network error, indistinguishable from an unreachable
+    // server. Any problem (wrong credentials, worker down, timeout)
+    // surfaces here as the same generic message.
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
 
@@ -106,7 +107,9 @@ if (form) {
     sessionStorage.setItem('oneTimeToken', loginResult.oneTimeToken);
     sessionStorage.setItem('username', identifier);
     
-    window.location.assign(`/account/${encodeURIComponent(identifier)}/?jwt=${encodeURIComponent(loginResult.jwt)}&token=${encodeURIComponent(loginResult.oneTimeToken)}&username=${encodeURIComponent(identifier)}`);
+    // Parent sessions land on the parents space; students on home.
+    const landing = loginResult.role === 'parent' ? 'pages/parents/' : '';
+    window.location.assign(`/account/${encodeURIComponent(identifier)}/${landing}?jwt=${encodeURIComponent(loginResult.jwt)}&token=${encodeURIComponent(loginResult.oneTimeToken)}&username=${encodeURIComponent(identifier)}`);
   });
 }
 
