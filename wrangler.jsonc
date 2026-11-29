@@ -1,7 +1,7 @@
 {
   // Principal informations
   "name": "main-website",
-  "main": "src/index.js",
+  "main": "src/index.ts",
   "compatibility_date": "2026-07-19",
   "workers_dev": true,
   "compatibility_flags": ["nodejs_compat"],

@@ -276,6 +276,14 @@ body {
   font-variant-numeric: tabular-nums;
   opacity: .7;
 }
+.ws-group-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 7px;
+  vertical-align: 1px;
+}
 
 .ws-group-items {
   display: flex;
@@ -1773,6 +1781,33 @@ body {
   background: var(--accent-soft);
 }
 
+/* ===== Group / sort controls ===== */
+.ws-gs-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ws-gs {
+  appearance: none;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font: inherit;
+  font-size: .78rem;
+  cursor: pointer;
+  max-width: 130px;
+  transition: border-color .15s, color .15s;
+}
+.ws-gs:hover { border-color: rgba(140, 236, 255, .3); color: var(--text); }
+.ws-gs option { background: #10131f; color: var(--text); }
+.ws-icon-btn.is-active {
+  border-color: rgba(140, 236, 255, .45);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
 /* ===== Collapsible sections — modern card style ===== */
 .ws-dsec {
   border: 1px solid var(--line);
@@ -2290,3 +2325,175 @@ a.ws-linkchip:hover {
 .att-picker-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .att-picker-name { font-size: .85rem; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .att-picker-meta { font-size: .72rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ================= Notes tab ================= */
+.ws-notes { display: flex; flex-direction: column; gap: 22px; padding: 10px 4px 30px; }
+.ws-notes-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  position: sticky; top: 0; z-index: 5;
+  background: var(--bg, #0b0e14); padding: 6px 0;
+}
+.ws-note-periods { display: flex; gap: 10px; flex-wrap: wrap; }
+.ws-note-period {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 10px 16px; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--line); background: rgba(255,255,255,.03);
+  color: var(--text); font: inherit; text-align: left;
+  transition: border-color .15s, background .15s;
+}
+.ws-note-period:hover { border-color: rgba(140,236,255,.4); background: var(--accent-soft); }
+.ws-note-period.is-none .ws-note-period-avg { color: var(--muted); }
+.ws-note-period-label { font-size: .7rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.ws-note-period-avg { font-size: 1.25rem; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.ws-note-period-meta { font-size: .7rem; color: var(--muted); }
+.ws-note-empty-hint { color: var(--muted); font-size: .85rem; align-self: center; }
+.ws-note-warn {
+  padding: 10px 14px; border-radius: 10px; font-size: .82rem;
+  border: 1px solid rgba(255,125,156,.35); background: rgba(255,125,156,.08); color: #ffb3c6;
+}
+.ws-note-period-section { display: flex; flex-direction: column; gap: 12px; }
+.ws-note-period-title {
+  margin: 0; font-size: 1rem; font-weight: 800; color: var(--text);
+  display: flex; align-items: baseline; gap: 10px;
+}
+.ws-note-period-title span { font-size: .75rem; font-weight: 500; color: var(--muted); }
+.ws-note-subjects {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px;
+}
+.ws-note-subject {
+  border: 1px solid var(--line); border-radius: 14px;
+  background: rgba(255,255,255,.025); overflow: hidden;
+}
+.ws-note-subject-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; border-bottom: 1px solid var(--line);
+  background: rgba(255,255,255,.02);
+}
+.ws-note-subject-name { flex: 1; min-width: 0; font-size: .88rem; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-note-avg { font-size: 1rem; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.ws-note-avg small { font-size: .65rem; font-weight: 600; color: var(--muted); }
+.ws-note-avg.is-none { color: var(--muted); }
+.ws-note-count { font-size: .7rem; color: var(--muted); white-space: nowrap; }
+.ws-note-list { display: flex; flex-direction: column; }
+.ws-note {
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 14px; border-bottom: 1px solid rgba(255,255,255,.04);
+  cursor: default;
+}
+.ws-note:last-child { border-bottom: 0; }
+.ws-note:hover { background: rgba(140,236,255,.05); }
+.ws-note.is-nonsig { opacity: .6; }
+.ws-note.is-manual { background: rgba(140,236,255,.03); }
+.ws-note-score {
+  flex: none; min-width: 74px; text-align: right;
+  display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1;
+}
+.ws-note-score b { font-size: 1rem; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.ws-note-score span { font-size: .68rem; color: var(--muted); }
+.ws-note-score em { font-style: normal; font-size: .68rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+.ws-note.is-nonsig .ws-note-score em { color: var(--muted); }
+.ws-note-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ws-note-title {
+  font-size: .83rem; font-weight: 600; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ws-note-manual-tag, .ws-note-nonsig-tag {
+  font-size: .62rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  padding: 1px 6px; border-radius: 99px; vertical-align: 1px;
+}
+.ws-note-manual-tag { background: var(--accent-soft); color: var(--accent); }
+.ws-note-nonsig-tag { background: rgba(255,125,156,.12); color: #ff9db4; }
+.ws-note-meta { display: flex; gap: 10px; font-size: .7rem; color: var(--muted); flex-wrap: wrap; }
+.ws-note-actions { display: flex; gap: 2px; flex: none; opacity: 0; transition: opacity .15s; }
+.ws-note:hover .ws-note-actions, .ws-note-actions:focus-within { opacity: 1; }
+
+/* Hover tooltip — all fields of the note */
+.ws-note-tip {
+  position: fixed; z-index: 1000; pointer-events: none;
+  min-width: 210px; max-width: 300px;
+  padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(13,17,26,.97); backdrop-filter: blur(8px);
+  box-shadow: 0 12px 32px rgba(0,0,0,.5);
+  font-size: .76rem;
+}
+.ws-note-tip-title {
+  font-size: .8rem; font-weight: 800; color: var(--text); margin-bottom: 6px;
+  padding-bottom: 6px; border-bottom: 1px solid var(--line);
+}
+.ws-note-tip-row {
+  display: flex; justify-content: space-between; gap: 14px; padding: 1.5px 0;
+}
+.ws-note-tip-row span { color: var(--muted); }
+.ws-note-tip-row b { color: var(--text); font-weight: 600; text-align: right; }
+
+@media (max-width: 720px) {
+  .ws-note-subjects { grid-template-columns: 1fr; }
+  .ws-notes-head { flex-direction: column; align-items: stretch; }
+}
+.ws-note-new-tag {
+  font-size: .62rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  padding: 1px 6px; border-radius: 99px; vertical-align: 1px;
+  background: rgba(120,255,170,.14); color: #7dffab;
+}
+
+/* ===== Suggestions devoirs ED (hover sur + Nouveau) ===== */
+.ws-new-group { position: relative; display: inline-flex; align-items: center; }
+.ws-suggest-btn { display: none; margin-left: 6px; white-space: nowrap; }
+.ws-new-group:hover .ws-suggest-btn,
+.ws-new-group:focus-within .ws-suggest-btn { display: inline-flex; }
+.ws-suggest-list { display: flex; flex-direction: column; gap: 8px; }
+.ws-suggest-item {
+  display: flex; align-items: center; gap: 12px; text-align: left;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); cursor: pointer; width: 100%;
+}
+.ws-suggest-item:hover { background: var(--panel-strong); border-color: var(--accent, #7c9aff); }
+.ws-suggest-item .ws-suggest-date {
+  flex: 0 0 auto; font-size: .72rem; font-weight: 700; color: var(--muted);
+  min-width: 86px;
+}
+.ws-suggest-item .ws-suggest-body { flex: 1; min-width: 0; }
+.ws-suggest-item .ws-suggest-title {
+  font-size: .85rem; font-weight: 600; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ws-suggest-item .ws-suggest-sub {
+  font-size: .72rem; color: var(--muted); margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ws-suggest-empty { padding: 24px; text-align: center; color: var(--muted); font-size: .85rem; }
+
+/* ===== Bouton « Compléter avec l'IA » ===== */
+.ws-btn-ai {
+  border: none; cursor: pointer; font-weight: 700; letter-spacing: .01em;
+  color: #fff;
+  background: linear-gradient(135deg, #7c5cff 0%, #4f8dff 55%, #22c1ff 100%);
+  background-size: 160% 160%;
+  box-shadow: 0 4px 14px rgba(96, 140, 255, .35), inset 0 1px 0 rgba(255,255,255,.25);
+  transition: background-position .35s ease, transform .15s ease, box-shadow .25s ease;
+}
+.ws-btn-ai:hover:not(:disabled) {
+  background-position: 100% 50%;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(96, 140, 255, .45), inset 0 1px 0 rgba(255,255,255,.25);
+}
+.ws-btn-ai:active:not(:disabled) { transform: translateY(0); }
+.ws-btn-ai:disabled { opacity: .6; cursor: wait; }
+
+/* ===== Durée estimée ===== */
+.ws-dur {
+  display: flex; align-items: center; gap: 6px;
+}
+.ws-dur input {
+  width: 64px; text-align: center;
+}
+.ws-dur-sep { color: var(--muted); font-size: .8rem; }
+.ws-list-row.has-dur .ws-list-min {
+  flex: 0 0 72px; width: 72px; text-align: center; font-size: .8rem;
+}
+.ws-chip-dur {
+  font: 600 .68rem 'DM Mono', monospace;
+  color: #fbbf6e; border-color: rgba(251,191,110,.3);
+  background: rgba(251,191,110,.08);
+}

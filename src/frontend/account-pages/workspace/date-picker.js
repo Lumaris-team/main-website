@@ -21,10 +21,22 @@ let heatMap = new Map();
 let peakCount = 0;
 let heatScale = 10; // denominator: max(10, peak)
 
+// Values may be a plain count or { n: count, m: estimated minutes } — the
+// heat intensity then reflects workload (tasks + their estimated duration).
+const heatWeight = (v) => {
+  if (v && typeof v === "object") return (v.n || 0) + (v.m || 0) / 60;
+  return Number(v) || 0;
+};
+const heatCount = (v) => (v && typeof v === "object" ? v.n || 0 : Number(v) || 0);
+const heatMins = (v) => (v && typeof v === "object" ? v.m || 0 : 0);
+
 export function setDayHeat(map) {
   heatMap = map instanceof Map ? map : new Map();
   peakCount = 0;
-  for (const n of heatMap.values()) if (n > peakCount) peakCount = n;
+  for (const n of heatMap.values()) {
+    const w = heatWeight(n);
+    if (w > peakCount) peakCount = w;
+  }
   heatScale = Math.max(10, peakCount);
 }
 
@@ -210,9 +222,19 @@ function position(btn) {
 }
 
 function heatFor(key) {
-  const n = heatMap.get(key) || 0;
-  if (!n) return { n: 0, h: 0 };
-  return { n, h: Math.max(0.18, Math.min(1, n / heatScale)) };
+  const v = heatMap.get(key);
+  const n = heatCount(v);
+  const m = heatMins(v);
+  const w = heatWeight(v);
+  if (!w) return { n: 0, m: 0, h: 0 };
+  return { n, m, h: Math.max(0.18, Math.min(1, w / heatScale)) };
+}
+
+function fmtHeatMins(m) {
+  const h = Math.floor(m / 60);
+  const r = Math.round(m % 60);
+  if (!h) return `${r} min`;
+  return r ? `${h} h ${String(r).padStart(2, "0")}` : `${h} h`;
 }
 
 function render() {
@@ -232,14 +254,15 @@ function render() {
     else d = new Date(viewY, viewM, idx + 1);
 
     const key = dayKey(d);
-    const { n, h } = heatFor(key);
+    const { n, m, h } = heatFor(key);
     const isSel = selDate && dayKey(selDate) === key;
     const isToday = dayKey(new Date()) === key;
+    const heatLabel = n ? `${n} tâche${n > 1 ? "s" : ""}${m ? ` · ~${fmtHeatMins(m)} de travail` : ""}` : "";
     cells.push(`
       <button type="button" class="lp-day${outside ? " is-out" : ""}${isSel ? " is-sel" : ""}${isToday ? " is-today" : ""}"
         data-day="${key}" ${n ? `data-n="${n}"` : ""}
-        title="${d.getDate()} ${MONTHS[d.getMonth()]}${n ? ` — ${n} tâche${n > 1 ? "s" : ""}` : ""}"
-        style="--h:${h.toFixed(3)}" aria-label="${d.getDate()} ${MONTHS[d.getMonth()]}${n ? `, ${n} tâche${n > 1 ? "s" : ""}` : ""}">
+        title="${d.getDate()} ${MONTHS[d.getMonth()]}${heatLabel ? ` — ${heatLabel}` : ""}"
+        style="--h:${h.toFixed(3)}" aria-label="${d.getDate()} ${MONTHS[d.getMonth()]}${heatLabel ? `, ${heatLabel}` : ""}">
         <span class="lp-num">${d.getDate()}</span>
       </button>`);
   }
@@ -266,7 +289,7 @@ function render() {
     <div class="lp-grid">${cells.join("")}</div>
     ${timeRow}
     <div class="lp-foot">
-      <div class="lp-legend" title="Moins de tâches ↔ plus de tâches — rouge complet = ${denom} tâche${denom > 1 ? "s" : ""}">
+      <div class="lp-legend" title="Charge ↔ plus chargé — la durée estimée des tâches compte dans la coloration">
         <span class="lp-legend-lbl">0</span>
         <span class="lp-grad" aria-hidden="true"></span>
         <span class="lp-legend-lbl">${denom}</span>

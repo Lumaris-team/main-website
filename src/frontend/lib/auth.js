@@ -17,6 +17,7 @@ const STORAGE_KEYS = {
   jwtExp: "jwt_exp",
   oneTimeToken: "one_time_token",
   username: "username",
+  role: "user_role",
 };
 
 // --- JWT management ---------------------------------------------------------
@@ -37,6 +38,18 @@ function getUsername() {
   return sessionStorage.getItem(STORAGE_KEYS.username) || localStorage.getItem(STORAGE_KEYS.username);
 }
 
+// "student" | "parent" — baked into the JWT by authentication-client-worker.
+export function getRole() {
+  const stored = sessionStorage.getItem(STORAGE_KEYS.role) || localStorage.getItem(STORAGE_KEYS.role);
+  if (stored) return stored;
+  const jwt = getJWT();
+  if (!jwt) return "student";
+  try {
+    const payload = JSON.parse(atob(String(jwt).split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return payload?.role || "student";
+  } catch { return "student"; }
+}
+
 // Real expiry comes from the JWT exp claim — the lifetime is set by
 // authentication-client-worker (currently 1 hour), not by this client.
 function jwtExpiry(jwt, fallbackSeconds = 3600) {
@@ -49,15 +62,22 @@ function jwtExpiry(jwt, fallbackSeconds = 3600) {
 
 function storeJWT(jwt, oneTimeToken, username, expiresIn = 3600) {
   const exp = jwtExpiry(jwt, expiresIn);
+  let role = "student";
+  try {
+    const payload = JSON.parse(atob(String(jwt).split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    if (payload?.role) role = payload.role;
+  } catch { /* keep default */ }
   sessionStorage.setItem(STORAGE_KEYS.jwt, jwt);
   sessionStorage.setItem(STORAGE_KEYS.jwtExp, String(exp));
   sessionStorage.setItem(STORAGE_KEYS.oneTimeToken, oneTimeToken);
   sessionStorage.setItem(STORAGE_KEYS.username, username);
+  sessionStorage.setItem(STORAGE_KEYS.role, role);
   // Also store in localStorage for persistence
   localStorage.setItem(STORAGE_KEYS.jwt, jwt);
   localStorage.setItem(STORAGE_KEYS.jwtExp, String(exp));
   localStorage.setItem(STORAGE_KEYS.oneTimeToken, oneTimeToken);
   localStorage.setItem(STORAGE_KEYS.username, username);
+  localStorage.setItem(STORAGE_KEYS.role, role);
 }
 
 function clearAuth() {

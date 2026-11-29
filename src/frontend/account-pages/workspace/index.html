@@ -50,6 +50,7 @@
           <div class="ws-segmented ws-section-tabs" role="tablist" id="sectionTabs">
             <button class="ws-seg" type="button" data-section="tasks" data-active="true">Tâches</button>
             <button class="ws-seg" type="button" data-section="subjects">Matières</button>
+            <button class="ws-seg" type="button" data-section="notes">Notes</button>
             <button class="ws-seg" type="button" data-section="timetable">Emploi du temps</button>
           </div>
           <div class="ws-segmented ws-subtabs" role="tablist" id="taskTabs" hidden>
@@ -77,11 +78,27 @@
           <button class="ws-dayfilter ws-afilter" type="button" id="attrFilterBtn" hidden title="Filtre actif — cliquer pour retirer">
             <span id="attrFilterLabel"></span><span class="ws-af-x">✕</span>
           </button>
+          <div class="ws-gs-controls">
+            <select class="ws-gs" id="durFilter" title="Filtrer par durée estimée">
+              <option value="">Durée</option>
+              <option value="has">Avec durée</option>
+              <option value="none">Sans durée</option>
+              <option value="le30">≤ 30 min</option>
+              <option value="m30_90">30–90 min</option>
+              <option value="gt90">&gt; 90 min</option>
+            </select>
+            <select class="ws-gs" id="groupSelect" title="Regrouper par"></select>
+            <select class="ws-gs" id="sortSelect" title="Trier par"></select>
+            <button class="ws-icon-btn" type="button" id="sortDirBtn" title="Ordre inverse">⇅</button>
+          </div>
           <div class="ws-search">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input type="text" id="searchInput" placeholder="Rechercher…" autocomplete="off" spellcheck="false">
           </div>
-          <button class="ws-btn ws-btn-primary" type="button" id="newBtn" title="Ouvrir le formulaire de création">＋ Nouveau</button>
+          <div class="ws-new-group" id="newGroup">
+            <button class="ws-btn ws-btn-primary" type="button" id="newBtn" title="Ouvrir le formulaire de création">＋ Nouveau</button>
+            <button class="ws-btn ws-btn-ghost ws-suggest-btn" type="button" id="suggestBtn" title="Suggérer un devoir ÉcoleDirecte non fait">✨ Devoirs</button>
+          </div>
         </div>
       </div>
 
@@ -91,6 +108,7 @@
           <div class="ws-groups" id="taskGroups"></div>
           <div class="ws-subjects" id="subjectGrid" hidden></div>
           <div class="ws-timetable" id="timetableView" hidden></div>
+          <div id="notesView" hidden></div>
           <div class="ws-empty" id="emptyState" hidden>
             <div class="ws-empty-icon">✦</div>
             <p class="ws-empty-title" id="emptyTitle">Rien ici</p>

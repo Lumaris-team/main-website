@@ -104,7 +104,7 @@ export default {
       const username = accountMatch[1];
       const accountPath = accountMatch[2] || "/";
       if (accountPath === "/pages/auth" || accountPath === "/pages/auth/") {
-        return Response.redirect(new URL("/sign-in", request.url), 302);
+        return Response.redirect(new URL("/sign-in", request.url).toString(), 302);
       }
       
       // Handle lib and styles for account pages - serve directly from frontend
@@ -140,7 +140,7 @@ export default {
     // "/sitemap.xml/" used to 404 forever in Search Console).
     if (cleanPath === "/sitemap.xml" || cleanPath === "/robots.txt") {
       if (url.pathname !== cleanPath) {
-        return Response.redirect(new URL(cleanPath + url.search, request.url), 301);
+        return Response.redirect(new URL(cleanPath + url.search, request.url).toString(), 301);
       }
       const isSitemap = cleanPath === "/sitemap.xml";
       return new Response(isSitemap ? sitemapXml() : ROBOTS_TXT, {
@@ -151,7 +151,7 @@ export default {
       });
     }
     if (url.pathname === "/home") {
-      return Response.redirect(new URL("/" + url.search, request.url), 301);
+      return Response.redirect(new URL("/" + url.search, request.url).toString(), 301);
     }
     if (url.pathname === "/" || url.pathname === "") {
       const assetUrl = new URL(request.url);
@@ -169,7 +169,7 @@ export default {
     if (SITE_ROUTES[cleanPath]) {
       // Single canonical URL per page: "/how-it-works/" -> "/how-it-works"
       if (url.pathname !== cleanPath) {
-        return Response.redirect(new URL(cleanPath + url.search, request.url), 301);
+        return Response.redirect(new URL(cleanPath + url.search, request.url).toString(), 301);
       }
       const assetUrl = new URL(request.url);
       assetUrl.pathname = SITE_ROUTES[cleanPath];

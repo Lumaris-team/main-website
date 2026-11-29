@@ -180,7 +180,7 @@ async function fetchGrades() {
   return promise;
 }
 
-function hwFields(devoir) {
+export function hwFields(devoir) {
   const title = devoir?.titre ?? devoir?.intitule ?? devoir?.devoir ??
     devoir?.aFaire?.devoir ?? devoir?.matiere?.aFaire?.devoir ?? devoir?.contenu ?? "Devoir";
   const subject = devoir?.matiere?.libelle ?? devoir?.matiere?.nom ?? devoir?.matiereEnseignement ?? null;

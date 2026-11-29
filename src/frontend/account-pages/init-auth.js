@@ -2,7 +2,7 @@
 // Handles JWT exchange, auth guard, and JWT renewal
 // Ensures all static assets are loaded before making API calls
 
-import { guardPage, startJWTRenewal, logout } from "/lib/auth.js";
+import { guardPage, startJWTRenewal, logout, getRole } from "/lib/auth.js";
 import { showLoadingOverlay, hideLoadingOverlay } from "/lib/loading.js";
 
 // Handle JWT exchange from URL params (fallback: sessionStorage set by sign-in)
@@ -35,15 +35,18 @@ async function init() {
   if (jwt && oneTimeToken && username) {
     // Expiry comes from the JWT exp claim (1h lifetime set by the auth worker).
     let exp = Math.floor(Date.now() / 1000) + 3600;
+    let role = "student";
     try {
       const payload = JSON.parse(atob(String(jwt).split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
       if (typeof payload.exp === "number" && payload.exp > 0) exp = payload.exp;
+      if (payload.role) role = String(payload.role);
     } catch { /* keep the fallback */ }
     for (const store of [sessionStorage, localStorage]) {
       store.setItem('jwt_token', jwt);
       store.setItem('one_time_token', oneTimeToken);
       store.setItem('username', username);
       store.setItem('jwt_exp', exp);
+      store.setItem('user_role', role);
     }
     
     // Clean URL params
@@ -73,6 +76,19 @@ async function init() {
   // overlay is already covering it, on success the content is ready.
   document.documentElement.removeAttribute("data-auth-pending");
   if (ok) {
+    // Role routing: parent sessions live under /pages/parents only, student
+    // sessions never see it. The account base comes from account-runtime.js.
+    const base = window.__ACCOUNT_BASE_PATH__ || "";
+    const onParents = window.location.pathname.includes("/pages/parents");
+    const role = getRole();
+    if (role === "parent" && !onParents) {
+      window.location.replace(`${base}/pages/parents/`);
+      return;
+    }
+    if (role !== "parent" && onParents) {
+      window.location.replace(`${base}/pages/home/`);
+      return;
+    }
     startJWTRenewal();
     // Hide loading after page is fully loaded and data is ready — unless the
     // page owns the overlay and will hide it once its first data load settles.
