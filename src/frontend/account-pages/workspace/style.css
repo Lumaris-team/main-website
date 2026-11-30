@@ -51,8 +51,10 @@ body {
   align-items: flex-end;
   justify-content: space-between;
   gap: 20px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
+.ws-header-left { flex: none; }
+.ws-header-left .ws-title { white-space: nowrap; }
 
 .ws-eyebrow {
   margin: 0 0 4px;
@@ -78,9 +80,9 @@ body {
   flex-wrap: wrap;
 }
 
-/* Stats déplacées dans la toolbar : même hauteur 42px que les autres
-   contrôles, une seule ligne (la toolbar scrolle si besoin). */
-.ws-toolbar-nav .ws-stats {
+/* Stats déplacées dans le header : même hauteur 42px que les autres
+   contrôles, une seule ligne. */
+.ws-ctl-row .ws-stats {
   flex-wrap: nowrap;
   align-items: center;
 }
@@ -98,7 +100,7 @@ body {
   color: var(--muted);
 }
 
-.ws-toolbar-nav .ws-stat {
+.ws-ctl-row .ws-stat {
   height: 42px;
   box-sizing: border-box;
   align-items: center;
@@ -1191,17 +1193,28 @@ body {
 .ws-nav-right { flex-wrap: nowrap; }
 .ws-nav-right .ws-search { min-width: 150px; flex: 0 1 220px; }
 
-/* Uniform 42px row: every toolbar control matches the segmented tabs */
+/* Header right-side controls (Modèles, Jour, Durée, stats…) — same 42px
+   unified row metrics as the toolbar controls. Never wraps under the title:
+   the row itself scrolls horizontally when it doesn't fit. */
+.ws-ctl-row {
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+.ws-ctl-row::-webkit-scrollbar { display: none; }
 .ws-toolbar-nav .ws-btn,
-.ws-toolbar-nav .ws-template-btn,
-.ws-toolbar-nav .ws-dayfilter,
-.ws-toolbar-nav .ws-search {
+.ws-toolbar-nav .ws-search,
+.ws-ctl-row .ws-template-btn,
+.ws-ctl-row .ws-dayfilter {
   height: 42px;
   box-sizing: border-box;
 }
 .ws-toolbar-nav .ws-btn,
-.ws-toolbar-nav .ws-template-btn,
-.ws-toolbar-nav .ws-dayfilter {
+.ws-ctl-row .ws-template-btn,
+.ws-ctl-row .ws-dayfilter {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1837,7 +1850,8 @@ body {
   color: var(--muted);
 }
 .ws-gs-controls .lum-select-trigger:hover { color: var(--text); }
-.ws-gs-controls .ws-icon-btn {
+.ws-gs-controls .ws-icon-btn,
+.ws-ctl-row .ws-icon-btn {
   width: 42px;
   height: 42px;
   border-radius: 12px;
