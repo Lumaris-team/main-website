@@ -292,6 +292,12 @@ function matiereCardHTML(matiere, info, notes) {
     </section>`;
 }
 
+// Warm the grades+marks cache at workspace boot — the Notes view then
+// renders instantly. Best-effort: failures are swallowed.
+export async function prefetchNotes() {
+  try { await fetchAll(); } catch { /* best-effort */ }
+}
+
 export function notesStats() {
   if (!cache) return null;
   const averages = computeAverages(buildIndex(cache));

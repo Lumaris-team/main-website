@@ -99,6 +99,13 @@ export function applyThemeSettings(settings) {
       ? `radial-gradient(circle at center, ${normalized.color1} 0%, ${normalized.color3} 50%, ${normalized.color2} 100%)`
       : `linear-gradient(${normalized.gradientOrientation}, ${normalized.color1} 0%, ${normalized.color3} 50%, ${normalized.color2} 100%)`;
 
+  // Fond TOTAL ET GLOBAL : peint sur <html> (le canvas), qui propage à tout
+  // le viewport + overscroll. body reste transparent pour ne jamais dessiner
+  // de « rectangle » qui laisserait des vides aux bords quand le layout déborde.
+  root.style.background = background;
+  root.style.backgroundAttachment = "fixed";
+  root.style.backgroundRepeat = "no-repeat";
+  root.style.backgroundSize = "cover";
   root.style.setProperty("--theme-background", background);
   root.style.setProperty("--theme-font-family", normalized.fontFamily);
   root.style.setProperty("--theme-font-weight", normalized.fontWeight);
@@ -106,7 +113,7 @@ export function applyThemeSettings(settings) {
   root.style.setProperty("--theme-accent", normalized.color1);
   root.style.setProperty("--theme-accent-strong", normalized.color2);
 
-  body.style.background = background;
+  body.style.background = "transparent";
   body.style.color = "#f2f9ff";
   body.style.fontFamily = normalized.fontFamily;
   body.style.fontWeight = normalized.fontWeight;

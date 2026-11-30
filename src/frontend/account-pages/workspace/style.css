@@ -1159,10 +1159,15 @@ body {
 .ws-app [hidden] * { display: none !important; }
 
 /* ================= Single-line toolbar ================= */
-.ws-toolbar-nav { flex-wrap: nowrap; }
+.ws-toolbar-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.ws-toolbar-nav::-webkit-scrollbar { display: none; }
+/* The two tab bars (sections + vues) stay glued on one line whenever they fit;
+   the whole toolbar scrolls horizontally instead of stacking them. */
+.ws-toolbar-nav .ws-nav-group:not(.ws-nav-right) { flex-wrap: nowrap; }
 .ws-section-tabs, .ws-subtabs {
   height: 42px;
   align-items: center;
+  flex: none;
 }
 .ws-section-tabs .ws-seg, .ws-subtabs .ws-seg {
   height: 100%;
@@ -1175,15 +1180,17 @@ body {
 /* Uniform 42px row: every toolbar control matches the segmented tabs */
 .ws-toolbar-nav .ws-btn,
 .ws-toolbar-nav .ws-template-btn,
+.ws-toolbar-nav .ws-dayfilter,
 .ws-toolbar-nav .ws-search {
   height: 42px;
+  box-sizing: border-box;
 }
 .ws-toolbar-nav .ws-btn,
-.ws-toolbar-nav .ws-template-btn {
+.ws-toolbar-nav .ws-template-btn,
+.ws-toolbar-nav .ws-dayfilter {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-sizing: border-box;
 }
 @media (max-width: 900px) {
   .ws-toolbar-nav { flex-wrap: wrap; }
@@ -1802,6 +1809,29 @@ body {
 }
 .ws-gs:hover { border-color: rgba(140, 236, 255, .3); color: var(--text); }
 .ws-gs option { background: #10131f; color: var(--text); }
+
+/* Unified toolbar controls — the selects are enhanced by lib/select.js,
+   whose trigger forces --text (white). Scope overrides so every control in
+   this row shares the same box: 42px, muted text → white on hover. */
+.ws-gs-controls .lum-select { height: 42px; }
+.ws-gs-controls .lum-select-trigger {
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: .82rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.ws-gs-controls .lum-select-trigger:hover { color: var(--text); }
+.ws-gs-controls .ws-icon-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  backdrop-filter: blur(12px);
+  font-size: .95rem;
+}
 .ws-icon-btn.is-active {
   border-color: rgba(140, 236, 255, .45);
   color: var(--accent);
