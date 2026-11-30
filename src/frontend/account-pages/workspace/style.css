@@ -1205,6 +1205,29 @@ body {
   min-width: 0;
 }
 .ws-ctl-row::-webkit-scrollbar { display: none; }
+
+/* Réduction proportionnelle : quand une ligne (header ou toolbar) ne rentre
+   pas en largeur, TOUT son contenu rétrécit en même temps via zoom — jamais
+   de retour à la ligne, jamais de blocs superposés. Le scroll horizontal
+   reste le filet de sécurité ultime. */
+@media (max-width: 1500px) {
+  .ws-header, .ws-toolbar-nav { zoom: .93; }
+}
+@media (max-width: 1350px) {
+  .ws-header, .ws-toolbar-nav { zoom: .86; }
+}
+@media (max-width: 1200px) {
+  .ws-header, .ws-toolbar-nav { zoom: .8; }
+}
+@media (max-width: 1050px) {
+  .ws-header, .ws-toolbar-nav { zoom: .74; }
+}
+@media (max-width: 900px) {
+  .ws-header, .ws-toolbar-nav { zoom: .68; }
+}
+@media (max-width: 760px) {
+  .ws-header, .ws-toolbar-nav { zoom: .62; }
+}
 .ws-toolbar-nav .ws-btn,
 .ws-toolbar-nav .ws-search,
 .ws-ctl-row .ws-template-btn,
