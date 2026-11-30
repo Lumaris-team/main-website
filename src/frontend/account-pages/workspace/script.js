@@ -7,13 +7,13 @@ import {
   openTestSimulation, openExamPlan, openEditCourseModal,
   examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks, EXAM_PHASES,
 } from "./chapter-tools.js";
-import { renderTimetable, edtStats, apiEd } from "./timetable.js";
-import { renderNotes, notesStats, setKnownSubjects } from "./notes.js";
+import { renderTimetable, edtStats, apiEd, prefetchTimetable } from "./timetable.js";
+import { renderNotes, notesStats, setKnownSubjects, prefetchNotes } from "./notes.js";
 import { initDatePicker, setDayHeat, lumarisDateField, refreshDatePickerLabels, selectDate } from "./date-picker.js";
 import { showLoadingOverlay, hideLoadingOverlay } from "/lib/loading.js";
 import { lumarisAlert, lumarisConfirm, lumarisPrompt } from "/lib/dialog.js";
 import "/lib/select.js"; // auto-enhances every native <select> into a Lumaris dropdown
-import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, hwFields } from "./ed-blocks.js";
+import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, prefetchHomeworks } from "./ed-blocks.js";
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
 
 // Single boot loading: the workspace owns the overlay from the very first
@@ -918,7 +918,8 @@ function renderChrome() {
   $("#templateMenu").style.display = isTimetable || isNotes ? "none" : "";
   $(".ws-search").style.display = isTimetable ? "none" : "";
   const dayBtn = document.querySelector(".ws-dayfilter");
-  if (dayBtn) dayBtn.style.display = section() === "tasks" ? "" : "none";
+  // « Après-cours » est déjà filtré par after_class — le filtre jour n'a pas de sens.
+  if (dayBtn) dayBtn.style.display = section() === "tasks" && state.view !== "afterclass" ? "" : "none";
   const gsControls = document.querySelector(".ws-gs-controls");
   if (gsControls) gsControls.style.display = isTasks ? "" : "none";
   const dayLbl = $("#dayFilterLabel");
@@ -2208,107 +2209,6 @@ function bindFieldInteractions() {
 
 // ================= Creation / edit modal =================
 // opts: { fullscreen, table (task), template }
-// ================= ED homework suggestions =================
-// The "+" button reveals "✨ Devoirs" on hover: lists undone ÉcoleDirecte
-// homeworks and prefills the task form (never submits). The created task
-// stores homeworks_id + the matched subject, so toggling it checks the
-// devoir on ÉcoleDirecte via the API.
-
-function matchSubjectForDevoir(devoir, subjectName) {
-  const matiere = devoir?.matiere ?? {};
-  const edId = matiere.id ?? matiere.idMatiere ?? devoir?.idMatiere ?? devoir?.matiereId ?? null;
-  const edCode = matiere.code ?? devoir?.codeMatiere ?? null;
-  const name = String(subjectName ?? "").trim().toLowerCase();
-  let s = state.subjects.find((x) =>
-    (edId != null && edId !== "" && String(x.ed_subject_id ?? "") === String(edId)) ||
-    (edCode != null && edCode !== "" && String(x.ed_subject_code ?? "") === String(edCode)));
-  if (!s && name) {
-    s = state.subjects.find((x) => String(x.ed_subject_name ?? "").trim().toLowerCase() === name)
-      || state.subjects.find((x) => String(x.subject_name ?? "").trim().toLowerCase() === name);
-  }
-  return s || null;
-}
-
-function applyHomeworkSuggestion(it) {
-  const d = it.devoir || {};
-  const matiere = d?.matiere ?? {};
-  const matched = matchSubjectForDevoir(d, it.subject);
-  const bodyText = typeof d?.contenu === "string" && d.contenu.trim() ? d.contenu.trim().slice(0, 2000) : "";
-  const values = {
-    title: it.title,
-    text_body: bodyText,
-    scope: "school",
-    is_homework: 1,
-    homeworks_id: it.id,
-    remind_date: `${it.date}T12:00:00`,
-  };
-  if (matched) values.subject_id = String(matched.subject_id);
-  const hiddenFields = {
-    additional_data: JSON.stringify({
-      ed_homework_id: it.id,
-      ed_homework_date: it.date,
-      ed_subject_id: matiere?.id ?? matiere?.idMatiere ?? d?.idMatiere ?? d?.matiereId ?? null,
-      ed_subject_code: matiere?.code ?? d?.codeMatiere ?? null,
-      ed_subject_name: it.subject ?? matiere?.libelle ?? matiere?.nom ?? null,
-      suggested_from: "ed",
-    }),
-  };
-  const root = $("#modalRoot");
-  root.hidden = true;
-  root.innerHTML = "";
-  openEntityModal("task", null, values, { template: state.template, hiddenFields });
-}
-
-async function openHomeworkSuggestions() {
-  const root = $("#modalRoot");
-  root.hidden = false;
-  root.innerHTML = `
-    <div class="ws-modal-backdrop">
-      <div class="ws-modal ws-modal-form" role="dialog" aria-modal="true">
-        <div class="ws-modal-head"><h2>Devoirs ÉcoleDirecte</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
-        <div class="ws-modal-body"><div class="ws-suggest-empty">Chargement des devoirs…</div></div>
-      </div>
-    </div>`;
-  const close = () => { root.hidden = true; root.innerHTML = ""; };
-  root.querySelector("[data-close]").addEventListener("click", close);
-  root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(); });
-  const body = root.querySelector(".ws-modal-body");
-  let resp;
-  try {
-    resp = await apiEd("homeworks", { headers: { filter: "true" } });
-  } catch (e) {
-    body.innerHTML = `<div class="ws-suggest-empty">Impossible de charger les devoirs (${esc(e.message || "Erreur")}).</div>`;
-    return;
-  }
-  const byDate = resp?.data && typeof resp.data === "object" ? resp.data : {};
-  const items = [];
-  for (const [date, list] of Object.entries(byDate)) {
-    if (!Array.isArray(list)) continue;
-    for (const d of list) {
-      const f = hwFields(d);
-      if (f.done || !f.id) continue;
-      items.push({ date, devoir: d, ...f });
-    }
-  }
-  items.sort((a, b) => a.date.localeCompare(b.date));
-  if (!items.length) {
-    body.innerHTML = `<div class="ws-suggest-empty">Aucun devoir en attente.</div>`;
-    return;
-  }
-  body.innerHTML = `<div class="ws-suggest-list">${items.map((it, i) => `
-    <button class="ws-suggest-item" type="button" data-i="${i}">
-      <span class="ws-suggest-date">${esc(fmtFilterDay(it.date))}</span>
-      <span class="ws-suggest-body">
-        <span class="ws-suggest-title">${esc(it.title)}</span>
-        <span class="ws-suggest-sub">${esc([it.subject, "ÉcoleDirecte"].filter(Boolean).join(" · "))}</span>
-      </span>
-      <span class="ws-btn ws-btn-ghost">Utiliser</span>
-    </button>`).join("")}</div>`;
-  body.querySelectorAll(".ws-suggest-item").forEach((btn) => {
-    btn.addEventListener("click", () => applyHomeworkSuggestion(items[Number(btn.dataset.i)]));
-  });
-}
-
 function openEntityModal(kind, id = null, existing = null, opts = {}) {
   const defs = {
     task: { title: id ? "Modifier la tâche" : "Nouvelle tâche", sections: TASK_SECTIONS, titleKey: "title", submit: "Créer la tâche" },
@@ -2369,7 +2269,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
           ${bodyHtml}
         </div>
         <div class="ws-modal-foot">
-          <button class="ws-btn ws-btn-ai" type="button" data-ai-fill title="L'IA estime et remplit les champs à partir du titre et du contenu — rien n'est enregistré">✨ Compléter avec l'IA</button>
+          ${kind === "task" ? `<button class="ws-btn ws-btn-ai" type="button" data-ai-fill title="L'IA estime et remplit les champs à partir du titre et du contenu — rien n'est enregistré">✨ Compléter avec l'IA</button>` : ""}
           <button class="ws-btn ws-btn-ghost" type="button" data-save-tpl title="Enregistrer les valeurs actuelles comme modèle réutilisable">⬒ Enregistrer comme modèle</button>
           <span class="ws-modal-foot-spacer"></span>
           <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
@@ -3005,10 +2905,6 @@ function bindUI() {
     }
   });
 
-  $("#suggestBtn")?.addEventListener("click", () => {
-    if (["all", "recurring", "events", "afterclass"].includes(state.view)) openHomeworkSuggestions();
-  });
-
   $("#dClose").addEventListener("click", closeDetail);
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
@@ -3098,13 +2994,22 @@ function toast(msg) {
   toastTimer = setTimeout(() => { el.classList.remove("show"); setTimeout(() => { el.hidden = true; }, 250); }, 2400);
 }
 
+// Warm every ED-backed cache once the main data is in — strictly ordered:
+// planning (emploi du temps) → devoirs (tasks côté ED) → notes. Each step is
+// best-effort so a slow/blocked ED never delays or breaks the workspace.
+async function prefetchWorkspace() {
+  try { await prefetchTimetable(); } catch { /* best-effort */ }
+  try { await prefetchHomeworks(); } catch { /* best-effort */ }
+  try { await prefetchNotes(); } catch { /* best-effort */ }
+}
+
 function init() {
   const now = new Date();
   $("#todayLabel").textContent = now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
   initDatePicker();
   bindUI();
   bindFieldInteractions();
-  loadAll();
+  loadAll().finally(prefetchWorkspace);
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

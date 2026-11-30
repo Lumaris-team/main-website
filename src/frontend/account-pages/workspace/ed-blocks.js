@@ -180,6 +180,12 @@ async function fetchGrades() {
   return promise;
 }
 
+// Warm the homework cache at workspace boot (« tâches » côté ED) — the
+// devoir pickers inside task forms then resolve without an ED round-trip.
+export async function prefetchHomeworks() {
+  try { await fetchHomeworks(); } catch { /* best-effort */ }
+}
+
 export function hwFields(devoir) {
   const title = devoir?.titre ?? devoir?.intitule ?? devoir?.devoir ??
     devoir?.aFaire?.devoir ?? devoir?.matiere?.aFaire?.devoir ?? devoir?.contenu ?? "Devoir";

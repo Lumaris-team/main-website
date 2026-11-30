@@ -12,6 +12,8 @@ const DAY_LABELS = {
 };
 
 let lastData = null; // { semaineA, semaineB }
+let lastDataAt = 0;
+const DATA_TTL = 5 * 60_000; // reuse a fresh timetable instead of refetching ED
 let loading = false;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -97,6 +99,16 @@ export function edtStats() {
   return [[slots, "créneaux"], [subjects.size, "matières"]];
 }
 
+// Warm the timetable cache at workspace boot — the Planning view then
+// renders instantly. Best-effort: failures are swallowed (the view retries).
+export async function prefetchTimetable() {
+  if (lastData && Date.now() - lastDataAt < DATA_TTL) return;
+  try {
+    lastData = await fetchTimetable();
+    lastDataAt = Date.now();
+  } catch { /* ED may be down or asking the QCM — the view will retry */ }
+}
+
 export async function renderTimetable() {
   const view = document.getElementById("timetableView");
   if (!view) return;
@@ -107,9 +119,10 @@ export async function renderTimetable() {
     if (!lastData) {
       view.innerHTML = `<div class="ws-tt-loading">Connexion à ÉcoleDirecte…</div>`;
     }
-    const data = await fetchTimetable();
+    const data = lastData && Date.now() - lastDataAt < DATA_TTL ? lastData : await fetchTimetable();
     if (!data) return;
     lastData = data;
+    lastDataAt = Date.now();
     const hasA = DAY_ORDER.some((d) => (data.semaineA?.[d] || []).length);
     const hasB = DAY_ORDER.some((d) => (data.semaineB?.[d] || []).length);
     if (!hasA && !hasB) {
