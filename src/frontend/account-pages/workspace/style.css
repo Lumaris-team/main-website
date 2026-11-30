@@ -78,6 +78,13 @@ body {
   flex-wrap: wrap;
 }
 
+/* Stats déplacées dans la toolbar : même hauteur 42px que les autres
+   contrôles, une seule ligne (la toolbar scrolle si besoin). */
+.ws-toolbar-nav .ws-stats {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
 .ws-stat {
   display: inline-flex;
   align-items: baseline;
@@ -89,6 +96,13 @@ body {
   backdrop-filter: blur(12px);
   font-size: .78rem;
   color: var(--muted);
+}
+
+.ws-toolbar-nav .ws-stat {
+  height: 42px;
+  box-sizing: border-box;
+  align-items: center;
+  font-size: .82rem;
 }
 
 .ws-stat b {
