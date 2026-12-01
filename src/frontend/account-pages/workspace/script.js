@@ -2370,11 +2370,11 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
           ${bodyHtml}
         </div>
         <div class="ws-modal-foot">
-          <button class="ws-btn ws-btn-ai" type="button" data-ai-fill title="L'IA estime et remplit les champs à partir du titre et du contenu — rien n'est enregistré">✨ Compléter avec l'IA</button>
+          <button class="ws-btn ws-btn-primary" type="button" data-submit>${defs.submit}</button>
           <button class="ws-btn ws-btn-ghost" type="button" data-save-tpl title="Enregistrer les valeurs actuelles comme modèle réutilisable">⬒ Enregistrer comme modèle</button>
           <span class="ws-modal-foot-spacer"></span>
           <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
-          <button class="ws-btn ws-btn-primary" type="button" data-submit>${defs.submit}</button>
+          <button class="ws-btn ws-btn-primary" type="button" data-ai-fill title="L'IA estime et remplit les champs à partir du titre et du contenu — rien n'est enregistré">✨ Compléter avec l'IA</button>
         </div>
       </div>
     </div>`;

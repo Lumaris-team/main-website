@@ -36,13 +36,14 @@ body {
 
 /* ================= App shell ================= */
 .ws-app {
-  width: min(1180px, calc(100vw - 48px));
+  width: min(1560px, calc(100vw - 48px));
   margin: 0 auto;
   padding: 36px 0 60px;
   min-height: calc(100vh - var(--navbar-height));
   display: flex;
   flex-direction: column;
   gap: 22px;
+  container-type: inline-size;
 }
 
 /* ================= Header ================= */
@@ -1175,10 +1176,12 @@ body {
 .ws-app [hidden] * { display: none !important; }
 
 /* ================= Single-line toolbar ================= */
-.ws-toolbar-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-.ws-toolbar-nav::-webkit-scrollbar { display: none; }
-/* The two tab bars (sections + vues) stay glued on one line whenever they fit;
-   the whole toolbar scrolls horizontally instead of stacking them. */
+/* Pas d'overflow-x ici : un conteneur scrollable clipperait les dropdowns
+   .lum-select-options / .ws-tpl-pop (position:absolute) → « blocs derrière ».
+   Le zoom proportionnel garantit que tout rentre sans scroll. */
+.ws-toolbar-nav { flex-wrap: nowrap; }
+/* The two tab bars (sections + vues) stay glued on one line; the zoom
+   proportionnel garantit la place, jamais de wrap ni de scroll. */
 .ws-toolbar-nav .ws-nav-group:not(.ws-nav-right) { flex-wrap: nowrap; }
 .ws-section-tabs, .ws-subtabs {
   height: 42px;
@@ -1194,39 +1197,44 @@ body {
 .ws-nav-right .ws-search { min-width: 150px; flex: 0 1 220px; }
 
 /* Header right-side controls (Modèles, Jour, Durée, stats…) — same 42px
-   unified row metrics as the toolbar controls. Never wraps under the title:
-   the row itself scrolls horizontally when it doesn't fit. */
+   unified row metrics as the toolbar controls. Never wraps under the title
+   and never scrolls (overflow clipperait les dropdowns) : le zoom
+   proportionnel fait la place. */
 .ws-ctl-row {
   align-items: center;
   justify-content: flex-end;
   flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
   min-width: 0;
 }
-.ws-ctl-row::-webkit-scrollbar { display: none; }
 
-/* Réduction proportionnelle : quand une ligne (header ou toolbar) ne rentre
-   pas en largeur, TOUT son contenu rétrécit en même temps via zoom — jamais
-   de retour à la ligne, jamais de blocs superposés. Le scroll horizontal
-   reste le filet de sécurité ultime. */
-@media (max-width: 1500px) {
-  .ws-header, .ws-toolbar-nav { zoom: .93; }
-}
-@media (max-width: 1350px) {
-  .ws-header, .ws-toolbar-nav { zoom: .86; }
-}
-@media (max-width: 1200px) {
-  .ws-header, .ws-toolbar-nav { zoom: .8; }
-}
-@media (max-width: 1050px) {
-  .ws-header, .ws-toolbar-nav { zoom: .74; }
-}
-@media (max-width: 900px) {
-  .ws-header, .ws-toolbar-nav { zoom: .68; }
-}
-@media (max-width: 760px) {
-  .ws-header, .ws-toolbar-nav { zoom: .62; }
+/* Réduction proportionnelle : les media queries mesuraient le VIEWPORT, pas
+   la place réellement dispo (sidebar incluse) — d'où les débordements.
+   On mesure maintenant le conteneur .ws-app : quand le header ou la toolbar
+   ne rentre pas, TOUT leur contenu rétrécit en même temps via zoom — jamais
+   de retour à la ligne, jamais de blocs superposés, jamais de texte coupé
+   sur deux lignes. */
+@media (min-width: 721px) {
+  @container (max-width: 1500px) {
+    .ws-header, .ws-toolbar-nav { zoom: .93; }
+  }
+  @container (max-width: 1400px) {
+    .ws-header, .ws-toolbar-nav { zoom: .9; }
+  }
+  @container (max-width: 1280px) {
+    .ws-header, .ws-toolbar-nav { zoom: .83; }
+  }
+  @container (max-width: 1150px) {
+    .ws-header, .ws-toolbar-nav { zoom: .75; }
+  }
+  @container (max-width: 1000px) {
+    .ws-header, .ws-toolbar-nav { zoom: .66; }
+  }
+  @container (max-width: 850px) {
+    .ws-header, .ws-toolbar-nav { zoom: .56; }
+  }
+  @container (max-width: 700px) {
+    .ws-header, .ws-toolbar-nav { zoom: .46; }
+  }
 }
 .ws-toolbar-nav .ws-btn,
 .ws-toolbar-nav .ws-search,
@@ -1242,9 +1250,18 @@ body {
   align-items: center;
   justify-content: center;
 }
-@media (max-width: 900px) {
-  .ws-toolbar-nav { flex-wrap: wrap; }
+.ws-toolbar-nav .ws-btn,
+.ws-toolbar-nav .ws-search,
+.ws-ctl-row .ws-template-btn,
+.ws-ctl-row .ws-dayfilter,
+.ws-ctl-row .ws-icon-btn,
+.ws-ctl-row .lum-select-trigger,
+.ws-ctl-row .ws-stat,
+.ws-seg,
+.ws-stat {
+  white-space: nowrap;
 }
+.ws-search input { min-width: 0; }
 
 /* Kind chip (task vs event) in mixed views */
 .ws-chip-kind {
