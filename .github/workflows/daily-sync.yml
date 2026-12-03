@@ -58,10 +58,12 @@ jobs:
         run: |
           echo "Checking if main has commits not in develop..."
           
-          git fetch origin main develop
-          
-          if git rev-parse --verify origin/develop >/dev/null 2>&1; then
-            # develop exists, check for commits
+          git fetch origin main
+          DEVELOP_REF=$(git ls-remote --heads origin refs/heads/develop)
+
+          if [ -n "$DEVELOP_REF" ]; then
+            git fetch origin develop
+            echo "develop_exists=true" >> $GITHUB_OUTPUT
             NEW_COMMITS=$(git log origin/develop..origin/main --oneline | wc -l)
             
             if [ "$NEW_COMMITS" -gt 0 ]; then
@@ -73,12 +75,13 @@ jobs:
               echo "No new commits in main"
             fi
           else
+            echo "develop_exists=false" >> $GITHUB_OUTPUT
             echo "has_new_commits=false" >> $GITHUB_OUTPUT
             echo "develop branch does not exist"
           fi
 
       - name: Create PR main -> develop
-        if: steps.check-main-develop.outputs.has_new_commits == 'true'
+        if: steps.check-main-develop.outputs.develop_exists == 'true' && steps.check-main-develop.outputs.has_new_commits == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -103,6 +106,7 @@ jobs:
 
       - name: Get all branches except main and dependabot
         id: get-branches
+        if: steps.check-main-develop.outputs.develop_exists == 'true'
         run: |
           echo "Getting branches to sync from develop..."
           
@@ -112,7 +116,7 @@ jobs:
           echo "Branches to sync: $BRANCHES"
 
       - name: Sync develop to other branches
-        if: steps.get-branches.outputs.branches != ''
+        if: steps.check-main-develop.outputs.develop_exists == 'true' && steps.get-branches.outputs.branches != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

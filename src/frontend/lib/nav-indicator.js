@@ -47,6 +47,17 @@ function activeItemOf(container) {
   return container.querySelector(ACTIVE_SELECTOR) || navItemsOf(container)[0] || null;
 }
 
+function effectiveZoom(element) {
+  let zoom = 1;
+  for (let current = element; current; current = current.parentElement) {
+    const value = getComputedStyle(current).zoom;
+    const parsed = Number.parseFloat(value);
+    if (!Number.isFinite(parsed) || parsed <= 0) continue;
+    zoom *= value.endsWith("%") ? parsed / 100 : parsed;
+  }
+  return zoom;
+}
+
 export function attachNavIndicator(container) {
   if (!container || container.dataset.navIndicator === "1") return;
   const items = navItemsOf(container);
@@ -70,10 +81,14 @@ export function attachNavIndicator(container) {
     const boxRect = container.getBoundingClientRect();
     const itemRect = item.getBoundingClientRect();
     if (!itemRect.width || !itemRect.height) return;
+    const zoom = effectiveZoom(container);
+    const style = getComputedStyle(container);
+    const borderLeft = Number.parseFloat(style.borderLeftWidth) || 0;
+    const borderTop = Number.parseFloat(style.borderTopWidth) || 0;
     bubble.dataset.hovering = String(hovering);
-    bubble.style.width = `${itemRect.width}px`;
-    bubble.style.height = `${itemRect.height}px`;
-    bubble.style.transform = `translate3d(${itemRect.left - boxRect.left}px, ${itemRect.top - boxRect.top}px, 0)`;
+    bubble.style.width = `${itemRect.width / zoom}px`;
+    bubble.style.height = `${itemRect.height / zoom}px`;
+    bubble.style.transform = `translate3d(${(itemRect.left - boxRect.left) / zoom - borderLeft}px, ${(itemRect.top - boxRect.top) / zoom - borderTop}px, 0)`;
   };
 
   items.forEach((item) => {

@@ -436,6 +436,8 @@ body {
 
 /* ================= Detail panel ================= */
 .ws-detail {
+  min-width: 0;
+  min-height: 0;
   border-radius: var(--radius);
   background: rgba(16, 18, 32, .82);
   border: 1px solid var(--line);
@@ -473,16 +475,15 @@ body {
 
 .ws-detail-title {
   width: 100%;
-  border: 0;
-  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 1.15rem;
   font-weight: 750;
-  outline: none;
+  line-height: 1.3;
+  margin: 0;
+  overflow-wrap: anywhere;
   padding: 4px 0;
 }
-.ws-detail-title::placeholder { color: var(--muted); opacity: .6; }
 
 .ws-detail-badges {
   display: flex;
@@ -505,6 +506,8 @@ body {
 
 .ws-detail-scroll {
   flex: 1;
+  min-height: 0;
+  min-width: 0;
   overflow-y: auto;
   padding: 16px 18px;
   display: flex;
@@ -523,11 +526,141 @@ body {
 
 .ws-dgrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
-.ws-dgrid .ws-field:has(textarea),
-.ws-dgrid .ws-field:has(.mono) { grid-column: 1 / -1; }
+
+.ws-detail-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .025);
+}
+.ws-detail-field.is-wide { grid-column: 1 / -1; }
+.ws-detail-field-label {
+  font-size: .72rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+.ws-detail-value {
+  min-width: 0;
+  color: var(--text);
+  font-size: .86rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ws-detail-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ws-detail-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: .76rem;
+  overflow-wrap: anywhere;
+}
+.ws-detail-list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--text);
+  font-size: .86rem;
+  line-height: 1.5;
+}
+.ws-detail-muted {
+  color: var(--muted);
+  font-size: .8rem;
+}
+.ws-subtask-list {
+  display: grid;
+  gap: 7px;
+  padding: 12px 15px 0;
+}
+.ws-subtask-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, .025);
+}
+.ws-subtask-check {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+}
+.ws-subtask-check.is-done {
+  border-color: rgba(95, 220, 150, .4);
+  background: rgba(95, 220, 150, .13);
+  color: #71dda2;
+}
+.ws-subtask-check:disabled { cursor: default; opacity: .5; }
+.ws-subtask-open {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ws-subtask-open:hover .ws-subtask-title { color: var(--accent); }
+.ws-subtask-title {
+  overflow: hidden;
+  color: var(--text);
+  font-size: .84rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-subtask-title.is-done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.ws-subtask-meta {
+  color: var(--muted);
+  font-size: .7rem;
+}
+.ws-subtask-parent {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .025);
+}
+.ws-subtask-empty {
+  margin: 0;
+  padding: 12px 15px 0;
+  color: var(--muted);
+  font-size: .82rem;
+}
+.ws-subtask-actions {
+  padding: 12px 15px 15px;
+}
 
 .ws-field {
   display: flex;

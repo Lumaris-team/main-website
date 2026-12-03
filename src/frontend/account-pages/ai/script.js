@@ -70,12 +70,16 @@ async function aiPost(sub, body, customName = null) {
     body: JSON.stringify(body),
   });
   const text = await res.text();
+  let json;
   try {
-    const json = JSON.parse(text);
-    return Object.prototype.hasOwnProperty.call(json, "resp") ? json.resp : json;
+    json = JSON.parse(text);
   } catch {
-    return null;
+    throw new Error("Réponse API invalide");
   }
+  if (!res.ok || json?.error) throw new Error(json?.error || `HTTP ${res.status}`);
+  const data = json && Object.prototype.hasOwnProperty.call(json, "resp") ? json.resp : json;
+  if (data?.ok === false && data.error) throw new Error(data.error);
+  return data;
 }
 
 /* ===================== MODELS ===================== */

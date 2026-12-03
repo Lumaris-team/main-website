@@ -487,6 +487,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
         <div class="ar-grade">${res.grade}<span>/${res.notation}</span></div>
         <div class="ar-grade-sub">${res.pct.toFixed(1)}% — ${res.correctCount}/${res.total} correctes, ${res.answeredCount}/${res.total} répondues${test?.maxMinutes ? ` — ${res.elapsedMin.toFixed(1)}/${test.maxMinutes} min` : ""}</div>
         <div class="ar-remark" data-remark><em>Rédaction de la remarque de progression…</em></div>
+        <p class="ar-remark-err" data-save-error role="status" hidden></p>
       </div>`;
     try {
       const report = await apiLearning("test-report", {
@@ -505,9 +506,20 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
       <button class="ws-btn ws-btn-primary" type="button" data-save>Enregistrer les résultats</button>`;
     foot.querySelector("[data-close]").addEventListener("click", close);
     foot.querySelector("[data-save]").addEventListener("click", async () => {
-      foot.querySelector("[data-save]").disabled = true;
-      try { await test.onDone?.(res); } catch {}
-      close();
+      const saveButton = foot.querySelector("[data-save]");
+      const error = stage.querySelector("[data-save-error]");
+      saveButton.disabled = true;
+      saveButton.textContent = "Enregistrement…";
+      error.hidden = true;
+      try {
+        await test.onDone?.(res);
+        close();
+      } catch (e) {
+        saveButton.disabled = false;
+        saveButton.textContent = "Réessayer l'enregistrement";
+        error.textContent = `Le résultat n'a pas été enregistré : ${e.message}`;
+        error.hidden = false;
+      }
     });
   }
 
