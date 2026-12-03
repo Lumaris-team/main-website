@@ -578,7 +578,9 @@ export function openLearnSession(chapter, methodKey) {
             api.reload?.();
             return;
           }
-        } catch { /* debrief is best-effort — just close */ }
+        } catch (e) {
+          api.toast?.(`Bilan indisponible : ${e.message}`);
+        }
         m.close();
       });
     },
@@ -892,10 +894,17 @@ export function openSpacedReview(chapter) {
       const markDone = async (idx) => {
         const sessions = plan.sessions || [];
         if (!sessions[idx]) return;
+        const wasDone = !!sessions[idx].done;
         sessions[idx].done = true;
         list.innerHTML = renderSessionList(sessions, plan);
-        try { await updateChapter(chapter.lesson_id, { review_plan: JSON.stringify(plan) }); } catch {}
-        api.toast?.(`Séance #${sessions[idx].n} terminée ✓`);
+        try {
+          await updateChapter(chapter.lesson_id, { review_plan: JSON.stringify(plan) });
+          api.toast?.(`Séance #${sessions[idx].n} terminée ✓`);
+        } catch (e) {
+          sessions[idx].done = wasDone;
+          list.innerHTML = renderSessionList(sessions, plan);
+          api.toast?.(e.message);
+        }
       };
 
       list.addEventListener("click", async (e) => {
@@ -911,10 +920,16 @@ export function openSpacedReview(chapter) {
         const idx = Number(btn.dataset.toggle);
         const sessions = plan.sessions || [];
         if (!sessions[idx]) return;
+        const wasDone = !!sessions[idx].done;
         sessions[idx].done = !sessions[idx].done;
-        btn.closest("[data-sess]").classList.toggle("is-done", !!sessions[idx].done);
-        btn.textContent = sessions[idx].done ? "✓" : "○";
-        try { await updateChapter(chapter.lesson_id, { review_plan: JSON.stringify(plan) }); } catch {}
+        list.innerHTML = renderSessionList(sessions, plan);
+        try {
+          await updateChapter(chapter.lesson_id, { review_plan: JSON.stringify(plan) });
+        } catch (e) {
+          sessions[idx].done = wasDone;
+          list.innerHTML = renderSessionList(sessions, plan);
+          api.toast?.(e.message);
+        }
       });
     },
   });

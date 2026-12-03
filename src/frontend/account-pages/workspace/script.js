@@ -13,7 +13,7 @@ import { initDatePicker, setDayHeat, lumarisDateField, refreshDatePickerLabels, 
 import { showLoadingOverlay, hideLoadingOverlay } from "/lib/loading.js";
 import { lumarisAlert, lumarisConfirm, lumarisPrompt } from "/lib/dialog.js";
 import "/lib/select.js"; // auto-enhances every native <select> into a Lumaris dropdown
-import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, prefetchHomeworks } from "./ed-blocks.js";
+import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, prefetchHomeworks, parseEdBlocks, presetLabel } from "./ed-blocks.js";
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
 
 // Single boot loading: the workspace owns the overlay from the very first
@@ -90,19 +90,18 @@ setChapterApi({
 
 // Persist a finished test simulation into chapters.tests_results.
 async function saveTestResult(chapter, res) {
-  try {
-    const prev = parseMaybeJSON(chapter.tests_results);
-    const arr = Array.isArray(prev) ? prev : (Array.isArray(prev?.results) ? prev.results : []);
-    arr.push({
-      date: new Date().toISOString(),
-      notation: res.notation, grade: res.grade, pct: +res.pct.toFixed(1),
-      correct: res.correctCount, total: res.total, answered: res.answeredCount,
-      elapsed_min: +res.elapsedMin.toFixed(1), remark: res.remark || "",
-    });
-    await apiSubjects("update-chapter", { lesson_id: chapter.lesson_id, fields: { tests_results: JSON.stringify(arr) } });
-    toast(`Test enregistré — ${res.grade}/${res.notation}`);
-    await loadAll();
-  } catch (e) { toast(e.message); }
+  const prev = parseMaybeJSON(chapter.tests_results);
+  const arr = Array.isArray(prev) ? prev : (Array.isArray(prev?.results) ? prev.results : []);
+  arr.push({
+    date: new Date().toISOString(),
+    notation: res.notation, grade: res.grade, pct: +res.pct.toFixed(1),
+    correct: res.correctCount, total: res.total, answered: res.answeredCount,
+    elapsed_min: +res.elapsedMin.toFixed(1), remark: res.remark || "",
+  });
+  await apiSubjects("update-chapter", { lesson_id: chapter.lesson_id, fields: { tests_results: JSON.stringify(arr) } });
+  toast(`Test enregistré — ${res.grade}/${res.notation}`);
+  try { await loadAll(); }
+  catch (e) { toast(`Test enregistré, mais l'actualisation a échoué : ${e.message}`); }
 }
 
 // ================= State =================
@@ -1570,15 +1569,142 @@ function detailConfig() {
   };
 }
 
+function detailHasValue(field, row) {
+  const ad = parseMaybeJSON(row.additional_data);
+  if (field.type === "reminder") return !!row.remind || !!ad?.reminder_mode && ad.reminder_mode !== "none";
+  if (field.type === "recurrence") return !!row.frequency || !!ad?.recurrence;
+  if (field.type === "edblocks") return parseEdBlocks(row).length > 0;
+  if (field.type === "attachments") return attIds(row[field.key]).length > 0;
+  if (field.type === "toggle") return row[field.key] === true || row[field.key] === 1 || row[field.key] === "1";
+
+  const value = row[field.key];
+  if (value === null || value === undefined || value === "") return false;
+  const parsed = parseMaybeJSON(value);
+  if (Array.isArray(parsed)) return parsed.length > 0;
+  if (parsed && typeof parsed === "object") return Object.keys(parsed).length > 0;
+  return String(value).trim() !== "";
+}
+
+function detailValueHTML(field, row) {
+  const value = row[field.key];
+  if (field.type === "toggle") return "Oui";
+  if (field.type === "chips") {
+    const selected = chipsSelected(field, value);
+    const options = chipsOptions(field, { entity: row });
+    const labels = [...selected].map((id) => options.find((option) => String(option.value) === id)?.label || id);
+    return `<div class="ws-detail-chips">${labels.map((label) => `<span class="ws-detail-chip">${esc(label)}</span>`).join("")}</div>`;
+  }
+  if (field.type === "list") {
+    const parsed = parseMaybeJSON(value);
+    const items = Array.isArray(parsed) ? parsed : toLines(value).split(/\r?\n/).filter((line) => line.trim());
+    return `<ul class="ws-detail-list">${items.map((item) => {
+      const text = item && typeof item === "object" ? item.t ?? item.text ?? JSON.stringify(item) : item;
+      const duration = item && typeof item === "object" && Number(item.m) > 0 ? ` <span class="ws-detail-muted">· ${esc(fmtDur(item.m))}</span>` : "";
+      return `<li>${esc(text)}${duration}</li>`;
+    }).join("")}</ul>`;
+  }
+  if (field.type === "lines") {
+    const lines = toLines(value);
+    return field.links ? linkChipsHTML(lines) : `<div class="ws-detail-value">${esc(lines)}</div>`;
+  }
+  if (field.type === "duration") return `<div class="ws-detail-value">${esc(fmtDur(value) || value)}</div>`;
+  if (field.type === "date") {
+    const date = String(value).slice(0, 10);
+    const parsed = new Date(`${date}T12:00:00`);
+    return `<div class="ws-detail-value">${esc(Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleDateString())}</div>`;
+  }
+  if (field.type === "datetime") {
+    const parsed = new Date(value);
+    return `<div class="ws-detail-value">${esc(Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString())}</div>`;
+  }
+  if (field.type === "reminder") {
+    const ad = parseMaybeJSON(row.additional_data) || {};
+    const labels = { none: "Aucun", day_before: "La veille", same_day: "Le jour même", custom: "Personnalisé" };
+    const mode = ad.reminder_mode || (row.remind ? "same_day" : "none");
+    const time = mode === "custom" && ad.reminder_time ? ` · ${ad.reminder_time}` : "";
+    return `<div class="ws-detail-value">${esc(`${labels[mode] || mode}${time}`)}</div>`;
+  }
+  if (field.type === "recurrence") {
+    const ad = parseMaybeJSON(row.additional_data) || {};
+    const recurrence = ad.recurrence || {};
+    const labels = { daily: "Quotidienne", weekly: "Hebdomadaire", monthly: "Mensuelle", yearly: "Annuelle", custom: "Personnalisée" };
+    const parts = [labels[row.frequency || recurrence.freq] || row.frequency || recurrence.freq];
+    if ((row.frequency || recurrence.freq) === "weekly" && Array.isArray(recurrence.days)) {
+      const days = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+      parts.push(recurrence.days.map((day) => days[Number(day)]).filter(Boolean).join(", "));
+    } else if ((row.frequency || recurrence.freq) === "monthly") {
+      const doms = Array.isArray(recurrence.doms) && recurrence.doms.length ? recurrence.doms : [recurrence.dom].filter(Boolean);
+      if (doms.length) parts.push(`le ${doms.join(", ")}`);
+    } else if ((row.frequency || recurrence.freq) === "yearly" && recurrence.month && recurrence.day) {
+      parts.push(`le ${recurrence.day} ${REC_MONTHS[Number(recurrence.month) - 1] || ""}`.trim());
+    }
+    if (recurrence.time) parts.push(`à ${recurrence.time}`);
+    return `<div class="ws-detail-value">${esc(parts.filter(Boolean).join(" · "))}</div>`;
+  }
+  if (field.type === "edblocks") {
+    const blocks = parseEdBlocks(row);
+    return `<ul class="ws-detail-list">${blocks.map((block) => `<li>${esc(block.title || presetLabel(block.preset))}<span class="ws-detail-muted"> · ${esc(presetLabel(block.preset))} · ${block.mode === "check" ? "sous-cocher" : "lister"}</span></li>`).join("")}</ul>`;
+  }
+  if (field.type === "attachments") {
+    const ids = attIds(value);
+    return `<div class="ws-detail-value">${ids.length} fichier${ids.length > 1 ? "s" : ""} joint${ids.length > 1 ? "s" : ""}</div>`;
+  }
+  if (field.type === "info") {
+    return `<div class="ws-detail-value">${esc(INFO_FORMATTERS[field.key]?.(value) ?? value)}</div>`;
+  }
+  if (field.type === "ai-note" || field.type === "textarea") {
+    return `<div class="ws-detail-value">${esc(value)}</div>`;
+  }
+  return `<div class="ws-detail-value">${esc(value)}</div>`;
+}
+
+function detailFieldHTML(field, row) {
+  const wide = ["textarea", "lines", "list", "ai-note", "info", "attachments", "edblocks"].includes(field.type) ||
+    (field.type === "chips" && field.multi);
+  return `
+    <div class="ws-detail-field${wide ? " is-wide" : ""}">
+      <span class="ws-detail-field-label">${esc(field.label)}</span>
+      ${detailValueHTML(field, row)}
+    </div>`;
+}
+
+const ACTIVE_TASK_TABLES = ["tasks", "repeat_tasks", "events", "repeat_events"];
+
+function taskReferenceIds(value) {
+  const parsed = parseMaybeJSON(value);
+  const values = Array.isArray(parsed)
+    ? parsed
+    : typeof parsed === "number" ? [parsed]
+      : typeof parsed === "string" ? parsed.split(/[,;\s]+/) : [];
+  return new Set(values.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0));
+}
+
+function taskEntry(taskId) {
+  for (const table of ACTIVE_TASK_TABLES) {
+    const row = (state.tables[table] || []).find((item) => Number(item.task_id) === Number(taskId));
+    if (row) return { table, row };
+  }
+  return null;
+}
+
+function subtasksOf(row) {
+  const taskId = Number(row.task_id);
+  const linkedIds = taskReferenceIds(row.subtasks_id);
+  return ACTIVE_TASK_TABLES.flatMap((table) => (state.tables[table] || [])
+    .filter((child) => Number(child.task_id) !== taskId &&
+      (Number(child.parenttasks_id) === taskId || linkedIds.has(Number(child.task_id))))
+    .map((child) => ({ table, row: child })));
+}
+
 function renderDetail() {
   const sel = state.selected;
   const cfg = detailConfig();
   const row = sel.row;
 
-  $("#dTitle").value = row[cfg.titleKey] || "";
+  $("#dTitle").textContent = row[cfg.titleKey] || "Sans titre";
   const doneBtn = $("#dToggleDone");
   doneBtn.style.display = cfg.showDoneToggle === false ? "none" : "";
-  const isRepDetail = sel.table.includes("repeat");
+  const isRepDetail = sel.kind === "task" && sel.table.includes("repeat");
   doneBtn.textContent = isRepDetail ? (row.next_date ? "✓" : "—") : (row.is_done ? "↺" : "✓");
   doneBtn.classList.toggle("is-done", !isRepDetail && !!row.is_done);
   doneBtn.disabled = isRepDetail && !row.next_date;
@@ -1589,13 +1715,12 @@ function renderDetail() {
   const wrap = $("#dFields");
   let html = cfg.sections.map((sec) => {
     const items = sec.fields.filter((f) =>
+      detailHasValue(f, row) &&
       (f.key in row || f.type === "reminder" || f.type === "recurrence" || f.type === "edblocks") &&
       (!f.tables || f.tables.includes(sel.table)) &&
+      !(f.scope === "school" && row.scope === "extra") &&
       !(cfg.hideKeys || []).includes(f.key)
-    ).map((f) => `
-      <div class="ws-fcond" data-fkey="${f.key}" data-fscope="${f.scope || ""}">
-        ${fieldHTML(f, row[f.key], { entity: row })}
-      </div>`).join("");
+    ).map((f) => detailFieldHTML(f, row)).join("");
     return items ? `<div class="ws-dsec"><h3>${sec.title}</h3><div class="ws-dsec-body"><div class="ws-dsec-in"><div class="ws-dgrid">${items}</div></div></div></div>` : "";
   }).join("");
 
@@ -1643,9 +1768,6 @@ function renderDetail() {
         <p class="ws-tools-hint">Modifiez les champs du chapitre, ou marquez-le en attente d'évaluation (workflow dédié bientôt disponible).</p></div></div>
       </div>`;
     wrap.innerHTML = html;
-    applyFieldVisibility(wrap);
-    hydrateEdBlocks(wrap);
-    bindAttachments(wrap);
     wrap.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => onChapterTool(b.dataset.tool, sel.row)));
     return;
   }
@@ -1662,10 +1784,103 @@ function renderDetail() {
         <p class="ws-tools-hint">Exécute cet outil chapitre sur le chapitre lié.</p></div></div>
       </div>`;
   }
+  if (sel.kind === "task" && !cfg.isTrash) {
+    const parent = taskEntry(row.parenttasks_id);
+    if (parent) {
+      html += `
+        <div class="ws-dsec">
+          <h3>Tâche parente</h3>
+          <div class="ws-dsec-body"><div class="ws-dsec-in">
+            <div class="ws-subtask-list">
+              <button class="ws-subtask-open ws-subtask-parent" type="button" data-parent-open data-table="${esc(parent.table)}" data-id="${Number(parent.row.task_id)}">
+                <span class="ws-subtask-title">${esc(parent.row.title || "Sans titre")}</span>
+                <span class="ws-subtask-meta">Ouvrir la tâche parente</span>
+              </button>
+            </div>
+          </div></div>
+        </div>`;
+    }
+
+    const children = subtasksOf(row);
+    const childRows = children.length
+      ? children.map(({ table, row: child }) => {
+        const isRepeat = table.includes("repeat");
+        const done = isRepeat ? !child.next_date : Number(child.is_done) === 1;
+        const date = child.next_date || child.remind_date;
+        const meta = [
+          table.startsWith("repeat_") ? "Récurrente" : table.includes("event") ? "Événement" : "Tâche",
+          date ? String(date).slice(0, 10) : "",
+        ].filter(Boolean).join(" · ");
+        const canUnlink = Number(child.parenttasks_id) === Number(row.task_id) &&
+          !taskReferenceIds(row.subtasks_id).has(Number(child.task_id));
+        return `
+          <div class="ws-subtask-row">
+            <button class="ws-subtask-check${done ? " is-done" : ""}" type="button" data-subtask-toggle data-table="${esc(table)}" data-id="${Number(child.task_id)}" aria-label="${done ? "Marquer à faire" : "Marquer comme terminée"}" ${isRepeat && !child.next_date ? "disabled" : ""}>${done ? "✓" : "○"}</button>
+            <button class="ws-subtask-open" type="button" data-subtask-open data-table="${esc(table)}" data-id="${Number(child.task_id)}">
+              <span class="ws-subtask-title${done ? " is-done" : ""}">${esc(child.title || "Sans titre")}</span>
+              <span class="ws-subtask-meta">${esc(meta)}</span>
+            </button>
+            ${canUnlink ? `<button class="ws-icon-btn ws-subtask-unlink" type="button" data-subtask-unlink data-table="${esc(table)}" data-id="${Number(child.task_id)}" title="Détacher de cette tâche" aria-label="Détacher la sous-tâche">↗</button>` : ""}
+          </div>`;
+      }).join("")
+      : `<p class="ws-subtask-empty">Aucune sous-tâche pour le moment.</p>`;
+    html += `
+      <div class="ws-dsec">
+        <h3>Sous-tâches · ${children.length}</h3>
+        <div class="ws-dsec-body"><div class="ws-dsec-in">
+          <div class="ws-subtask-list">${childRows}</div>
+          <div class="ws-subtask-actions">
+            <button class="ws-btn ws-btn-ghost" type="button" data-subtask-add>＋ Ajouter une sous-tâche</button>
+          </div>
+        </div></div>
+      </div>`;
+  }
   wrap.innerHTML = html;
-  applyFieldVisibility(wrap);
-  hydrateEdBlocks(wrap);
-  bindAttachments(wrap);
+  wrap.querySelector("[data-subtask-add]")?.addEventListener("click", () => {
+    openEntityModal("task", null, null, {
+      table: "tasks",
+      useTemplate: false,
+      hiddenFields: { parenttasks_id: Number(row.task_id) },
+    });
+  });
+  wrap.querySelectorAll("[data-subtask-open],[data-parent-open]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const entry = taskEntry(Number(button.dataset.id));
+      if (entry) openDetail({ kind: "task", ...entry, row: { ...entry.row } });
+    });
+  });
+  wrap.querySelectorAll("[data-subtask-toggle]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await apiTasks("toggle", {
+          table: button.dataset.table,
+          task_id: Number(button.dataset.id),
+          today: dayKeyOf(new Date()),
+        });
+        await loadAll();
+      } catch (e) {
+        toast(e.message);
+        button.disabled = false;
+      }
+    });
+  });
+  wrap.querySelectorAll("[data-subtask-unlink]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await apiTasks("update", {
+          table: button.dataset.table,
+          task_id: Number(button.dataset.id),
+          fields: { parenttasks_id: null },
+        });
+        await loadAll();
+      } catch (e) {
+        toast(e.message);
+        button.disabled = false;
+      }
+    });
+  });
   wrap.querySelector("[data-linked-action]")?.addEventListener("click", () => {
     const ch = state.chapters.find((c) => String(c.lesson_id) === String(row.chapter_id));
     if (ch) onChapterTool(row.linked_action, ch);
@@ -2322,7 +2537,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   root.hidden = false;
 
   // Template defaults apply only on creation; existing values always win.
-  const tpl = opts.template || state.template;
+  const tpl = opts.useTemplate === false ? null : opts.template || state.template;
   const values = { ...(tpl?.payload || {}), ...(existing || {}) };
   delete values.task_id; delete values.lesson_id;
   if (kind === "chapter" && !values.subject_id && state.currentSubject) values.subject_id = state.currentSubject.subject_id;
@@ -2359,7 +2574,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
         </div>
         <div class="ws-modal-body">
           ${kind === "task" ? `<label class="ws-field ws-field-wide"><span class="ws-field-label">Titre</span><input type="text" id="m_title" value="${esc(values.title || "")}" placeholder="Titre de la tâche"></label>` : ""}
-          ${kind === "task" && !id && ["all", "recurring", "events", "afterclass"].includes(state.view) ? `
+          ${kind === "task" && !id && !opts.table && ["all", "recurring", "events", "afterclass"].includes(state.view) ? `
           <label class="ws-field ws-field-wide"><span class="ws-field-label">Type</span>
             <select id="m_kind">
               ${state.view === "all" || state.view === "afterclass" ? `<option value="tasks">Tâche</option><option value="events">Événement</option>` : ""}
@@ -3030,22 +3245,6 @@ function bindUI() {
     if (!sel) return;
     if (sel.kind === "task") openEntityModal("task", sel.row.task_id, sel.row, { table: sel.table, fullscreen: true });
     else if (sel.kind === "chapter") openEntityModal("chapter", sel.row.lesson_id, sel.row, { fullscreen: true });
-  });
-
-  $("#dSave").addEventListener("click", async () => {
-    const sel = state.selected;
-    if (!sel) return;
-    const btn = $("#dSave");
-    btn.disabled = true; btn.textContent = "Enregistrement…";
-    try {
-      const cfg = detailConfig();
-      const fields = collectFields(cfg.sections, cfg.titleKey, document.getElementById("dTitle"), document.getElementById("detailPanel"), sel.row);
-      if (sel.kind === "task") await apiTasks("update", { table: sel.table, task_id: sel.row.task_id, fields });
-      else await apiSubjects("update-chapter", { lesson_id: sel.row.lesson_id, fields });
-      toast("Enregistré");
-      await loadAll();
-    } catch (e) { toast(e.message); }
-    btn.disabled = false; btn.textContent = "Enregistrer";
   });
 
   $("#dToggleDone").addEventListener("click", async () => {
