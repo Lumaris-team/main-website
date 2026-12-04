@@ -101,8 +101,6 @@ if (form) {
       return;
     }
     
-    // Set flag to show loading on account page after redirect
-    sessionStorage.setItem('show_loading', '1');
     sessionStorage.setItem('jwt', loginResult.jwt);
     sessionStorage.setItem('oneTimeToken', loginResult.oneTimeToken);
     sessionStorage.setItem('username', identifier);

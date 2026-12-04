@@ -16,15 +16,17 @@ import "/lib/select.js"; // auto-enhances every native <select> into a Lumaris d
 import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, prefetchHomeworks, parseEdBlocks, presetLabel } from "./ed-blocks.js";
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
 
-// Single boot loading: the workspace owns the overlay from the very first
-// paint until the initial data load settles (auth + fetch = one screen).
-window.__lumarisKeepLoading = true;
-showLoadingOverlay();
+// On an explicit page reload, keep the overlay until the initial data settles.
+const showBootLoading = window.__lumarisPageReload === true;
+window.__lumarisKeepLoading = showBootLoading;
+if (showBootLoading) showLoadingOverlay();
 let bootSettled = false;
 function settleBoot() {
   if (bootSettled) return;
   bootSettled = true;
-  hideLoadingOverlay();
+  window.__lumarisKeepLoading = false;
+  window.__lumarisPageReload = false;
+  if (showBootLoading) hideLoadingOverlay();
 }
 
 // ================= API =================
@@ -1295,6 +1297,16 @@ function renderTaskGroups() {
   bindTaskRowEvents(groupsEl);
 }
 
+function animateTaskCompletion(el) {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
+
+  el.style.maxHeight = `${el.offsetHeight}px`;
+  void el.offsetHeight;
+  el.classList.add("is-completing");
+  el.style.maxHeight = "0px";
+  return new Promise((resolve) => setTimeout(resolve, 300));
+}
+
 function bindTaskRowEvents(groupsEl) {
   groupsEl.querySelectorAll(".ws-task").forEach((el) => {
     el.addEventListener("click", (e) => {
@@ -1308,14 +1320,23 @@ function bindTaskRowEvents(groupsEl) {
     const check = el.querySelector(".ws-task-check");
     check?.addEventListener("click", async () => {
       const { table, id, occ } = el.dataset;
+      if (check.disabled) return;
+      const wasDone = el.classList.contains("is-done");
+      check.disabled = true;
       check.classList.add("spin");
       try {
         const payload = { table, task_id: Number(id), today: dayKeyOf(new Date()) };
         if (occ) payload.date = occ;
         await apiTasks("toggle", payload);
+        check.classList.remove("spin");
+        if (!wasDone) await animateTaskCompletion(el);
         await loadAll();
+        if (el.isConnected) renderTaskGroups();
       }
-      catch (e) { toast(e.message); check.classList.remove("spin"); }
+      catch (e) {
+        toast(e.message);
+        if (el.isConnected) renderTaskGroups();
+      }
     });
     const del = el.querySelector(".ws-task-del");
     del?.addEventListener("click", async (e) => {

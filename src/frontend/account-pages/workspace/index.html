@@ -18,9 +18,6 @@
 
     <style>
       html[data-auth-pending] body { visibility: hidden; }
-      /* The boot overlay must stay visible while the body is auth-hidden —
-         visibility is inherited but overridable on descendants. */
-      #loading-overlay { visibility: visible !important; }
     </style>
     <script type="module" src="/account-pages/init-auth.js"></script>
     <script type="module" src="/lib/settings.js"></script>
