@@ -33,6 +33,9 @@ export function showLoadingOverlay() {
       opacity: 0;
       transition: opacity 0.3s ease;
     }
+    html[data-auth-pending] #loading-overlay {
+      visibility: visible !important;
+    }
     #loading-overlay.visible {
       opacity: 1;
     }

@@ -1,7 +1,7 @@
 // Client-side auth guard using JWT from authentication-client-worker
 // No Supabase - custom JWT system
 
-import { showLoadingOverlay, hideLoadingOverlay } from "/lib/loading.js";
+import { hideLoadingOverlay } from "/lib/loading.js";
 
 const ACCOUNT_BASE = window.__ACCOUNT_BASE_PATH__ || "";
 const ACCOUNT_WORKER_BASE = window.__ACCOUNT_WORKER_BASE__ || "";
@@ -190,58 +190,39 @@ export async function exchangeOneTimeToken(username, oneTimeToken) {
 
 // --- Authenticated fetch ----------------------------------------------------
 
-// Pages may set window.__lumarisKeepLoading to own the overlay lifecycle
-// (e.g. workspace keeps it until its first data load settles).
-let authedFetchPending = 0;
-
 export async function authedFetch(input, init = {}) {
-  const shouldShowLoading = sessionStorage.getItem('show_loading') === '1';
-  if (!shouldShowLoading) {
-    authedFetchPending++;
-    showLoadingOverlay();
-  }
-  
-  try {
-    let jwt = getJWT();
-    if (!jwt || !isJWTValid()) {
-      // Try to renew JWT
-      jwt = await renewJWT();
-      if (!jwt) {
-        redirectToAuth();
-        throw new Error("Not authenticated");
-      }
-    }
-
-    const withAuth = (token) => ({
-      ...init,
-      headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` },
-    });
-
-    const requestUrl = typeof input === "string" && input.startsWith("/")
-      ? `${ACCOUNT_WORKER_BASE}${input}`
-      : input;
-    let res = await fetch(requestUrl, withAuth(jwt));
-
-    if (res.status === 401) {
-      // JWT expired or invalid — renew it. The one-time token must be kept:
-      // it is what allows the renewal exchange to succeed.
-      jwt = await renewJWT();
-      if (!jwt) {
-        redirectToAuth();
-        throw new Error("Not authenticated");
-      }
-      res = await fetch(requestUrl, withAuth(jwt));
-    }
-
-    return res;
-  } finally {
-    if (!shouldShowLoading) {
-      // Keep the overlay up until the LAST in-flight authedFetch settles —
-      // parallel calls share a single loading screen instead of flashing.
-      authedFetchPending = Math.max(0, authedFetchPending - 1);
-      if (authedFetchPending === 0) hideLoadingOverlay();
+  let jwt = getJWT();
+  if (!jwt || !isJWTValid()) {
+    // Try to renew JWT
+    jwt = await renewJWT();
+    if (!jwt) {
+      redirectToAuth();
+      throw new Error("Not authenticated");
     }
   }
+
+  const withAuth = (token) => ({
+    ...init,
+    headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` },
+  });
+
+  const requestUrl = typeof input === "string" && input.startsWith("/")
+    ? `${ACCOUNT_WORKER_BASE}${input}`
+    : input;
+  let res = await fetch(requestUrl, withAuth(jwt));
+
+  if (res.status === 401) {
+    // JWT expired or invalid — renew it. The one-time token must be kept:
+    // it is what allows the renewal exchange to succeed.
+    jwt = await renewJWT();
+    if (!jwt) {
+      redirectToAuth();
+      throw new Error("Not authenticated");
+    }
+    res = await fetch(requestUrl, withAuth(jwt));
+  }
+
+  return res;
 }
 
 // --- Sign-in overlay --------------------------------------------------------
@@ -356,12 +337,6 @@ export async function showAuthOverlay() {
 // --- Page guard -------------------------------------------------------------
 
 export async function guardPage() {
-  const shouldShowLoading = sessionStorage.getItem('show_loading') === '1';
-  if (shouldShowLoading) {
-    sessionStorage.removeItem('show_loading');
-    showLoadingOverlay();
-  }
-  
   try {
     // Check if we have a valid JWT
     let jwt = getJWT();
@@ -387,9 +362,7 @@ export async function guardPage() {
 
     return true;
   } finally {
-    // Don't hide loading if it was triggered by login redirect, or if the
-    // page owns the overlay and will release it after its data load.
-    if (!shouldShowLoading && !window.__lumarisKeepLoading) {
+    if (!window.__lumarisPageReload && !window.__lumarisKeepLoading) {
       hideLoadingOverlay();
     }
   }
@@ -499,8 +472,6 @@ export function startJWTRenewal() {
   renewalInterval = setInterval(async () => {
     const jwt = await renewJWT();
     if (!jwt) {
-      // JWT renewal failed, show loading and ask for a new session in place
-      showLoadingOverlay();
       redirectToAuth();
     }
   }, 2700000); // 45 minutes

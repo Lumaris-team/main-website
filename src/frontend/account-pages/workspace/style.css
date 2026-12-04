@@ -1533,6 +1533,20 @@ body {
 .ws-group-items .ws-task:nth-child(7) { animation-delay: .18s; }
 .ws-group-items .ws-task:nth-child(n+8) { animation-delay: .21s; }
 
+/* Collapse a completed row before refreshing the list. */
+.ws-group-items .ws-task.is-completing {
+  overflow: hidden;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-width: 0;
+  pointer-events: none;
+  animation: wsRowOut .28s ease-in forwards;
+  transition: max-height .28s ease, padding .28s ease, border-width .28s ease;
+}
+@keyframes wsRowOut {
+  to { opacity: 0; transform: translateX(12px) scale(.98); }
+}
+
 /* Subject cards entrance */
 .ws-subject-card { animation: wsRowIn .3s ease-out both; }
 .ws-subjects .ws-subject-card:nth-child(2) { animation-delay: .04s; }

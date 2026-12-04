@@ -5,6 +5,10 @@
 import { guardPage, startJWTRenewal, logout, getRole } from "/lib/auth.js";
 import { showLoadingOverlay, hideLoadingOverlay } from "/lib/loading.js";
 
+const isPageReload = performance.getEntriesByType("navigation")[0]?.type === "reload";
+window.__lumarisPageReload = isPageReload;
+if (isPageReload) showLoadingOverlay();
+
 // Handle JWT exchange from URL params (fallback: sessionStorage set by sign-in)
 const urlParams = new URLSearchParams(window.location.search);
 const jwt = urlParams.get('jwt') || sessionStorage.getItem('jwt');
@@ -90,9 +94,15 @@ async function init() {
       return;
     }
     startJWTRenewal();
-    // Hide loading after page is fully loaded and data is ready — unless the
-    // page owns the overlay and will hide it once its first data load settles.
-    setTimeout(() => { if (!window.__lumarisKeepLoading) hideLoadingOverlay(); }, 500);
+    setTimeout(() => {
+      if (!window.__lumarisKeepLoading) {
+        window.__lumarisPageReload = false;
+        hideLoadingOverlay();
+      }
+    }, 500);
+  } else {
+    window.__lumarisPageReload = false;
+    hideLoadingOverlay();
   }
 }
 
