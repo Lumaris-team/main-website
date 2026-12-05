@@ -484,6 +484,9 @@ body {
   height: auto;
   max-height: none;
   border-radius: 24px;
+  background: rgba(255, 255, 255, .025);
+  backdrop-filter: blur(48px) saturate(125%);
+  -webkit-backdrop-filter: blur(48px) saturate(125%);
 }
 .ws-detail.is-chapter-detail .ws-detail-head {
   padding: clamp(18px, 2.4vw, 36px);
@@ -1057,9 +1060,10 @@ body {
 .ws-dashboard-panel {
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: transparent;
-  backdrop-filter: blur(26px);
-  -webkit-backdrop-filter: blur(26px);
+  background: rgba(255, 255, 255, .035);
+  backdrop-filter: blur(32px) saturate(125%);
+  -webkit-backdrop-filter: blur(32px) saturate(125%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
 }
 .ws-chapter-overview {
   display: flex;
@@ -1088,13 +1092,13 @@ body {
   padding: 14px 16px;
   border: 1px solid rgba(140, 236, 255, .38);
   border-radius: 15px;
-  background: transparent;
+  background: rgba(255, 255, 255, .035);
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(28px) saturate(125%);
+  -webkit-backdrop-filter: blur(28px) saturate(125%);
   transition: border-color .18s, transform .18s;
 }
 .ws-course-launch:hover { transform: translateY(-2px); border-color: var(--accent); }
@@ -1126,9 +1130,10 @@ body {
   padding: 16px 18px;
   border: 1px solid var(--line);
   border-radius: 15px;
-  background: transparent;
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: rgba(255, 255, 255, .03);
+  backdrop-filter: blur(28px) saturate(125%);
+  -webkit-backdrop-filter: blur(28px) saturate(125%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
 }
 .ws-chapter-metric > span { color: var(--muted); font-size: .73rem; }
 .ws-chapter-metric strong { font-size: 1.55rem; font-variant-numeric: tabular-nums; }
@@ -1149,6 +1154,8 @@ body {
 .ws-dashboard-panel-head h3 { margin: 5px 0 0; font-size: 1rem; }
 .ws-dashboard-panel-head > div { min-width: 0; }
 .ws-dashboard-course { min-height: 205px; }
+.ws-course-tools { display: grid; gap: 10px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ws-course-tools-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ws-dashboard-date { color: var(--muted); font-size: .75rem; text-align: right; }
 .ws-course-preview {
   max-height: 185px;
@@ -1176,7 +1183,6 @@ body {
 .ws-inline-link:hover { text-decoration: underline; }
 .ws-course-empty { display: grid; gap: 10px; margin-top: 18px; }
 .ws-course-empty p { margin: 0; color: var(--muted); font-size: .84rem; }
-.ws-course-empty > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 
 .ws-learning-path-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 16px; }
 .ws-dashboard-action {
@@ -1188,13 +1194,13 @@ body {
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 13px;
-  background: transparent;
+  background: rgba(255, 255, 255, .03);
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(26px) saturate(125%);
+  -webkit-backdrop-filter: blur(26px) saturate(125%);
   transition: border-color .16s, transform .16s;
 }
 .ws-dashboard-action:hover { transform: translateY(-1px); border-color: rgba(140, 236, 255, .45); }
@@ -1229,7 +1235,7 @@ body {
 .ws-dashboard-session-copy small,
 .ws-dashboard-session-score { color: var(--muted); font-size: .7rem; }
 .ws-dashboard-empty { margin: 8px 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
-.ws-resource-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 14px; }
+.ws-resource-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; margin-top: 14px; }
 .ws-resource-actions .ws-dashboard-action { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; padding: 8px; }
 .ws-resource-actions .ws-dashboard-action-icon { width: 30px; height: 30px; border-radius: 9px; }
 .ws-resource-actions .ws-dashboard-action-icon svg { width: 16px; height: 16px; }
@@ -1261,7 +1267,7 @@ body {
 }
 .ws-method-category:hover,
 .ws-method-category.is-active { color: var(--text); border-color: var(--line); }
-.ws-method-category.is-active { border-color: rgba(140, 236, 255, .35); }
+.ws-method-category.is-active { border-color: rgba(140, 236, 255, .35); background: rgba(255, 255, 255, .035); }
 .ws-method-category-icon { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 10px; }
 .ws-method-category-icon svg { width: 17px; height: 17px; }
 .ws-method-category-copy { display: grid; gap: 3px; min-width: 0; }
@@ -1285,13 +1291,13 @@ body {
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 13px;
-  background: transparent;
+  background: rgba(255, 255, 255, .03);
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(26px) saturate(125%);
+  -webkit-backdrop-filter: blur(26px) saturate(125%);
   transition: border-color .16s, transform .16s;
 }
 .ws-method-card:hover { border-color: rgba(140, 236, 255, .45); transform: translateY(-1px); }
@@ -1316,7 +1322,7 @@ body {
   .ws-chapter-dashboard-side { grid-template-columns: minmax(0, 1fr); }
   .ws-dashboard-resources { grid-column: auto; }
   .ws-learning-path-grid,
-  .ws-course-empty > div { grid-template-columns: minmax(0, 1fr); }
+  .ws-course-tools-grid { grid-template-columns: minmax(0, 1fr); }
   .ws-dashboard-panel { padding: 16px; }
   .ws-method-browser { grid-template-columns: minmax(0, 1fr); }
   .ws-method-categories { display: flex; overflow-x: auto; padding-bottom: 5px; }

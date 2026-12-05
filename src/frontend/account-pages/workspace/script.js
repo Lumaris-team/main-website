@@ -1927,7 +1927,7 @@ function chapterDashboardHTML(chapter) {
           <span>Flashcards dues</span><strong>${dueCards}</strong><small>sur ${flashcards.length} cartes</small>
         </article>
         <article class="ws-chapter-metric">
-          <span>Quiz disponibles</span><strong>${quizzes.length}</strong><small>${testDate ? `Contrôle le ${new Date(`${testDate}T12:00:00`).toLocaleDateString("fr-FR")}` : "Aucun contrôle planifié"}</small>
+          <span>Quiz disponibles</span><strong>${quizzes.length}</strong><small>${quizzes.length ? "Activités prêtes à lancer" : "Activités à générer"}</small>
         </article>
       </section>
 
@@ -1939,9 +1939,17 @@ function chapterDashboardHTML(chapter) {
               ${latest ? `<span class="ws-dashboard-date">${esc(latest.label)}</span>` : ""}
             </header>
             ${coursePreview
-              ? `<div class="ws-course-preview">${esc(coursePreview)}</div>
-                 <button class="ws-inline-link" type="button" data-tool="course-view">Lire le cours en entier <span aria-hidden="true">→</span></button>`
-              : `<div class="ws-course-empty"><p>Aucun contenu importé pour ce chapitre.</p><div>${chapterActionHTML("import", "upload", "Importer des notes", "Texte, PDF, audio ou image")}${chapterActionHTML("course", "sparkle", "Générer le cours", "Construire le cours avec l’IA")}</div></div>`}
+              ? `<div class="ws-course-preview">${esc(coursePreview)}</div>`
+              : `<div class="ws-course-empty"><p>Aucun contenu importé pour ce chapitre.</p></div>`}
+            <div class="ws-course-tools">
+              <span class="ws-dashboard-eyebrow">CONTENU & SUPPORTS</span>
+              <div class="ws-course-tools-grid">
+                ${chapterActionHTML("import", "upload", "Importer le cours", "PDF, photos avec OCR, vocal ou texte")}
+                ${chapterActionHTML("course", "sparkle", "Construire le cours", "Organiser et compléter le contenu")}
+                ${chapterActionHTML("flashcards", "cards", "Générer des flashcards", "Créer les cartes à partir du cours")}
+                ${chapterActionHTML("activities", "quiz", "Générer des exercices", "Créer quiz et activités")}
+              </div>
+            </div>
           </section>
 
           <section class="ws-dashboard-panel ws-learning-path">
@@ -1981,13 +1989,9 @@ function chapterDashboardHTML(chapter) {
 
           <section class="ws-dashboard-panel ws-dashboard-resources">
             <header class="ws-dashboard-panel-head">
-              <div><span class="ws-dashboard-eyebrow">OUTILS</span><h3>Ressources</h3></div>
+              <div><span class="ws-dashboard-eyebrow">ASSISTANCE</span><h3>Aide & gestion</h3></div>
             </header>
             <div class="ws-resource-actions">
-              ${chapterActionHTML("import", "upload", "Importer un cours", "Texte, PDF ou audio")}
-              ${chapterActionHTML("course", "sparkle", "Générer le cours", "Compléter le contenu")}
-              ${chapterActionHTML("flashcards", "cards", "Générer des flashcards", "Depuis le cours")}
-              ${chapterActionHTML("activities", "quiz", "Créer un quiz", "Questions et exercices")}
               ${chapterActionHTML("ask", "message", "Questionner l’IA", "À propos du cours")}
               ${chapterActionHTML("editai", "sparkle", "Améliorer le cours", "Réécriture assistée")}
               ${chapterActionHTML("edit", "edit", "Modifier les données", "Matière et paramètres")}
