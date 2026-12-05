@@ -5,6 +5,7 @@ import {
   setChapterApi, openCreateChooser, confirmGenerate, openReviewMenu,
   openFlashcardReview, openSpacedReview, openAskAI, toggleEvaluation, estimateMinutes,
   openTestSimulation, openExamPlan, openEditCourseModal, openGlobalSynthesis,
+  openLearningDashboard, openLearningSession,
   examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks, EXAM_PHASES,
 } from "./chapter-tools.js";
 import { renderTimetable, edtStats, apiEd, prefetchTimetable } from "./timetable.js";
@@ -85,6 +86,7 @@ setChapterApi({
         chapterName: chapter.lesson_name,
         notation: cfg.notation || 20,
         maxMinutes: cfg.maxMinutes || null,
+        learningSession: cfg.learningSession || null,
         onDone: (res) => saveTestResult(chapter, res),
       },
     });
@@ -1818,6 +1820,18 @@ function renderDetail() {
     const hasFlash = !!parseMaybeJSON(row.flashcards)?.cards?.length;
     html += `
       <div class="ws-dsec">
+        <h3>Apprentissage</h3>
+        <div class="ws-dsec-body"><div class="ws-dsec-in">
+        <p class="ws-tools-hint" data-learning-progress>Chargement de la progression…</p>
+        <div class="ws-tools">
+          <button class="ws-btn ws-btn-primary" type="button" data-tool="session-exercise">Lancer des exercices</button>
+          <button class="ws-btn ws-btn-ghost" type="button" data-tool="session-review">Réviser les flashcards</button>
+          <button class="ws-btn ws-btn-ghost" type="button" data-tool="session-dashboard">Historique et progression</button>
+        </div>
+        <p class="ws-tools-hint">Les réponses, corrections et étapes sont sauvegardées après chaque action pour reprendre la séance sur un autre appareil.</p>
+        </div></div>
+      </div>
+      <div class="ws-dsec">
         <h3>Importer une leçon</h3>
         <div class="ws-dsec-body"><div class="ws-dsec-in">
         <div class="ws-tools">
@@ -1858,6 +1872,13 @@ function renderDetail() {
       </div>`;
     wrap.innerHTML = html;
     wrap.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => onChapterTool(b.dataset.tool, sel.row)));
+    const progress = wrap.querySelector("[data-learning-progress]");
+    if (progress) {
+      apiLearning("sessions", { lesson_id: row.lesson_id }).then((data) => {
+        const active = Array.isArray(data.sessions) ? data.sessions.length : 0;
+        progress.textContent = `${Number(data.points_total) || 0} points · ${Number(data.session_count) || 0} séances enregistrées${active ? ` · ${active} à reprendre` : ""}`;
+      }).catch((error) => { progress.textContent = `Progression indisponible : ${error.message}`; });
+    }
     return;
   }
   if (sel.kind === "task" && row.chapter_id && row.linked_action) {
@@ -3092,6 +3113,9 @@ function onChapterTool(tool, chapter) {
   }
   if (tool === "run") return openTestSimulation(chapter);
   if (tool === "review") return openReviewMenu(chapter);
+  if (tool === "session-dashboard") return openLearningDashboard(chapter);
+  if (tool === "session-exercise") return openLearningSession(chapter, "exercise");
+  if (tool === "session-review") return openLearningSession(chapter, "review");
   if (tool === "examplan") return openExamPlan(chapter);
   if (tool === "ask") return openAskAI(chapter);
   if (tool === "edit") return openEntityModal("chapter", lessonId, chapter);

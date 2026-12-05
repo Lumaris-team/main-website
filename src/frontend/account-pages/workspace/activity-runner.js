@@ -332,6 +332,13 @@ function fallbackRenderer(a) {
 // ---------- Runner ----------
 // test: { lessonId, notation, maxMinutes, chapterName, onDone(res) } — simulation mode
 export function openActivityRunner(activities, { onClose, test } = {}) {
+  let learningSession = test?.learningSession || null;
+  const learningQuestions = Array.isArray(learningSession?.content?.questions)
+    ? learningSession.content.questions
+    : [];
+  if (learningSession && learningQuestions.length) {
+    activities = learningQuestions.map((question) => question.activity).filter(Boolean);
+  }
   const root = document.createElement("div");
   root.className = "ws-modal-root ar-root";
   root.innerHTML = `
@@ -361,9 +368,22 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
   const feedbackEl = root.querySelector("[data-feedback]");
   const timerEl = root.querySelector("[data-timer]");
   const results = new Array(activities.length).fill(null);
-  const startedAt = Date.now();
+  if (learningSession) {
+    for (const answer of learningSession.answers || []) {
+      const answerIndex = learningQuestions.findIndex((question) => question.id === answer.question_id);
+      if (answerIndex < 0 || answerIndex >= results.length) continue;
+      results[answerIndex] = { score: Number(answer.score) || 0, correct: !!answer.correct };
+      answered.add(answerIndex);
+    }
+    const currentId = learningSession.progress?.queue?.[0];
+    const currentIndex = learningQuestions.findIndex((question) => question.id === currentId);
+    if (currentIndex >= 0) idx = currentIndex;
+  }
+  const startedAt = Date.now() - (Number(learningSession?.duration_seconds) || 0) * 1000;
   let finished = false;
+  let finishing = false;
   let timerInt = null;
+  let questionStartedAt = Date.now();
 
   const close = () => {
     if (timerInt) clearInterval(timerInt);
@@ -382,7 +402,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
       const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
       timerEl.textContent = `${m}:${String(s).padStart(2, "0")}`;
       timerEl.classList.toggle("is-low", left < 60000);
-      if (left <= 0 && !finished) { finished = true; showResults(true); }
+      if (left <= 0 && !finished && !finishing) showResults(true);
     };
     tick();
     timerInt = setInterval(tick, 1000);
@@ -390,6 +410,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
 
   function render() {
     phase = "answer"; // every freshly rendered activity awaits a new answer
+    questionStartedAt = Date.now();
     current?.destroy?.(); // release resources (mic, streams) of the previous activity
     const a = activities[idx];
     stage.innerHTML = "";
@@ -399,7 +420,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
     root.querySelector("[data-instr]").textContent = a.instruction || "";
     root.querySelector("[data-count]").textContent = `${idx + 1} / ${activities.length}`;
     root.querySelector("[data-bar]").style.width = `${((idx) / activities.length) * 100}%`;
-    root.querySelector("[data-prev]").disabled = idx === 0;
+    root.querySelector("[data-prev]").disabled = idx === 0 || !!learningSession;
     const r = (RENDERERS[a.component] || fallbackRenderer)(a);
     current = r;
     stage.appendChild(r.node);
@@ -413,6 +434,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
   let phase = "answer";
   root.querySelector("[data-next]").addEventListener("click", async () => {
     const btn = root.querySelector("[data-next]");
+    if (phase === "finish") { await finishTest(); return; }
     if (phase === "next") {
       if (idx === activities.length - 1) { test ? finishTest() : close(); }
       else { idx++; render(); phase = "answer"; }
@@ -422,10 +444,23 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
     const answer = current?.getAnswer ? current.getAnswer() : {};
     btn.disabled = true; btn.textContent = "Vérification…";
     try {
-      const fb = await apiLearning("feedback", {
-        component: a.component, instruction: a.instruction,
-        expected: a.answer, answer, context: a.explanation || "",
-      });
+      let fb;
+      if (learningSession) {
+        const question = learningQuestions[idx];
+        const saved = await apiLearning("session-answer", {
+          session_id: learningSession.id,
+          question_id: question.id,
+          answer,
+          response_seconds: Math.round((Date.now() - questionStartedAt) / 1000),
+        });
+        learningSession = saved.session;
+        fb = saved.result;
+      } else {
+        fb = await apiLearning("feedback", {
+          component: a.component, instruction: a.instruction,
+          expected: a.answer, answer, context: a.explanation || "",
+        });
+      }
       answered.add(idx);
       results[idx] = { score: fb.score ?? (fb.correct ? 100 : 0), correct: !!fb.correct };
       feedbackEl.hidden = false;
@@ -468,8 +503,27 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
   }
 
   async function finishTest() {
-    if (finished) return;
+    if (finished || finishing) return;
+    finishing = true;
+    if (learningSession && learningSession.status === "active") {
+      const next = root.querySelector("[data-next]");
+      next.disabled = true;
+      next.textContent = "Analyse…";
+      try {
+        learningSession = await apiLearning("session-finish", { session_id: learningSession.id });
+      } catch (e) {
+        finishing = false;
+        phase = "finish";
+        next.disabled = false;
+        next.textContent = "Réessayer le bilan";
+        feedbackEl.hidden = false;
+        feedbackEl.className = "ar-feedback ko";
+        feedbackEl.textContent = `Bilan indisponible : ${e.message}`;
+        return;
+      }
+    }
     finished = true;
+    finishing = false;
     if (timerInt) clearInterval(timerInt);
     const res = computeResults();
     current?.destroy?.();
@@ -486,6 +540,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
       <div class="ar-results">
         <div class="ar-grade">${res.grade}<span>/${res.notation}</span></div>
         <div class="ar-grade-sub">${res.pct.toFixed(1)}% — ${res.correctCount}/${res.total} correctes, ${res.answeredCount}/${res.total} répondues${test?.maxMinutes ? ` — ${res.elapsedMin.toFixed(1)}/${test.maxMinutes} min` : ""}</div>
+        ${learningSession?.summary ? `<p class="ar-remark">${esc(learningSession.summary)}</p><p class="ar-grade-sub">${Number(learningSession.points) || 0} points Lumaris</p>` : ""}
         <div class="ar-remark" data-remark><em>Rédaction de la remarque de progression…</em></div>
         <p class="ar-remark-err" data-save-error role="status" hidden></p>
       </div>`;
@@ -501,10 +556,25 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
       stage.querySelector("[data-remark]").innerHTML = `<strong>Progression</strong><p class="ar-remark-err">Remarque indisponible : ${esc(e.message)}</p>`;
     }
     const foot = root.querySelector(".ws-modal-foot");
-    foot.innerHTML = `
-      <button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer</button>
-      <button class="ws-btn ws-btn-primary" type="button" data-save>Enregistrer les résultats</button>`;
-    foot.querySelector("[data-close]").addEventListener("click", close);
+    foot.innerHTML = learningSession
+      ? `<button class="ws-btn ws-btn-ghost" type="button" data-discard>Supprimer la séance</button>
+         <button class="ws-btn ws-btn-primary" type="button" data-save>Enregistrer la séance</button>`
+      : `<button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer</button>
+         <button class="ws-btn ws-btn-primary" type="button" data-save>Enregistrer les résultats</button>`;
+    foot.querySelector("[data-close]")?.addEventListener("click", close);
+    foot.querySelector("[data-discard]")?.addEventListener("click", async () => {
+      const button = foot.querySelector("[data-discard]");
+      button.disabled = true;
+      try {
+        await apiLearning("session-discard", { session_id: learningSession.id });
+        close();
+      } catch (e) {
+        button.disabled = false;
+        const error = stage.querySelector("[data-save-error]");
+        error.textContent = `La séance n'a pas été supprimée : ${e.message}`;
+        error.hidden = false;
+      }
+    });
     foot.querySelector("[data-save]").addEventListener("click", async () => {
       const saveButton = foot.querySelector("[data-save]");
       const error = stage.querySelector("[data-save-error]");
@@ -512,6 +582,9 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
       saveButton.textContent = "Enregistrement…";
       error.hidden = true;
       try {
+        if (learningSession) {
+          learningSession = await apiLearning("session-save", { session_id: learningSession.id });
+        }
         await test.onDone?.(res);
         close();
       } catch (e) {
@@ -525,7 +598,8 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
 
   function showResults() { finishTest(); }
 
-  render();
+  if (learningSession?.status === "awaiting_save") showResults();
+  else render();
 }
 
 // apiLearning injected to avoid circular import — set by script.js

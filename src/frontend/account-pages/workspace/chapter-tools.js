@@ -100,6 +100,284 @@ async function updateChapter(lessonId, fields) {
   await api.reload?.();
 }
 
+// ---------- resumable chapter learning ----------
+function learningSessionSummary(session) {
+  const mins = Math.max(0, Math.round((Number(session.duration_seconds) || 0) / 60));
+  const score = session.score == null ? "—" : `${Math.round(Number(session.score))}%`;
+  return `${score} · ${Number(session.points) || 0} pts · ${mins} min`;
+}
+
+function renderLearningDashboard(modal, chapter, data) {
+  const body = modal.el.querySelector(".ws-modal-body");
+  const active = Array.isArray(data.sessions) ? data.sessions : [];
+  const history = Array.isArray(data.history) ? data.history : [];
+  body.innerHTML = `
+    <div class="ct-learning-dashboard">
+      <div class="ct-learning-score"><strong>${Number(data.points_total) || 0}</strong><span>points · ${Number(data.session_count) || 0} séances enregistrées</span></div>
+      <div class="ct-learning-launch">
+        <button class="ws-btn ws-btn-primary" type="button" data-start="exercise">Lancer des exercices</button>
+        <button class="ws-btn ws-btn-ghost" type="button" data-start="review">Réviser les flashcards</button>
+      </div>
+      ${active.length ? `<h3>À reprendre</h3><div class="ct-learning-list">${active.map((s) => `
+        <article class="ct-learning-item">
+          <div><strong>${esc(s.activity_type === "exercise" ? "Exercices" : s.activity_type === "review" ? "Révision" : s.activity_type === "test" ? "Examen blanc" : "Apprentissage guidé")}</strong>
+          <span>${esc(s.method || "")} · ${esc(s.status === "awaiting_save" ? "bilan à enregistrer" : "en cours")}</span></div>
+          <div class="ct-learning-actions"><button class="ws-btn ws-btn-ghost" type="button" data-resume="${esc(s.id)}">${s.status === "awaiting_save" ? "Voir le bilan" : "Reprendre"}</button>
+          <button class="ws-icon-btn" type="button" data-discard="${esc(s.id)}" aria-label="Supprimer la session">✕</button></div>
+        </article>`).join("")}</div>` : ""}
+      <h3>Historique</h3>
+      ${history.length ? `<div class="ct-learning-list">${history.slice(0, 20).map((s) => `
+        <article class="ct-learning-item">
+          <div><strong>${esc(s.activity_type === "exercise" ? "Exercices" : s.activity_type === "review" ? "Révision" : s.activity_type === "test" ? "Examen blanc" : "Apprentissage guidé")}</strong>
+          <span>${esc(s.saved_at || s.completed_at || s.created_at || "")}</span></div>
+          <div class="ct-learning-meta">${esc(learningSessionSummary(s))}</div>
+          ${s.summary ? `<p>${esc(s.summary)}</p>` : ""}
+        </article>`).join("")}</div>` : `<p class="ct-note">Aucune séance enregistrée pour ce chapitre.</p>`}
+    </div>`;
+  body.querySelectorAll("[data-start]").forEach((button) => button.addEventListener("click", () => {
+    modal.close();
+    openLearningSession(chapter, button.dataset.start);
+  }));
+  body.querySelectorAll("[data-resume]").forEach((button) => button.addEventListener("click", () => {
+    modal.close();
+    api.apiLearning("session-resume", { session_id: button.dataset.resume })
+      .then((session) => session.activity_type === "guided"
+        ? openLearnSession(chapter, session.method, session)
+        : session.activity_type === "test"
+          ? openTestSimulation(chapter, session)
+          : showLearningSession(chapter, session))
+      .catch((error) => api.toast?.(error.message));
+  }));
+  body.querySelectorAll("[data-discard]").forEach((button) => button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await api.apiLearning("session-discard", { session_id: button.dataset.discard });
+      renderLearningDashboard(modal, chapter, await api.apiLearning("sessions", { lesson_id: chapter.lesson_id }));
+    } catch (error) {
+      api.toast?.(error.message);
+      button.disabled = false;
+    }
+  }));
+}
+
+export function openLearningDashboard(chapter) {
+  return openModal({
+    title: `Apprentissage — ${chapter.lesson_name || "chapitre"}`,
+    wide: true,
+    body: `<div class="ct-gen-loading"><div class="ct-gen-spinner"></div><p>Chargement de la progression…</p></div>`,
+    onMount(modal) {
+      api.apiLearning("sessions", { lesson_id: chapter.lesson_id })
+        .then((data) => renderLearningDashboard(modal, chapter, data))
+        .catch((error) => {
+          modal.el.querySelector(".ws-modal-body").innerHTML = `<p class="ct-note">Erreur : ${esc(error.message)}</p>`;
+        });
+    },
+  });
+}
+
+export function openLearningSession(chapter, activityType) {
+  return openModal({
+    title: `${activityType === "review" ? "Révision" : "Exercices"} — ${chapter.lesson_name || "chapitre"}`,
+    wide: true,
+    body: `<div class="ct-gen-loading"><div class="ct-gen-spinner"></div><p>${activityType === "review" ? "Préparation des flashcards dues…" : "Génération d’exercices à partir du cours…"}</p></div>`,
+    foot: `<button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer et reprendre plus tard</button>`,
+    onMount(modal) {
+      (async () => {
+        try {
+          const result = await api.apiLearning("session-start", {
+            lesson_id: chapter.lesson_id,
+            activity_type: activityType,
+          });
+          if (!modal.el.isConnected) return;
+          if (result.requires_choice) {
+            const session = result.session;
+            const body = modal.el.querySelector(".ws-modal-body");
+            body.innerHTML = `<p class="ct-note">Une séance ${session.status === "awaiting_save" ? "terminée sans décision" : "non terminée"} existe déjà. Voulez-vous la reprendre ou la supprimer avant d’en démarrer une nouvelle ?</p>`;
+            modal.el.querySelector(".ws-modal-foot").innerHTML = `
+              <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
+              <button class="ws-btn ws-btn-ghost" type="button" data-discard>Supprimer et recommencer</button>
+              <button class="ws-btn ws-btn-primary" type="button" data-resume>Reprendre</button>`;
+            modal.el.querySelector("[data-close]").addEventListener("click", modal.close);
+            modal.el.querySelector("[data-discard]").addEventListener("click", async () => {
+              try {
+                await api.apiLearning("session-discard", { session_id: session.id });
+                modal.close();
+                openLearningSession(chapter, activityType);
+              } catch (error) {
+                body.innerHTML = `<p class="ct-note">Erreur : ${esc(error.message)}</p>`;
+              }
+            });
+            modal.el.querySelector("[data-resume]").addEventListener("click", () => {
+              modal.close();
+              showLearningSession(chapter, session);
+            });
+            return;
+          }
+          if (!modal.el.isConnected) return;
+          showLearningSession(chapter, result.session, modal);
+        } catch (error) {
+          if (modal.el.isConnected) {
+            modal.el.querySelector(".ws-modal-body").innerHTML = `<p class="ct-note">Erreur : ${esc(error.message)}</p>`;
+          }
+        }
+      })();
+    },
+  });
+}
+
+function showLearningSession(chapter, initialSession, existingModal = null) {
+  const modal = existingModal || openModal({
+    title: `Séance — ${chapter.lesson_name || "chapitre"}`,
+    wide: true,
+    body: "",
+    foot: `<button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer et reprendre plus tard</button>`,
+  });
+  modal.el.querySelector(".ws-modal-head h2").textContent = `Séance — ${chapter.lesson_name || "chapitre"}`;
+  let session = initialSession;
+  let feedback = null;
+  let answeredQuestion = null;
+  let revealed = false;
+  let questionStartedAt = Date.now();
+
+  const finish = async () => {
+    const body = modal.el.querySelector(".ws-modal-body");
+    body.innerHTML = `<div class="ct-gen-loading"><div class="ct-gen-spinner"></div><p>Analyse de la séance et préparation du bilan…</p></div>`;
+    modal.el.querySelector(".ws-modal-foot").innerHTML = "";
+    try {
+      session = await api.apiLearning("session-finish", { session_id: session.id });
+      render();
+    } catch (error) {
+      body.innerHTML = `<p class="ct-note">Erreur : ${esc(error.message)}</p>
+        <button class="ws-btn ws-btn-ghost" type="button" data-retry-finish>Réessayer</button>`;
+      body.querySelector("[data-retry-finish]").addEventListener("click", finish);
+    }
+  };
+
+  const render = () => {
+    const body = modal.el.querySelector(".ws-modal-body");
+    const foot = modal.el.querySelector(".ws-modal-foot");
+    const debrief = session.metrics?.debrief;
+    if (session.status === "awaiting_save" || session.status === "saved") {
+      body.innerHTML = `
+        <div class="ct-learning-debrief">
+          <div class="ct-learning-score"><strong>${Number(session.points) || 0}</strong><span>points · ${session.score == null ? "—" : `${Math.round(session.score)}%`} · ${Math.round((Number(session.duration_seconds) || 0) / 60)} min</span></div>
+          <p>${esc(debrief?.summary || session.summary || "Bilan de séance indisponible.")}</p>
+          ${debrief?.strengths?.length ? `<h3>Points maîtrisés</h3><ul>${debrief.strengths.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+          ${debrief?.weaknesses?.length ? `<h3>À revoir</h3><ul>${debrief.weaknesses.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+          ${debrief?.next_step ? `<p><strong>Prochaine étape :</strong> ${esc(debrief.next_step)}</p>` : ""}
+          <p class="ct-note">Choisissez si cette séance doit rester dans l’historique.</p>
+        </div>`;
+      foot.innerHTML = session.status === "saved"
+        ? `<button class="ws-btn ws-btn-primary" type="button" data-close>Fermer</button>`
+        : `<button class="ws-btn ws-btn-ghost" type="button" data-discard>Supprimer la séance</button><button class="ws-btn ws-btn-primary" type="button" data-save>Enregistrer dans l’historique</button>`;
+      foot.querySelector("[data-close]")?.addEventListener("click", modal.close);
+      foot.querySelector("[data-save]")?.addEventListener("click", async (event) => {
+        const saveButton = event.currentTarget;
+        saveButton.disabled = true;
+        try {
+          session = await api.apiLearning("session-save", { session_id: session.id });
+          await api.reload?.();
+          render();
+          if (session.activity_type === "guided") {
+            const transcript = (session.progress?.history || [])
+              .map((h) => `${h.role === "user" ? "Student" : "Tutor"}: ${h.content}`)
+              .join("\n");
+            try {
+              const debrief = await api.apiLearning("learn-debrief", {
+                lesson_id: chapter.lesson_id, method: session.method, transcript,
+              });
+              modal.close();
+              showDebrief(chapter, session.method, debrief);
+            } catch (error) {
+              api.toast?.(`Séance enregistrée, bilan de maîtrise indisponible : ${error.message}`);
+            }
+          }
+        } catch (error) {
+          api.toast?.(error.message);
+          saveButton.disabled = false;
+        }
+      });
+      foot.querySelector("[data-discard]")?.addEventListener("click", async (event) => {
+        const discardButton = event.currentTarget;
+        discardButton.disabled = true;
+        try {
+          await api.apiLearning("session-discard", { session_id: session.id });
+          modal.close();
+        } catch (error) {
+          api.toast?.(error.message);
+          discardButton.disabled = false;
+        }
+      });
+      return;
+    }
+
+    const question = feedback ? answeredQuestion : session.current_question;
+    if (!question) {
+      body.innerHTML = `<p class="ct-note">Cette séance ne contient plus de question à traiter.</p>`;
+      foot.innerHTML = `<button class="ws-btn ws-btn-primary" type="button" data-finish>Afficher le bilan</button>`;
+      foot.querySelector("[data-finish]").addEventListener("click", finish);
+      return;
+    }
+    questionStartedAt = Date.now();
+    body.innerHTML = `
+      <div class="ct-learning-question">
+        <div class="ct-learning-progress">Question ${Number(session.progress?.mastered_ids?.length || 0) + 1} · ${session.question_count}</div>
+        ${question.learn ? `<div class="ct-note">${esc(question.learn)}</div>` : ""}
+        <h3>${esc(question.question)}</h3>
+        ${session.activity_type === "review" ? `
+          ${revealed ? `<div class="ct-learning-answer">${esc(question.answer)}</div>` : `<button class="ws-btn ws-btn-ghost" type="button" data-reveal>Afficher la réponse</button>`}
+          ${question.hint ? `<p class="ct-note">Indice : ${esc(question.hint)}</p>` : ""}` : `
+          <textarea data-answer rows="4" placeholder="Écris ta réponse…"></textarea>`}
+        ${feedback ? `<div class="ar-feedback ${feedback.correct ? "ok" : "ko"}">
+          <div class="ar-fb-head">${feedback.correct ? "✓ Correct" : "✗ À retravailler"} · ${feedback.score}/100</div>
+          <div class="ar-fb-comment">${esc(feedback.feedback || "")}</div>
+          ${feedback.hint ? `<div class="ar-fb-hint">Indice : ${esc(feedback.hint)}</div>` : ""}
+          ${question.explanation ? `<div class="ar-fb-expl">${esc(question.explanation)}</div>` : ""}
+        </div>` : ""}
+        <p class="ct-note">Chaque réponse est sauvegardée immédiatement et peut être reprise sur un autre appareil.</p>
+      </div>`;
+    foot.innerHTML = feedback
+      ? `<button class="ws-btn ws-btn-primary" type="button" data-next>${session.progress?.queue?.length ? "Continuer →" : "Voir le bilan"}</button>`
+      : session.activity_type === "review"
+        ? `<button class="ws-btn ws-btn-ghost" type="button" data-grade="2" ${revealed ? "" : "disabled"}>↓ Peu compris</button>
+           <button class="ws-btn ws-btn-ghost" type="button" data-grade="4" ${revealed ? "" : "disabled"}>→ Compris</button>
+           <button class="ws-btn ws-btn-primary" type="button" data-grade="5" ${revealed ? "" : "disabled"}>↑ Parfait</button>`
+        : `<button class="ws-btn ws-btn-primary" type="button" data-answer>Valider la réponse</button>`;
+    body.querySelector("[data-reveal]")?.addEventListener("click", () => { revealed = true; render(); });
+    foot.querySelectorAll("[data-grade], [data-answer]").forEach((button) => button.addEventListener("click", async () => {
+      const payload = {
+        session_id: session.id,
+        question_id: question.id,
+        response_seconds: Math.round((Date.now() - questionStartedAt) / 1000),
+      };
+      if (button.hasAttribute("data-grade")) payload.quality = Number(button.dataset.grade);
+      else payload.answer = body.querySelector("[data-answer]")?.value || "";
+      button.disabled = true;
+      try {
+        const result = await api.apiLearning("session-answer", payload);
+        answeredQuestion = question;
+        session = result.session;
+        feedback = result.result;
+        revealed = false;
+        render();
+      } catch (error) {
+        api.toast?.(error.message);
+        button.disabled = false;
+      }
+    }));
+    foot.querySelector("[data-next]")?.addEventListener("click", () => {
+      if (session.progress?.queue?.length) {
+        feedback = null;
+        answeredQuestion = null;
+        render();
+      } else finish();
+    });
+  };
+  if (session.status === "active" && !session.current_question) {
+    finish();
+  } else render();
+}
+
 // ---------- evaluation flag ----------
 export async function toggleEvaluation(chapter) {
   const next = chapter.awaiting_evaluation ? 0 : 1;
@@ -266,7 +544,7 @@ export function openReviewMenu(chapter) {
   };
   const disabledFor = (key) => (key === "flashcards" && !hasFlash) || (key === "activities" && !hasActs);
   const runFor = (key) => {
-    if (key === "flashcards") return () => openFlashcardReview(chapter);
+    if (key === "flashcards") return () => openLearningSession(chapter, "review");
     if (key === "activities") return () => openTestSimulation(chapter);
     if (key === "spaced") return () => openSpacedReview(chapter);
     if (key === "global_synthesis") return () => openGlobalSynthesis({
@@ -467,7 +745,7 @@ function mdLite(text) {
   }).join("");
 }
 
-export function openLearnSession(chapter, methodKey) {
+export function openLearnSession(chapter, methodKey, resumedSession = null) {
   const methodDef = REVIEW_CATEGORIES.flatMap((c) => c.methods).find((m) => m.key === methodKey);
   const label = methodDef?.label || methodKey;
 
@@ -505,6 +783,7 @@ export function openLearnSession(chapter, methodKey) {
 
   // Interactive tutoring session
   const history = [];
+  let learningSession = resumedSession;
   const modal = openModal({
     title: `${label} — ${chapter.lesson_name || "chapitre"}`,
     wide: true,
@@ -524,6 +803,7 @@ export function openLearnSession(chapter, methodKey) {
       const input = m.el.querySelector("[data-input]");
       const sendBtn = m.el.querySelector("[data-send]");
       let busy = false;
+      let lastCheckpointAt = Date.now();
 
       const push = (role, text) => {
         const div = document.createElement("div");
@@ -542,19 +822,45 @@ export function openLearnSession(chapter, methodKey) {
         return div;
       };
 
+      const restoreHistory = (stored = []) => {
+        history.splice(0, history.length, ...(Array.isArray(stored) ? stored : []));
+        log.innerHTML = "";
+        history.forEach((item) => push(item.role, item.content));
+        input.disabled = false;
+        sendBtn.disabled = false;
+        input.focus();
+      };
+
+      const persistHistory = async () => {
+        if (!learningSession) throw new Error("La séance n’est pas encore initialisée");
+        learningSession = await api.apiLearning("session-checkpoint", {
+          session_id: learningSession.id,
+          progress: { history },
+          answers: history,
+          response_seconds: Math.round((Date.now() - lastCheckpointAt) / 1000),
+        });
+        lastCheckpointAt = Date.now();
+      };
+
       const ask = async (message) => {
         if (busy) return;
         busy = true;
         sendBtn.disabled = true;
         const t = typing();
         try {
+          const previousHistory = [...history];
+          if (message) {
+            history.push({ role: "user", content: message });
+            push("user", message);
+            await persistHistory();
+          }
           const res = await api.apiLearning("learn", {
-            lesson_id: chapter.lesson_id, method: methodKey, history, message,
+            lesson_id: chapter.lesson_id, method: methodKey, history: previousHistory, message,
           });
           t.remove();
-          if (message) { history.push({ role: "user", content: message }); push("user", message); }
           history.push({ role: "ai", content: res.reply || "…" });
           push("ai", res.reply || "…");
+          await persistHistory();
         } catch (e) {
           t.remove();
           push("ai", `Erreur : ${e.message}`);
@@ -562,6 +868,62 @@ export function openLearnSession(chapter, methodKey) {
         busy = false;
         sendBtn.disabled = false;
         input.focus();
+      };
+
+      const start = async () => {
+        try {
+          if (!learningSession) {
+            const result = await api.apiLearning("session-start", {
+              lesson_id: chapter.lesson_id, activity_type: "guided", method: methodKey,
+            });
+            if (result.requires_choice) {
+              const existing = result.session;
+              log.innerHTML = `<div class="ct-msg ct-msg-ai">Une séance ${existing.status === "awaiting_save" ? "terminée sans décision" : "non terminée"} a été trouvée.</div>
+                <div class="ct-learning-launch">
+                  <button class="ws-btn ws-btn-primary" type="button" data-resume>Reprendre</button>
+                  <button class="ws-btn ws-btn-ghost" type="button" data-discard>Supprimer et recommencer</button>
+                </div>`;
+              log.querySelector("[data-resume]").addEventListener("click", () => {
+                learningSession = existing;
+                if (existing.status === "awaiting_save") {
+                  showLearningSession(chapter, existing, m);
+                  return;
+                }
+                restoreHistory(existing.progress?.history || []);
+                if (!history.length || history.at(-1)?.role === "user") ask("");
+              });
+              log.querySelector("[data-discard]").addEventListener("click", async (event) => {
+                const discardButton = event.currentTarget;
+                discardButton.disabled = true;
+                try {
+                  await api.apiLearning("session-discard", { session_id: existing.id });
+                  const fresh = await api.apiLearning("session-start", {
+                    lesson_id: chapter.lesson_id, activity_type: "guided", method: methodKey,
+                  });
+                  learningSession = fresh.session;
+                  restoreHistory([]);
+                  ask("");
+                } catch (error) {
+                  api.toast?.(error.message);
+                  discardButton.disabled = false;
+                }
+              });
+              input.disabled = true;
+              sendBtn.disabled = true;
+              return;
+            }
+            learningSession = result.session;
+          }
+          if (learningSession.status === "awaiting_save") {
+            showLearningSession(chapter, learningSession, m);
+            return;
+          }
+          const stored = learningSession.progress?.history || [];
+          restoreHistory(stored);
+          if (!stored.length || stored.at(-1)?.role === "user") ask("");
+        } catch (error) {
+          log.innerHTML = `<div class="ct-msg ct-msg-ai">Erreur : ${esc(error.message)}</div>`;
+        }
       };
 
       sendBtn.addEventListener("click", () => {
@@ -574,29 +936,23 @@ export function openLearnSession(chapter, methodKey) {
         if (e.key === "Enter") { e.preventDefault(); sendBtn.click(); }
       });
 
-      // Kick off the session — tutor speaks first.
-      ask("");
+      start();
 
-      // End session → AI debrief: per-notion scores + what to work next.
+      // The final decision controls whether this session is kept or discarded.
       m.el.querySelector("[data-end]").addEventListener("click", async () => {
+        if (busy) return;
         const endBtn = m.el.querySelector("[data-end]");
         endBtn.disabled = true;
         endBtn.textContent = "Analyse…";
         try {
-          const transcript = history.map((h) => `${h.role === "user" ? "Student" : "Tutor"}: ${h.content}`).join("\n");
-          if (transcript.trim().length > 40) {
-            const debrief = await api.apiLearning("learn-debrief", {
-              lesson_id: chapter.lesson_id, method: methodKey, transcript,
-            });
-            m.close();
-            showDebrief(chapter, methodKey, debrief);
-            api.reload?.();
-            return;
-          }
+          await persistHistory();
+          const session = await api.apiLearning("session-finish", { session_id: learningSession.id });
+          showLearningSession(chapter, session, m);
         } catch (e) {
           api.toast?.(`Bilan indisponible : ${e.message}`);
+          endBtn.disabled = false;
+          endBtn.textContent = "Terminer la séance";
         }
-        m.close();
       });
     },
   });
@@ -1215,10 +1571,27 @@ function openSessionRunner(session, minutes, onFinish) {
 }
 
 // ---------- Examen blanc (notation /x + max duration + progression remark) ----------
-export function openTestSimulation(chapter) {
+export function openTestSimulation(chapter, resumedSession = null) {
   const parsed = parseJSONField(chapter.tests);
   const list = Array.isArray(parsed?.activities) ? parsed.activities : [];
-  if (!list.length) { api.toast?.("Pas encore d'activités — générez-les d'abord"); return; }
+  if (!list.length && !resumedSession) { api.toast?.("Pas encore d'activités — générez-les d'abord"); return; }
+  const launch = (session, notation, maxMinutes) => {
+    const questions = session?.content?.questions;
+    const activities = Array.isArray(questions)
+      ? questions.map((question) => question.activity).filter(Boolean)
+      : list;
+    const options = session?.content?.options || {};
+    api.onRunTest?.(activities, chapter, {
+      notation: Number(options.notation) || notation,
+      maxMinutes: options.max_minutes || maxMinutes,
+      learningSession: session,
+    });
+  };
+  if (resumedSession) {
+    const options = resumedSession.content?.options || {};
+    launch(resumedSession, Number(options.notation) || 20, options.max_minutes || null);
+    return;
+  }
   openModal({
     title: `Examen blanc — ${chapter.lesson_name || "chapitre"}`,
     body: `
@@ -1235,12 +1608,67 @@ export function openTestSimulation(chapter) {
       <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
       <button class="ws-btn ws-btn-primary" type="button" data-start>Lancer le test ▶</button>`,
     onMount(m) {
-      m.el.querySelector("[data-start]").addEventListener("click", () => {
+      m.el.querySelector("[data-start]").addEventListener("click", async (event) => {
         const notation = Math.max(1, Number(m.el.querySelector("[data-notation]").value) || 20);
         const durRaw = m.el.querySelector("[data-duration]").value;
         const maxMinutes = durRaw ? Math.max(1, Number(durRaw)) : null;
-        m.close();
-        api.onRunTest?.(list, chapter, { notation, maxMinutes });
+        const startButton = event.currentTarget;
+        startButton.disabled = true;
+        startButton.textContent = "Préparation…";
+        const start = async () => {
+          const result = await api.apiLearning("session-start", {
+            lesson_id: chapter.lesson_id,
+            activity_type: "test",
+            method: "mock_exam",
+            notation,
+            max_minutes: maxMinutes,
+          });
+          if (!m.el.isConnected) return;
+          if (result.requires_choice) {
+            const existing = result.session;
+            m.el.querySelector(".ws-modal-body").innerHTML = `<p class="ct-note">Une session d’examen ${existing.status === "awaiting_save" ? "terminée sans décision" : "non terminée"} existe déjà.</p>`;
+            m.el.querySelector(".ws-modal-foot").innerHTML = `
+              <button class="ws-btn ws-btn-ghost" type="button" data-cancel>Annuler</button>
+              <button class="ws-btn ws-btn-ghost" type="button" data-discard>Supprimer et recommencer</button>
+              <button class="ws-btn ws-btn-primary" type="button" data-resume>Reprendre</button>`;
+            m.el.querySelector("[data-cancel]").addEventListener("click", m.close);
+            m.el.querySelector("[data-discard]").addEventListener("click", async (buttonEvent) => {
+              const discardButton = buttonEvent.currentTarget;
+              discardButton.disabled = true;
+              try {
+                await api.apiLearning("session-discard", { session_id: existing.id });
+                await start();
+              } catch (error) {
+                api.toast?.(error.message);
+                discardButton.disabled = false;
+              }
+            });
+            m.el.querySelector("[data-resume]").addEventListener("click", async (buttonEvent) => {
+              const resumeButton = buttonEvent.currentTarget;
+              resumeButton.disabled = true;
+              try {
+                const resumed = await api.apiLearning("session-resume", { session_id: existing.id });
+                m.close();
+                launch(resumed, notation, maxMinutes);
+              } catch (error) {
+                api.toast?.(error.message);
+                resumeButton.disabled = false;
+              }
+            });
+            return;
+          }
+          m.close();
+          launch(result.session, notation, maxMinutes);
+        };
+        try {
+          await start();
+        } catch (error) {
+          api.toast?.(error.message);
+          if (m.el.isConnected) {
+            startButton.disabled = false;
+            startButton.textContent = "Lancer le test ▶";
+          }
+        }
       });
     },
   });
