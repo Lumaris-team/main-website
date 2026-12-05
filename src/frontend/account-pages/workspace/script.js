@@ -1589,15 +1589,22 @@ function lookupColor(key, idKey, id) {
 // ================= Detail panel =================
 function openDetail(sel) {
   state.selected = sel;
-  $("#detailPanel").hidden = false;
-  $("#detailPanel").classList.add("is-open");
+  const panel = $("#detailPanel");
+  panel.hidden = false;
+  panel.classList.add("is-open");
+  panel.classList.toggle("is-chapter-detail", sel.kind === "chapter");
   renderDetail();
 }
 
 function closeDetail() {
   state.selected = null;
-  $("#detailPanel").classList.remove("is-open");
-  setTimeout(() => { $("#detailPanel").hidden = true; }, 200);
+  const panel = $("#detailPanel");
+  panel.classList.remove("is-open");
+  setTimeout(() => {
+    if (state.selected) return;
+    panel.hidden = true;
+    panel.classList.remove("is-chapter-detail");
+  }, 200);
 }
 
 function refreshSelected() {
@@ -1792,6 +1799,8 @@ function renderDetail() {
   const cfg = detailConfig();
   const row = sel.row;
 
+  $("#dExpand").style.display = sel.kind === "chapter" ? "none" : "";
+  $("#dEdit").title = sel.kind === "chapter" ? "Modifier le chapitre" : "Modifier tous les champs";
   $("#dTitle").textContent = row[cfg.titleKey] || "Sans titre";
   const doneBtn = $("#dToggleDone");
   doneBtn.style.display = cfg.showDoneToggle === false ? "none" : "";
@@ -3404,9 +3413,8 @@ function bindUI() {
 
   $("#dExpand").addEventListener("click", () => {
     const sel = state.selected;
-    if (!sel) return;
-    if (sel.kind === "task") openEntityModal("task", sel.row.task_id, sel.row, { table: sel.table, fullscreen: true });
-    else if (sel.kind === "chapter") openEntityModal("chapter", sel.row.lesson_id, sel.row, { fullscreen: true });
+    if (!sel || sel.kind !== "task") return;
+    openEntityModal("task", sel.row.task_id, sel.row, { table: sel.table, fullscreen: true });
   });
 
   $("#dToggleDone").addEventListener("click", async () => {

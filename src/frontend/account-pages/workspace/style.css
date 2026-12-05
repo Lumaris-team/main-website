@@ -476,6 +476,35 @@ body {
   }
 }
 
+.ws-detail.is-chapter-detail {
+  position: fixed;
+  inset: 12px;
+  z-index: 1250;
+  width: auto;
+  height: auto;
+  max-height: none;
+  border-radius: 24px;
+}
+.ws-detail.is-chapter-detail .ws-detail-head {
+  padding: clamp(18px, 2.4vw, 36px);
+  background: transparent;
+}
+.ws-detail.is-chapter-detail .ws-detail-title {
+  font-size: clamp(1.35rem, 2.4vw, 2rem);
+}
+.ws-detail.is-chapter-detail .ws-detail-scroll {
+  padding: clamp(18px, 3vw, 42px);
+  gap: 28px;
+}
+.ws-detail.is-chapter-detail .ws-course-day {
+  padding: clamp(16px, 2vw, 28px);
+}
+.ws-detail.is-chapter-detail .ws-course-day-content {
+  max-width: 90ch;
+  font-size: 1rem;
+  line-height: 1.75;
+}
+
 .ws-detail-head {
   display: flex;
   align-items: flex-start;
