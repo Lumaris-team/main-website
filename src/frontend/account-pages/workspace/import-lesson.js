@@ -121,12 +121,12 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
         <button class="ws-icon-btn" type="button" data-close>✕</button>
       </div>
       <div class="il-tabs">
-        <button class="ws-seg" type="button" data-tab="text" data-active="true">Text</button>
+        <button class="ws-seg" type="button" data-tab="text" data-active="true">Texte</button>
         <button class="ws-seg" type="button" data-tab="pdf">PDF</button>
-        <button class="ws-seg" type="button" data-tab="voice">Voice</button>
-        <button class="ws-seg" type="button" data-tab="link">Link</button>
-        <button class="ws-seg" type="button" data-tab="files">Files</button>
-        <button class="ws-seg" type="button" data-tab="camera">Camera</button>
+        <button class="ws-seg" type="button" data-tab="voice">Vocal</button>
+        <button class="ws-seg" type="button" data-tab="link">Lien</button>
+        <button class="ws-seg" type="button" data-tab="files">Fichiers / images (OCR)</button>
+        <button class="ws-seg" type="button" data-tab="camera">Photo</button>
       </div>
       <div class="ws-modal-body il-body" id="ilBody"></div>
       <div class="il-instructions">
@@ -237,7 +237,20 @@ async function renderPDF(body, setText) {
         status.textContent = `Extraction de la page ${p}/${pdf.numPages}…`;
         const page = await pdf.getPage(p);
         const tc = await page.getTextContent();
-        const line = tc.items.map((it) => it.str).join(" ");
+        let line = tc.items.map((it) => it.str || "").join(" ").trim();
+        if (!line) {
+          status.textContent = `Page ${p}/${pdf.numPages} sans texte sélectionnable — OCR en cours…`;
+          const T = await ensureTesseract();
+          const viewport = page.getViewport({ scale: 1.75 });
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+          const { data } = await T.recognize(canvas, "fra+eng");
+          line = (data.text || "").trim();
+          canvas.width = 0;
+          canvas.height = 0;
+        }
         out += `\n\n--- Page ${p} ---\n${line}`;
       }
       preview.value = out.trim();
@@ -260,7 +273,7 @@ function renderVoice(body, setText) {
   body.innerHTML = `
     <div class="il-source">
       <button class="ws-btn ws-btn-primary" type="button" id="ilRec">● Commencer l'enregistrement</button>
-      <span class="il-hint">La reconnaissance s'effectue localement sur votre appareil — aucun audio n'est envoyé.</span>
+      <span class="il-hint">La transcription vocale dépend de la prise en charge du navigateur et de l'autorisation du micro.</span>
     </div>
     <div class="il-preview-wrap">
       <div class="il-status" data-status>En attente.</div>
@@ -363,7 +376,7 @@ function renderFiles(body, setText) {
   body.insertAdjacentHTML("afterbegin", `
     <div class="il-source">
       <input type="file" id="ilTextFile" accept=".txt,.md,.text,.csv,.json,.png,.jpg,.jpeg,.webp,.gif,.bmp" hidden>
-      <button class="ws-btn ws-btn-primary" type="button" id="ilPickFile">Choisir un fichier…</button>
+      <button class="ws-btn ws-btn-primary" type="button" id="ilPickFile">Choisir un fichier ou une image…</button>
       <span class="il-hint">Les fichiers texte sont lus directement ; les images passent par l'OCR local (Tesseract).</span>
     </div>`);
   const pick = body.querySelector("#ilPickFile");
@@ -377,7 +390,7 @@ function renderFiles(body, setText) {
         status.textContent = "Chargement du moteur OCR (le premier lancement télécharge ~10 Mo, puis mis en cache)…";
         const T = await ensureTesseract();
         status.textContent = `Reconnaissance de ${file.name}… cela peut prendre ~30 s…`;
-        const { data } = await T.recognize(file);
+        const { data } = await T.recognize(file, "fra+eng");
         const text = (data.text || "").trim();
         preview.value = text;
         setText(text);
@@ -423,7 +436,7 @@ function renderCamera(body, setText) {
     </div>
     <div class="il-preview-wrap" data-result hidden>
       <div class="il-status" data-status>Prêt.</div>
-      <textarea class="il-preview" data-preview rows="10" placeholder="OCR result…"></textarea>
+      <textarea class="il-preview" data-preview rows="10" placeholder="Le texte reconnu apparaîtra ici…"></textarea>
     </div>`;
 
   const stage = body.querySelector("[data-stage]");
@@ -537,7 +550,7 @@ function renderCamera(body, setText) {
     try {
       const T = await ensureTesseract();
       status.textContent = "Reconnaissance du texte… cela peut prendre ~30 s…";
-      const { data } = await T.recognize(shot);
+      const { data } = await T.recognize(shot, "fra+eng");
       preview.value = data.text.trim();
       setText(preview.value);
       status.textContent = `OCR terminé — confiance ${Math.round((data.confidence || 0))} %. Modifiez puis importez.`;

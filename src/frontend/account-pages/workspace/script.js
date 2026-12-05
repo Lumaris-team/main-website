@@ -6,6 +6,7 @@ import {
   openFlashcardReview, openSpacedReview, openAskAI, toggleEvaluation, estimateMinutes,
   openTestSimulation, openExamPlan, openEditCourseModal, openGlobalSynthesis,
   openLearningDashboard, openLearningSession, openLearnSession,
+  REVIEW_CATEGORIES, startReviewMethod,
   examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks, EXAM_PHASES,
 } from "./chapter-tools.js";
 import { renderTimetable, edtStats, apiEd, prefetchTimetable } from "./timetable.js";
@@ -1794,94 +1795,219 @@ function subtasksOf(row) {
     .map((child) => ({ table, row: child })));
 }
 
-function chapterActionsHTML(chapter) {
-  const hasCourse = Object.values(parseCourseDays(chapter.body, chapter.session_date))
-    .some((content) => String(content || "").trim()) ||
-    [chapter.raw_lessons, chapter.raw_recorded_lessons].some((content) => String(content || "").trim());
-  const hasFlashcards = !!parseMaybeJSON(chapter.flashcards)?.cards?.length;
-  const hasQuiz = !!parseMaybeJSON(chapter.tests)?.activities?.length;
-  const awaitingEvaluation = chapter.awaiting_evaluation === true || Number(chapter.awaiting_evaluation) === 1;
-  const groups = [
-    {
-      title: "Étudier",
-      actions: [
-        ["course-view", "📖", "Cours", hasCourse ? "Lire le cours en très grand" : "Ouvrir le cours ou le générer"],
-        ["learn", "🧠", "Apprentissage guidé", "Avancer notion par notion"],
-        ["session-exercise", "✍️", "Exercices", "S'entraîner avec corrections"],
-        ["quiz", "✓", "Quiz", hasQuiz ? "Tester ses connaissances" : "Générer un quiz pour ce chapitre"],
-        ["session-review", "▤", "Flashcards", hasFlashcards ? "Réviser les cartes dues" : "Générer les cartes du cours"],
-        ["review", "↻", "Révision", "Choisir une méthode et un rythme"],
-        ["session-dashboard", "◷", "Historique", "Séances, scores et reprises"],
-      ],
-    },
-    {
-      title: "Évaluation & préparation",
-      actions: [
-        ["eval", "🎯", "Évaluation", awaitingEvaluation ? "En attente — cliquer pour retirer" : "Marquer comme à évaluer", awaitingEvaluation],
-        ["examplan", "📅", "Planifier un contrôle", "Organiser les étapes de préparation"],
-        ["ask", "✦", "Questionner l'IA", "Poser une question sur le cours"],
-      ],
-    },
-    {
-      title: "Cours & ressources",
-      actions: [
-        ["import", "＋", "Importer un cours", "Texte, PDF, audio, image ou lien"],
-        ["course", "✧", "Générer le cours", "Construire ou compléter le cours avec l'IA"],
-        ["flashcards", "▤", "Générer les flashcards", "Créer des cartes depuis le cours"],
-        ["activities", "✓", "Générer un quiz", "Créer des questions et activités"],
-        ["editai", "✦", "Améliorer avec l'IA", "Retoucher le contenu du cours"],
-        ["edit", "✎", "Modifier le chapitre", "Modifier ses informations"],
-      ],
-    },
+function chapterCourseEntries(chapter) {
+  const days = parseCourseDays(chapter.body, chapter.session_date);
+  const dated = Object.entries(days)
+    .filter(([day, content]) => day !== "legacy" && String(content || "").trim())
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([day, content]) => ({
+      label: new Date(`${day}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", year: "numeric", month: "long", day: "numeric" }),
+      content,
+    }));
+  const entries = [
+    ...dated,
+    ...(String(days.legacy || "").trim() ? [{ label: "Date de cours inconnue", content: days.legacy }] : []),
   ];
+  if (!entries.length) {
+    if (String(chapter.raw_lessons || "").trim()) entries.push({ label: "Notes de cours importées", content: chapter.raw_lessons });
+    if (String(chapter.raw_recorded_lessons || "").trim()) entries.push({ label: "Transcription du cours", content: chapter.raw_recorded_lessons });
+  }
+  return entries;
+}
+
+function chapterIcon(name) {
+  const paths = {
+    book: '<path d="M12 7v14"/><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3H12v18H5.5A2.5 2.5 0 0 0 3 23z"/><path d="M21 5.5A2.5 2.5 0 0 0 18.5 3H12v18h6.5a2.5 2.5 0 0 1 2.5 2z"/>',
+    learn: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M8 3.8 6.5 2.5M16 3.8l1.5-1.3"/>',
+    exercise: '<path d="m14 6 4 4"/><path d="M4 20l4.3-1 10.4-10.4a2.8 2.8 0 0 0-4-4L4.3 15z"/><path d="M13 20h7"/>',
+    quiz: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M8.5 12l2.2 2.2 4.8-4.8M8.5 17h7"/>',
+    cards: '<rect x="4" y="6" width="14" height="15" rx="2"/><path d="M8 3h10a2 2 0 0 1 2 2v12M8 11h6M8 15h6"/>',
+    review: '<path d="M20 7v5h-5"/><path d="M20 12a8 8 0 1 0 2 5"/>',
+    history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h2M14 14h2M8 17h2"/>',
+    message: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/>',
+    upload: '<path d="M12 16V4m-5 5 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+    sparkle: '<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/><path d="m19 14 1 2.5 2.5 1-2.5 1L19 21l-1-2.5-2.5-1 2.5-1z"/>',
+    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/>',
+    arrow: '<path d="M7 17 17 7M7 7h10v10"/>',
+  };
+  return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name] || paths.sparkle}</svg>`;
+}
+
+function chapterActionHTML(tool, icon, title, description, className = "") {
+  return `<button class="ws-dashboard-action${className ? ` ${className}` : ""}" type="button" data-tool="${tool}">
+    <span class="ws-dashboard-action-icon">${chapterIcon(icon)}</span>
+    <span class="ws-dashboard-action-copy"><strong>${esc(title)}</strong><small>${esc(description)}</small></span>
+  </button>`;
+}
+
+function chapterMethodLibraryHTML() {
+  const categoryIcons = ["learn", "review", "book", "quiz", "book", "exercise", "cards", "cards", "history", "target", "history"];
+  const methodCount = REVIEW_CATEGORIES.reduce((count, category) => count + category.methods.length, 0);
   return `
-    <section class="ws-chapter-dashboard" aria-label="Actions du chapitre">
-      <header class="ws-chapter-dashboard-head">
-        <div><h3>Que veux-tu faire ?</h3><p>Le cours, les outils de travail et le suivi de ce chapitre.</p></div>
-        <span class="ws-chapter-progress" data-learning-progress>Chargement de la progression…</span>
+    <section class="ws-dashboard-panel ws-method-library" id="chapterMethodLibrary">
+      <header class="ws-dashboard-panel-head ws-method-library-head">
+        <div><span class="ws-dashboard-eyebrow">BIBLIOTHÈQUE</span><h3>Toutes les méthodes</h3></div>
+        <span>${REVIEW_CATEGORIES.length} objectifs · ${methodCount} méthodes</span>
       </header>
-      ${groups.map((group) => `
-        <section class="ws-chapter-action-group">
-          <h4>${group.title}</h4>
-          <div class="ws-chapter-action-grid">
-            ${group.actions.map(([tool, icon, title, description, active]) => `
-              <button class="ws-chapter-action${active ? " is-active" : ""}" type="button" data-tool="${tool}">
-                <span class="ws-chapter-action-icon" aria-hidden="true">${icon}</span>
-                <span class="ws-chapter-action-copy"><strong>${title}</strong><small>${description}</small></span>
-                <span class="ws-chapter-action-arrow" aria-hidden="true">›</span>
-              </button>`).join("")}
-          </div>
-        </section>`).join("")}
+      <div class="ws-method-browser">
+        <nav class="ws-method-categories" role="tablist" aria-label="Objectifs de travail" aria-orientation="vertical">
+          ${REVIEW_CATEGORIES.map((category, index) => {
+            const title = category.title.replace(/^\d+\s*·\s*/, "");
+            return `<button class="ws-method-category${index === 0 ? " is-active" : ""}" type="button" role="tab" id="ws-method-tab-${index}" aria-selected="${index === 0}" aria-controls="ws-method-panel-${index}" data-method-category="${index}">
+              <span class="ws-method-category-icon">${chapterIcon(categoryIcons[index] || "learn")}</span>
+              <span class="ws-method-category-copy"><strong>${esc(title)}</strong><small>${category.methods.length} méthodes</small></span>
+              <span class="ws-method-category-arrow" aria-hidden="true">›</span>
+            </button>`;
+          }).join("")}
+        </nav>
+        <div class="ws-method-panels">
+          ${REVIEW_CATEGORIES.map((category, index) => {
+            const title = category.title.replace(/^\d+\s*·\s*/, "");
+            return `<section class="ws-method-panel" role="tabpanel" id="ws-method-panel-${index}" aria-labelledby="ws-method-tab-${index}" data-method-panel="${index}" ${index === 0 ? "" : "hidden"}>
+              <header><div><h4>${esc(title)}</h4><p>Choisis la méthode adaptée à ton objectif.</p></div><span>${category.methods.length} options</span></header>
+              <div class="ws-method-grid">
+                ${category.methods.map((method) => `<button class="ws-method-card" type="button" data-method-key="${esc(method.key)}">
+                  <span class="ws-method-card-icon">${chapterIcon(categoryIcons[index] || "learn")}</span>
+                  <span class="ws-method-card-copy"><strong>${esc(method.label)}</strong><small>${esc(method.desc)}</small></span>
+                  <span class="ws-method-card-launch" aria-hidden="true">${chapterIcon("arrow")}</span>
+                </button>`).join("")}
+              </div>
+            </section>`;
+          }).join("")}
+        </div>
+      </div>
+    </section>`;
+}
+
+function chapterDashboardHTML(chapter) {
+  const entries = chapterCourseEntries(chapter);
+  const latest = entries[0];
+  const cards = parseMaybeJSON(chapter.flashcards)?.cards;
+  const activities = parseMaybeJSON(chapter.tests)?.activities;
+  const flashcards = Array.isArray(cards) ? cards : [];
+  const quizzes = Array.isArray(activities) ? activities : [];
+  const today = new Date().toISOString().slice(0, 10);
+  const dueCards = flashcards.filter((card) => !/^\d{4}-\d{2}-\d{2}$/.test(card?.due || "") || card.due <= today).length;
+  const mastery = parseMaybeJSON(chapter.mastery);
+  const masteryRaw = Number(mastery?.avg);
+  const masteryValue = Number.isFinite(masteryRaw) ? Math.max(0, Math.min(100, Math.round(masteryRaw))) : null;
+  const masteryWidth = masteryValue ?? 0;
+  const awaitingEvaluation = chapter.awaiting_evaluation === true || Number(chapter.awaiting_evaluation) === 1;
+  const coursePreview = latest
+    ? `${String(latest.content).slice(0, 900)}${String(latest.content).length > 900 ? "…" : ""}`
+    : "";
+  const testDate = validCourseDay(chapter.tests_date);
+  const subject = subjectName(chapter.subject_id);
+
+  return `
+    <section class="ws-chapter-dashboard" aria-label="Tableau de bord du chapitre">
+      <section class="ws-chapter-overview">
+        <div class="ws-chapter-overview-copy">
+          <span class="ws-dashboard-eyebrow">${esc(subject || "Matière")} <span>/</span> ESPACE DE TRAVAIL</span>
+          <p>${esc(chapter.lesson_description || "Retrouve ici le cours, ton parcours d’apprentissage et les résultats de ce chapitre.")}</p>
+        </div>
+        <button class="ws-course-launch" type="button" data-tool="course-view">
+          <span class="ws-course-launch-icon">${chapterIcon("book")}</span>
+          <span><strong>Ouvrir le cours</strong><small>${latest ? `${entries.length} contenu${entries.length > 1 ? "s" : ""} · lecture plein écran` : "Lire les notes ou générer le cours"}</small></span>
+          <span class="ws-course-launch-arrow" aria-hidden="true">↗</span>
+        </button>
+      </section>
+
+      <section class="ws-chapter-metrics" aria-label="Indicateurs du chapitre">
+        <article class="ws-chapter-metric ws-metric-mastery">
+          <span>Maîtrise</span><strong>${masteryValue == null ? "—" : `${masteryValue} %`}</strong>
+          <div class="ws-metric-track"><span style="width:${masteryWidth}%"></span></div>
+        </article>
+        <article class="ws-chapter-metric">
+          <span>Séances</span><strong data-session-count>—</strong><small><span data-session-points>—</span> points cumulés</small>
+        </article>
+        <article class="ws-chapter-metric">
+          <span>Flashcards dues</span><strong>${dueCards}</strong><small>sur ${flashcards.length} cartes</small>
+        </article>
+        <article class="ws-chapter-metric">
+          <span>Quiz disponibles</span><strong>${quizzes.length}</strong><small>${testDate ? `Contrôle le ${new Date(`${testDate}T12:00:00`).toLocaleDateString("fr-FR")}` : "Aucun contrôle planifié"}</small>
+        </article>
+      </section>
+
+      <div class="ws-chapter-dashboard-grid">
+        <div class="ws-chapter-dashboard-main">
+          <section class="ws-dashboard-panel ws-dashboard-course">
+            <header class="ws-dashboard-panel-head">
+              <div><span class="ws-dashboard-eyebrow">CONTENU</span><h3>Cours récent</h3></div>
+              ${latest ? `<span class="ws-dashboard-date">${esc(latest.label)}</span>` : ""}
+            </header>
+            ${coursePreview
+              ? `<div class="ws-course-preview">${esc(coursePreview)}</div>
+                 <button class="ws-inline-link" type="button" data-tool="course-view">Lire le cours en entier <span aria-hidden="true">→</span></button>`
+              : `<div class="ws-course-empty"><p>Aucun contenu importé pour ce chapitre.</p><div>${chapterActionHTML("import", "upload", "Importer des notes", "Texte, PDF, audio ou image")}${chapterActionHTML("course", "sparkle", "Générer le cours", "Construire le cours avec l’IA")}</div></div>`}
+          </section>
+
+          <section class="ws-dashboard-panel ws-learning-path">
+            <header class="ws-dashboard-panel-head">
+              <div><span class="ws-dashboard-eyebrow">PARCOURS</span><h3>Travailler ce chapitre</h3></div>
+              <button class="ws-inline-link" type="button" data-dashboard-scroll="chapterMethodLibrary">Toutes les méthodes <span aria-hidden="true">→</span></button>
+            </header>
+            <div class="ws-learning-path-grid">
+              ${chapterActionHTML("learn", "learn", "Apprendre", "Tutorat guidé, notion par notion", "ws-path-learn")}
+              ${chapterActionHTML("session-exercise", "exercise", "S’entraîner", "Exercices avec corrections", "ws-path-exercise")}
+              ${chapterActionHTML("session-review", "cards", "Mémoriser", "Flashcards à réviser", "ws-path-review")}
+              ${chapterActionHTML("quiz", "quiz", "Se tester", "Quiz et évaluation du cours", "ws-path-quiz")}
+            </div>
+          </section>
+        </div>
+
+        <aside class="ws-chapter-dashboard-side">
+          <section class="ws-dashboard-panel ws-dashboard-evaluation">
+            <header class="ws-dashboard-panel-head">
+              <div><span class="ws-dashboard-eyebrow">OBJECTIF</span><h3>Évaluation</h3></div>
+              <span class="ws-dashboard-panel-icon">${chapterIcon("target")}</span>
+            </header>
+            <p>${testDate ? `Prochain contrôle : ${new Date(`${testDate}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : "Aucun contrôle n’est planifié."}</p>
+            <div class="ws-dashboard-button-row">
+              <button class="ws-btn ws-btn-ghost" type="button" data-tool="examplan">${chapterIcon("calendar")} Planifier</button>
+              <button class="ws-btn ws-btn-ghost${awaitingEvaluation ? " is-active" : ""}" type="button" data-tool="eval">${awaitingEvaluation ? "En attente" : "À évaluer"}</button>
+            </div>
+          </section>
+
+          <section class="ws-dashboard-panel ws-dashboard-activity">
+            <header class="ws-dashboard-panel-head">
+              <div><span class="ws-dashboard-eyebrow">SUIVI</span><h3>Séances récentes</h3></div>
+              <button class="ws-inline-link" type="button" data-tool="session-dashboard">Historique <span aria-hidden="true">→</span></button>
+            </header>
+            <div class="ws-dashboard-session-list" data-session-list><p class="ws-dashboard-empty">Chargement de l’activité…</p></div>
+          </section>
+
+          <section class="ws-dashboard-panel ws-dashboard-resources">
+            <header class="ws-dashboard-panel-head">
+              <div><span class="ws-dashboard-eyebrow">OUTILS</span><h3>Ressources</h3></div>
+            </header>
+            <div class="ws-resource-actions">
+              ${chapterActionHTML("import", "upload", "Importer un cours", "Texte, PDF ou audio")}
+              ${chapterActionHTML("course", "sparkle", "Générer le cours", "Compléter le contenu")}
+              ${chapterActionHTML("flashcards", "cards", "Générer des flashcards", "Depuis le cours")}
+              ${chapterActionHTML("activities", "quiz", "Créer un quiz", "Questions et exercices")}
+              ${chapterActionHTML("ask", "message", "Questionner l’IA", "À propos du cours")}
+              ${chapterActionHTML("editai", "sparkle", "Améliorer le cours", "Réécriture assistée")}
+              ${chapterActionHTML("edit", "edit", "Modifier les données", "Matière et paramètres")}
+            </div>
+          </section>
+        </aside>
+      </div>
+      ${chapterMethodLibraryHTML()}
     </section>`;
 }
 
 function openChapterCourse(chapter) {
   const root = $("#modalRoot");
   const subject = state.subjects.find((item) => String(item.subject_id) === String(chapter.subject_id));
-  const days = parseCourseDays(chapter.body, chapter.session_date);
-  const datedEntries = Object.entries(days)
-    .filter(([day, content]) => day !== "legacy" && String(content || "").trim())
-    .sort(([a], [b]) => b.localeCompare(a));
-  const entries = [
-    ...datedEntries,
-    ...(String(days.legacy || "").trim() ? [["legacy", days.legacy]] : []),
-  ];
-  if (!entries.length) {
-    if (String(chapter.raw_lessons || "").trim()) entries.push(["imported", chapter.raw_lessons]);
-    if (String(chapter.raw_recorded_lessons || "").trim()) entries.push(["recorded", chapter.raw_recorded_lessons]);
-  }
+  const entries = chapterCourseEntries(chapter);
   const courseHTML = entries.length
-    ? entries.map(([day, content]) => {
-      const dateLabel = day === "legacy"
-        ? "Date de cours inconnue"
-        : day === "imported"
-          ? "Notes de cours importées"
-          : day === "recorded"
-            ? "Transcription du cours"
-            : new Date(`${day}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
-      return `<article class="ws-course-reader-day"><h3>${esc(dateLabel)}</h3><div>${esc(content)}</div></article>`;
+    ? entries.map(({ label, content }) => {
+      return `<article class="ws-course-reader-day"><h3>${esc(label)}</h3><div>${esc(content)}</div></article>`;
     }).join("")
-    : `<div class="ws-course-reader-empty"><h3>Aucun cours enregistré</h3><p>Importe tes notes ou génère le cours à partir du contenu du chapitre.</p><button class="ws-btn ws-btn-primary" type="button" data-generate-course>✧ Générer le cours</button></div>`;
+    : `<div class="ws-course-reader-empty"><h3>Aucun cours enregistré</h3><p>Importe tes notes ou génère le cours à partir du contenu du chapitre.</p><button class="ws-btn ws-btn-primary" type="button" data-generate-course>${chapterIcon("sparkle")} Générer le cours</button></div>`;
 
   root.hidden = false;
   root.innerHTML = `
@@ -1937,16 +2063,56 @@ function renderDetail() {
   }).join("");
 
   if (cfg.tools) {
-    html = `${chapterActionsHTML(row)}${html}`;
+    html = `${chapterDashboardHTML(row)}${html}`;
     wrap.innerHTML = html;
     wrap.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => onChapterTool(b.dataset.tool, sel.row)));
-    const progress = wrap.querySelector("[data-learning-progress]");
-    if (progress) {
-      apiLearning("sessions", { lesson_id: row.lesson_id }).then((data) => {
-        const active = Array.isArray(data.sessions) ? data.sessions.length : 0;
-        progress.textContent = `${Number(data.points_total) || 0} points · ${Number(data.session_count) || 0} séances enregistrées${active ? ` · ${active} à reprendre` : ""}`;
-      }).catch((error) => { progress.textContent = `Progression indisponible : ${error.message}`; });
-    }
+    wrap.querySelectorAll("[data-dashboard-scroll]").forEach((button) => button.addEventListener("click", () => {
+      wrap.querySelector(`#${button.dataset.dashboardScroll}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }));
+    wrap.querySelectorAll("[data-method-category]").forEach((button) => button.addEventListener("click", () => {
+      const selected = button.dataset.methodCategory;
+      wrap.querySelectorAll("[data-method-category]").forEach((tab) => {
+        const isSelected = tab.dataset.methodCategory === selected;
+        tab.classList.toggle("is-active", isSelected);
+        tab.setAttribute("aria-selected", String(isSelected));
+      });
+      wrap.querySelectorAll("[data-method-panel]").forEach((panel) => {
+        panel.hidden = panel.dataset.methodPanel !== selected;
+      });
+    }));
+    wrap.querySelectorAll("[data-method-key]").forEach((button) => button.addEventListener("click", () => {
+      const key = button.dataset.methodKey;
+      if (key === "flashcards") return onChapterTool("session-review", sel.row);
+      if (key === "activities") return onChapterTool("quiz", sel.row);
+      startReviewMethod(sel.row, key);
+    }));
+    apiLearning("sessions", { lesson_id: row.lesson_id }).then((data) => {
+      if (!wrap.isConnected) return;
+      const active = Array.isArray(data.sessions) ? data.sessions : [];
+      const history = Array.isArray(data.history) ? data.history : [];
+      wrap.querySelector("[data-session-count]").textContent = String(Number(data.session_count) || 0);
+      wrap.querySelector("[data-session-points]").textContent = String(Number(data.points_total) || 0);
+      const activityNames = { exercise: "Exercices", review: "Flashcards", test: "Quiz", guided: "Apprentissage guidé" };
+      const recent = [
+        ...active.map((session) => ({ session, active: true })),
+        ...history.map((session) => ({ session, active: false })),
+      ].slice(0, 4);
+      wrap.querySelector("[data-session-list]").innerHTML = recent.length
+        ? recent.map(({ session, active: isActive }) => {
+          const date = session.saved_at || session.completed_at || session.created_at || "";
+          const score = session.score == null || !Number.isFinite(Number(session.score)) ? "" : `${Math.round(Number(session.score))}%`;
+          const status = isActive ? (session.status === "awaiting_save" ? "Bilan à enregistrer" : "À reprendre") : String(date).slice(0, 10);
+          return `<article class="ws-dashboard-session">
+            <span class="ws-dashboard-session-marker${isActive ? " is-active" : ""}"></span>
+            <span class="ws-dashboard-session-copy"><strong>${esc(activityNames[session.activity_type] || session.method || "Séance")}</strong><small>${esc(status)}</small></span>
+            <span class="ws-dashboard-session-score">${esc(score)}</span>
+          </article>`;
+        }).join("")
+        : `<p class="ws-dashboard-empty">Aucune séance enregistrée pour ce chapitre.</p>`;
+    }).catch((error) => {
+      if (!wrap.isConnected) return;
+      wrap.querySelector("[data-session-list]").innerHTML = `<p class="ws-dashboard-empty">Progression indisponible : ${esc(error.message)}</p>`;
+    });
     return;
   }
   if (sel.kind === "task" && row.chapter_id && row.linked_action) {
@@ -2773,6 +2939,17 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
           <button class="ws-icon-btn" type="button" data-close>✕</button>
         </div>
         <div class="ws-modal-body">
+          ${kind === "chapter" ? `
+          <div class="ws-course-import">
+            <div>
+              <strong>Importer le contenu du cours</strong>
+              <span>Texte, PDF, photo ou image avec OCR, fichier, ou dictée vocale.</span>
+            </div>
+            <button class="ws-btn ws-btn-ghost" type="button" data-import-course>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></svg>
+              Importer un cours
+            </button>
+          </div>` : ""}
           ${kind === "task" ? `<label class="ws-field ws-field-wide"><span class="ws-field-label">Titre</span><input type="text" id="m_title" value="${esc(values.title || "")}" placeholder="Titre de la tâche"></label>` : ""}
           ${kind === "task" && !id && !opts.table && ["all", "recurring", "events", "afterclass"].includes(state.view) ? `
           <label class="ws-field ws-field-wide"><span class="ws-field-label">Type</span>
@@ -2832,6 +3009,32 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   applyFieldVisibility(root);
   hydrateEdBlocks(root);
   bindAttachments(root);
+
+  let importedCourseSource = false;
+  let importedCourseTarget = "";
+  let importedCourseInstructions = "";
+  let importedFlashcardsRequested = false;
+  root.querySelector("[data-import-course]")?.addEventListener("click", () => openImportModal({
+    initialSessionDate: root.querySelector("#f_session_date")?.value || dayKeyOf(new Date()),
+    onImport: async (target, text, meta = {}) => {
+      const input = root.querySelector(`#f_${target}`);
+      if (!input) throw new Error("Le champ de destination du cours est introuvable.");
+      const current = input.value.trim();
+      input.value = current ? `${current}\n\n${text}` : text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      const dateField = root.querySelector("#f_session_date");
+      if (meta.session_date && dateField) {
+        dateField.value = meta.session_date;
+        dateField.dispatchEvent(new Event("input", { bubbles: true }));
+        dateField.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      importedCourseSource = true;
+      importedCourseTarget = target;
+      importedCourseInstructions = meta.instructions || "";
+      importedFlashcardsRequested = !!meta.gen_flashcards;
+      toast("Contenu ajouté au formulaire — enregistre le chapitre pour le conserver.");
+    },
+  }));
 
   // Show/hide table-specific fields when the creation type changes.
   const kindSel = root.querySelector("#m_kind");
@@ -2931,21 +3134,45 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
       } else if (kind === "chapter") {
         if (!fields.subject_id && state.currentSubject) fields.subject_id = state.currentSubject.subject_id;
         if (id) {
+          if (importedCourseSource && importedCourseTarget && fields[importedCourseTarget]?.trim()) {
+            try {
+              const cleaned = await apiLearning("clean-lesson", {
+                text: fields[importedCourseTarget], instructions: importedCourseInstructions, source: "chapter-form-import",
+              });
+              if (cleaned?.text?.trim()) fields[importedCourseTarget] = cleaned.text;
+            } catch (e) {
+              toast(`Nettoyage IA indisponible — texte brut conservé : ${e.message}`);
+            }
+          }
           await apiSubjects("update-chapter", { lesson_id: id, fields });
+          if (importedCourseSource && importedFlashcardsRequested && fields[importedCourseTarget]?.trim()) {
+            toast("Chapitre enregistré — génération des flashcards en cours…");
+            apiLearning("flashcards", { lesson_id: id, append: true })
+              .then((r) => { toast(`✓ ${r.added ?? r.count} flashcards générées`); loadAll(); })
+              .catch((e) => toast(`Flashcards : ${e.message}`));
+          }
         } else {
           // AI cleanup on pasted lesson text before saving — fixes recognition
           // errors and arranges sentences. Falls back to the raw text.
-          const srcKey = fields.raw_lessons?.trim() ? "raw_lessons" : (fields.raw_recorded_lessons?.trim() ? "raw_recorded_lessons" : null);
+          const importedTargetHasText = importedCourseTarget && fields[importedCourseTarget]?.trim();
+          const srcKey = importedTargetHasText ? importedCourseTarget : (fields.raw_lessons?.trim() ? "raw_lessons" : (fields.raw_recorded_lessons?.trim() ? "raw_recorded_lessons" : null));
           if (srcKey) {
             try {
-              const cleaned = await apiLearning("clean-lesson", { text: fields[srcKey], source: "chapter-form" });
+              const cleaned = await apiLearning("clean-lesson", {
+                text: fields[srcKey], instructions: importedCourseInstructions, source: "chapter-form",
+              });
               if (cleaned?.text?.trim()) fields[srcKey] = cleaned.text;
-            } catch { /* keep raw */ }
+            } catch (e) {
+              toast(`Nettoyage IA indisponible — texte brut conservé : ${e.message}`);
+            }
           }
           const res = await apiSubjects("create-chapter", { fields });
           const newId = res?.chapter?.lesson_id;
           const hasSource = !!srcKey;
-          if (newId && hasSource) {
+          const shouldGenerateFlashcards = importedCourseSource
+            ? importedFlashcardsRequested && !!fields[importedCourseTarget]?.trim()
+            : hasSource;
+          if (newId && shouldGenerateFlashcards) {
             toast("Chapitre créé — génération des flashcards en cours…");
             apiLearning("flashcards", { lesson_id: newId })
               .then((r) => { toast(`✓ ${r.count} flashcards générées`); loadAll(); })
