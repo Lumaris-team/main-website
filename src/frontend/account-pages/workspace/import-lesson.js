@@ -157,7 +157,12 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
   let cleanup = null;
   let activeTab = initialTab;
 
-  const close = () => { cleanup?.(); cleanup = null; document.removeEventListener("keydown", escH); root.remove(); };
+  const runCleanup = () => {
+    const fn = cleanup;
+    cleanup = null;
+    if (typeof fn === "function") { try { fn(); } catch {} }
+  };
+  const close = () => { runCleanup(); document.removeEventListener("keydown", escH); root.remove(); };
   root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
   root.querySelector(".ws-modal-backdrop").addEventListener("click", close);
   function escH(e) { if (e.key === "Escape") close(); }
@@ -192,12 +197,16 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
     files: renderFiles, camera: renderCamera,
   };
   function showTab(name) {
-    cleanup?.(); cleanup = null;
+    runCleanup();
     activeTab = name;
     body.innerHTML = "";
     setText("");
     root.querySelectorAll(".il-tabs .ws-seg").forEach((b) => b.dataset.active = b.dataset.tab === name ? "true" : "false");
-    cleanup = tabs[name](body, setText) || null;
+    const res = tabs[name](body, setText);
+    if (typeof res === "function") cleanup = res;
+    else if (res && typeof res.then === "function") {
+      res.then((fn) => { if (typeof fn === "function" && activeTab === name) cleanup = fn; }).catch(() => {});
+    }
   }
   root.querySelectorAll(".il-tabs .ws-seg").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
   showTab(initialTab);
