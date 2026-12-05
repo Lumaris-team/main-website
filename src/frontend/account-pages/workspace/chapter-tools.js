@@ -387,7 +387,7 @@ export async function toggleEvaluation(chapter) {
 }
 
 // ---------- review menu (ALL spec methods, grouped by objective) ----------
-const REVIEW_CATEGORIES = [
+export const REVIEW_CATEGORIES = [
   {
     title: "1 · Apprendre un cours",
     methods: [
@@ -515,6 +515,19 @@ const GENERATOR_METHODS = new Set([
   "smart_plan", "today_fiche",
 ]);
 
+export function startReviewMethod(chapter, key) {
+  if (key === "flashcards") return openLearningSession(chapter, "review");
+  if (key === "activities") return openTestSimulation(chapter);
+  if (key === "spaced") return openSpacedReview(chapter);
+  if (key === "global_synthesis") {
+    return openGlobalSynthesis({
+      subjectId: chapter.subject_id,
+      subjectName: api.getSubjectName?.(chapter.subject_id) || "",
+    });
+  }
+  return openLearnSession(chapter, key);
+}
+
 export function openReviewMenu(chapter) {
   const flashCards = parseJSONField(chapter.flashcards)?.cards;
   const hasFlash = !!flashCards?.length;
@@ -544,17 +557,6 @@ export function openReviewMenu(chapter) {
     return null;
   };
   const disabledFor = (key) => (key === "flashcards" && !hasFlash) || (key === "activities" && !hasActs);
-  const runFor = (key) => {
-    if (key === "flashcards") return () => openLearningSession(chapter, "review");
-    if (key === "activities") return () => openTestSimulation(chapter);
-    if (key === "spaced") return () => openSpacedReview(chapter);
-    if (key === "global_synthesis") return () => openGlobalSynthesis({
-      subjectId: chapter.subject_id,
-      subjectName: api.getSubjectName?.(chapter.subject_id) || "",
-    });
-    return () => openLearnSession(chapter, key);
-  };
-
   // Mastery block — per-notion scores accumulated by learn sessions.
   let masteryHTML = "";
   let weakNotions = [];
@@ -596,7 +598,7 @@ export function openReviewMenu(chapter) {
       m.el.querySelector("[data-gaps]")?.addEventListener("click", () => openGapActions(chapter, weakNotions));
       m.el.querySelectorAll("[data-pick]:not(:disabled)").forEach((b) => b.addEventListener("click", () => {
         m.close();
-        runFor(b.dataset.pick)?.();
+        startReviewMethod(chapter, b.dataset.pick);
       }));
     },
   });
