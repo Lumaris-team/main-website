@@ -4,7 +4,7 @@ import { openActivityRunner, setLearningApi } from "./activity-runner.js";
 import {
   setChapterApi, openCreateChooser, confirmGenerate, openReviewMenu,
   openFlashcardReview, openSpacedReview, openAskAI, toggleEvaluation, estimateMinutes,
-  openTestSimulation, openExamPlan, openEditCourseModal,
+  openTestSimulation, openExamPlan, openEditCourseModal, openGlobalSynthesis,
   examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks, EXAM_PHASES,
 } from "./chapter-tools.js";
 import { renderTimetable, edtStats, apiEd, prefetchTimetable } from "./timetable.js";
@@ -76,6 +76,7 @@ setChapterApi({
   toast,
   reload: () => loadAll(),
   getMethods: () => state.meta.methods || [],
+  getSubjectName: (id) => state.subjects.find((subject) => Number(subject.subject_id) === Number(id))?.subject_name || "",
   get linkedActions() { return LINKED_ACTIONS; },
   onRunTest: (activities, chapter, cfg = {}) => {
     openActivityRunner(activities, {
@@ -118,7 +119,7 @@ const TASK_VIEWS = {
 const SUBJECT_VIEWS = ["subjects", "subject"];
 
 const state = {
-  view: "all",              // tasks section: all|repeat|events|trash — subjects: subjects|subject
+  view: "afterclass",      // tasks section: all|repeat|events|afterclass|trash — subjects: subjects|subject
   tables: {},
   subjects: [],
   chapters: [],
@@ -405,7 +406,7 @@ const CHAPTER_SECTIONS = [
   {
     title: "Contenu du cours",
     fields: [
-      { key: "body", label: "Corps du cours", type: "textarea", rows: 10, placeholder: "Le cours généré / rédigé…" },
+      { key: "body", label: "Cours de la séance sélectionnée", type: "course-days", rows: 10, placeholder: "Le cours généré / rédigé…" },
       { key: "raw_recorded_lessons", label: "Leçons enregistrées brutes", type: "textarea", rows: 4 },
     ],
   },
@@ -442,6 +443,42 @@ function parseMaybeJSON(v) {
   const t = v.trim();
   if (!t || (t[0] !== "[" && t[0] !== "{")) return v;
   try { return JSON.parse(t); } catch { return v; }
+}
+
+function validCourseDay(value) {
+  const day = String(value || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
+  const date = new Date(`${day}T00:00:00.000Z`);
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day ? "" : day;
+}
+
+function parseCourseDays(raw, fallbackDate = "") {
+  const parsed = parseMaybeJSON(raw);
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    const entries = Object.entries(parsed);
+    if (entries.some(([key]) => validCourseDay(key)) || typeof parsed.legacy === "string") {
+      const days = {};
+      for (const [key, content] of entries) {
+        const date = validCourseDay(key);
+        if (date && content != null) days[date] = typeof content === "string" ? content : JSON.stringify(content);
+      }
+      if (typeof parsed.legacy === "string" && parsed.legacy.trim()) days.legacy = parsed.legacy;
+      return days;
+    }
+  }
+  const text = raw == null ? "" : String(raw);
+  return text.trim() ? { [validCourseDay(fallbackDate) || "legacy"]: text } : {};
+}
+
+function serializeCourseDays(days) {
+  const entries = Object.entries(days || {}).filter(([, content]) => String(content ?? "").trim());
+  return entries.length ? JSON.stringify(Object.fromEntries(entries)) : "";
+}
+
+function courseDayForEdit(days, sessionDate = "") {
+  const selected = validCourseDay(sessionDate);
+  if (selected && days[selected] !== undefined) return selected;
+  return Object.keys(days).filter(validCourseDay).sort().at(-1) || (days.legacy ? "legacy" : "");
 }
 
 function toLines(v) {
@@ -1040,8 +1077,19 @@ function chaptersOf(subjectId) {
 function renderSubjects() {
   const grid = $("#subjectGrid");
   const list = state.subjects.filter((s) => matchesQText(s.subject_name, s.ed_subject_code, s.ed_subject_name));
-  if (!list.length) return showEmpty("Aucune matière", "Créez votre première matière avec « + Matière ».");
-  grid.innerHTML = list.map((s) => {
+  const synthesisCard = `
+    <button class="ws-subject-card ws-synthesis-card" type="button" data-global-synthesis>
+      <div class="ws-subject-top">
+        <span class="ws-subject-initial">↻</span>
+        <div class="ws-subject-head">
+          <span class="ws-subject-name">Révision globale</span>
+          <span class="ws-chip ws-chip-subject">Synthèse</span>
+        </div>
+      </div>
+      <div class="ws-subject-ed">Revoir les cours datés de toutes les matières avec des exercices rapides ou des flashcards.</div>
+      <div class="ws-subject-foot"><span class="ws-chip">Rappel actif</span><span class="ws-chip">Période au choix</span></div>
+    </button>`;
+  grid.innerHTML = synthesisCard + list.map((s) => {
     const chs = chaptersOf(s.subject_id);
     const withBody = chs.filter((c) => c.body).length;
     const withMastery = chs.map((c) => { try { const m = typeof c.mastery === "string" ? JSON.parse(c.mastery) : c.mastery; return m?.avg; } catch { return null; } }).filter((v) => v != null);
@@ -1070,6 +1118,8 @@ function renderSubjects() {
       </button>`;
   }).join("");
 
+  grid.querySelector("[data-global-synthesis]")?.addEventListener("click", () => openGlobalSynthesis());
+  if (!list.length) showEmpty("Aucune matière", "Créez votre première matière avec « + Matière ».");
   grid.querySelectorAll(".ws-subject-card").forEach((el) => {
     el.addEventListener("click", (e) => {
       if (e.target.closest(".ws-subject-edit")) {
@@ -1108,6 +1158,12 @@ function renderSubjectDetail() {
   ].join("");
 
   host.innerHTML = `
+    <div class="ws-group ws-global-synthesis-block">
+      <div class="ws-tools">
+        <button class="ws-btn ws-btn-primary" type="button" data-global-synthesis>↻ Synthèse de cette matière</button>
+      </div>
+      <p class="ws-tools-hint">Révision globale des cours datés, avec exercices rapides ou flashcards.</p>
+    </div>
     ${sChips ? `<div class="ws-group"><div class="ws-group-items ws-subject-summary">${sChips}</div></div>` : ""}
     <div class="ws-group">
       <div class="ws-group-head"><span>Chapitres</span><span class="ws-group-count">${chs.length}</span></div>
@@ -1131,6 +1187,8 @@ function renderSubjectDetail() {
       } catch (err) { toast(err.message); }
     });
   });
+  host.querySelector("[data-global-synthesis]")?.addEventListener("click", () =>
+    openGlobalSynthesis({ subjectId: s.subject_id, subjectName: s.subject_name }));
 }
 
 function chapterRowHTML(c) {
@@ -1608,6 +1666,16 @@ function detailHasValue(field, row) {
 
 function detailValueHTML(field, row) {
   const value = row[field.key];
+  if (field.type === "course-days") {
+    const days = parseCourseDays(value, row.session_date);
+    const dates = Object.keys(days).filter((key) => key !== "legacy").sort().reverse();
+    const ordered = [...dates.map((key) => [key, days[key]]), ...(days.legacy ? [["legacy", days.legacy]] : [])];
+    return `<div class="ws-course-days">${ordered.map(([day, content]) => `
+      <section class="ws-course-day">
+        <h4>${day === "legacy" ? "Date de cours inconnue" : esc(new Date(`${day}T12:00:00`).toLocaleDateString())}</h4>
+        <div class="ws-course-day-content">${esc(content)}</div>
+      </section>`).join("")}</div>`;
+  }
   if (field.type === "toggle") return "Oui";
   if (field.type === "chips") {
     const selected = chipsSelected(field, value);
@@ -1680,7 +1748,7 @@ function detailValueHTML(field, row) {
 }
 
 function detailFieldHTML(field, row) {
-  const wide = ["textarea", "lines", "list", "ai-note", "info", "attachments", "edblocks"].includes(field.type) ||
+  const wide = ["textarea", "lines", "list", "ai-note", "info", "attachments", "edblocks", "course-days"].includes(field.type) ||
     (field.type === "chips" && field.multi);
   return `
     <div class="ws-detail-field${wide ? " is-wide" : ""}">
@@ -1823,8 +1891,8 @@ function renderDetail() {
     }
 
     const children = subtasksOf(row);
-    const childRows = children.length
-      ? children.map(({ table, row: child }) => {
+    if (children.length) {
+      const childRows = children.map(({ table, row: child }) => {
         const isRepeat = table.includes("repeat");
         const done = isRepeat ? !child.next_date : Number(child.is_done) === 1;
         const date = child.next_date || child.remind_date;
@@ -1843,9 +1911,8 @@ function renderDetail() {
             </button>
             ${canUnlink ? `<button class="ws-icon-btn ws-subtask-unlink" type="button" data-subtask-unlink data-table="${esc(table)}" data-id="${Number(child.task_id)}" title="Détacher de cette tâche" aria-label="Détacher la sous-tâche">↗</button>` : ""}
           </div>`;
-      }).join("")
-      : `<p class="ws-subtask-empty">Aucune sous-tâche pour le moment.</p>`;
-    html += `
+      }).join("");
+      html += `
       <div class="ws-dsec">
         <h3>Sous-tâches · ${children.length}</h3>
         <div class="ws-dsec-body"><div class="ws-dsec-in">
@@ -1855,6 +1922,7 @@ function renderDetail() {
           </div>
         </div></div>
       </div>`;
+    }
   }
   wrap.innerHTML = html;
   wrap.querySelector("[data-subtask-add]")?.addEventListener("click", () => {
@@ -1933,10 +2001,17 @@ function chipsOptions(f, ctx) {
 
 function fieldHTML(f, value, ctx = {}) {
   const id = `f_${f.key}`;
-  const wide = ["textarea", "lines", "list", "ai-note", "reminder", "info", "attachments"].includes(f.type) || (f.type === "chips" && f.multi);
+  const wide = ["textarea", "lines", "list", "ai-note", "reminder", "info", "attachments", "course-days"].includes(f.type) || (f.type === "chips" && f.multi);
   let input = "";
 
-  if (f.type === "textarea") {
+  if (f.type === "course-days") {
+    const days = ctx.entity?.courseDays || {};
+    const currentDay = ctx.entity?.courseDate || "legacy";
+    input = `<div data-course-body data-course-date="${esc(currentDay)}" data-course-days="${esc(JSON.stringify(days))}">
+      <textarea id="${id}" rows="${f.rows || 10}" placeholder="${esc(f.placeholder || "")}">${esc(value ?? "")}</textarea>
+      <span class="ws-field-hint">Choisissez une date de séance pour ajouter ou modifier le cours de cette journée; les autres dates restent conservées.</span>
+    </div>`;
+  } else if (f.type === "textarea") {
     input = `<textarea id="${id}" rows="${f.rows || 3}" placeholder="${esc(f.placeholder || "")}">${esc(value ?? "")}</textarea>`;
   } else if (f.type === "toggle") {
     const on = !!value;
@@ -2079,6 +2154,17 @@ function collectFields(sections, titleKey, titleEl, root = document, prev = {}) 
   for (const sec of sections) {
     for (const f of sec.fields) {
       if (f.type === "info") continue; // AI-managed columns are never written back
+      if (f.type === "course-days") {
+        const editor = root.querySelector("[data-course-body]");
+        if (!editor) continue;
+        const days = parseMaybeJSON(editor.dataset.courseDays) || {};
+        const date = editor.dataset.courseDate || "legacy";
+        const text = root.querySelector(`#f_${f.key}`)?.value || "";
+        if (text.trim()) days[date] = text;
+        else delete days[date];
+        fields[f.key] = serializeCourseDays(days);
+        continue;
+      }
       // Field filtered out for this table/scope — keep the stored value rather
       // than overwriting it with whatever the hidden input happens to hold.
       const cond = root.querySelector(`.ws-fcond[data-fkey="${f.key}"]`);
@@ -2562,6 +2648,18 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   const values = { ...(tpl?.payload || {}), ...(existing || {}) };
   delete values.task_id; delete values.lesson_id;
   if (kind === "chapter" && !values.subject_id && state.currentSubject) values.subject_id = state.currentSubject.subject_id;
+  if (kind === "chapter") {
+    const courseDays = parseCourseDays(values.body, values.session_date);
+    if (!id && !validCourseDay(values.session_date)) {
+      values.session_date = new Date().toISOString().slice(0, 10);
+    }
+    let courseDate = courseDayForEdit(courseDays, values.session_date);
+    if (!courseDate && validCourseDay(values.session_date)) courseDate = validCourseDay(values.session_date);
+    if (validCourseDay(courseDate)) values.session_date = courseDate;
+    values.courseDays = courseDays;
+    values.courseDate = courseDate || "legacy";
+    values.body = courseDays[values.courseDate] || "";
+  }
 
   // Table the form targets — fixed for edits, selectable for creations.
   const initialTable =
@@ -2618,6 +2716,32 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   const close = () => { root.hidden = true; root.innerHTML = ""; };
   root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
   root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(); });
+
+  if (kind === "chapter") {
+    const editor = root.querySelector("[data-course-body]");
+    const dateField = root.querySelector("#f_session_date");
+    const bodyField = root.querySelector("#f_body");
+    if (editor && dateField && bodyField) {
+      let days = parseMaybeJSON(editor.dataset.courseDays) || {};
+      let currentDay = editor.dataset.courseDate || "legacy";
+      const onDateChange = () => {
+        const content = bodyField.value;
+        if (content.trim()) days[currentDay] = content;
+        else delete days[currentDay];
+        const nextDay = validCourseDay(dateField.value) || "legacy";
+        if (currentDay === "legacy" && nextDay !== "legacy" && days.legacy) {
+          if (!days[nextDay]) days[nextDay] = days.legacy;
+          delete days.legacy;
+        }
+        currentDay = nextDay;
+        bodyField.value = days[currentDay] || "";
+        editor.dataset.courseDate = currentDay;
+        editor.dataset.courseDays = JSON.stringify(days);
+      };
+      dateField.addEventListener("change", onDateChange);
+      dateField.addEventListener("input", onDateChange);
+    }
+  }
 
   if (opts.presetTable) {
     const sel = root.querySelector("#m_kind");
@@ -2913,6 +3037,7 @@ function onChapterTool(tool, chapter) {
   const lessonId = chapter.lesson_id;
   if (tool === "import") {
     return openImportModal({
+      initialSessionDate: String(chapter.session_date || "").slice(0, 10) || dayKeyOf(new Date()),
       onImport: async (target, text, meta = {}) => {
         // AI cleanup first — fixes recognition errors, arranges sentences,
         // applies the student's extra instructions. Falls back to raw text.

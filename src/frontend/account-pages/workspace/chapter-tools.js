@@ -220,6 +220,12 @@ const REVIEW_CATEGORIES = [
       { key: "gap_prediction", label: "Prédiction des lacunes", desc: "Les notions futures qui te poseront problème" },
     ],
   },
+  {
+    title: "11 · Révision globale",
+    methods: [
+      { key: "global_synthesis", label: "Révision globale", desc: "Synthèse datée de toutes les matières, par exercices rapides ou flashcards" },
+    ],
+  },
 ];
 
 const GENERATOR_METHODS = new Set([
@@ -263,6 +269,10 @@ export function openReviewMenu(chapter) {
     if (key === "flashcards") return () => openFlashcardReview(chapter);
     if (key === "activities") return () => openTestSimulation(chapter);
     if (key === "spaced") return () => openSpacedReview(chapter);
+    if (key === "global_synthesis") return () => openGlobalSynthesis({
+      subjectId: chapter.subject_id,
+      subjectName: api.getSubjectName?.(chapter.subject_id) || "",
+    });
     return () => openLearnSession(chapter, key);
   };
 
@@ -403,7 +413,12 @@ export function openEditCourseModal(chapter) {
         go.disabled = true;
         go.textContent = "IA au travail…";
         try {
-          const res = await api.apiLearning("edit-course", { lesson_id: chapter.lesson_id, instruction, targets });
+          const res = await api.apiLearning("edit-course", {
+            lesson_id: chapter.lesson_id,
+            course_date: chapter.session_date || "",
+            instruction,
+            targets,
+          });
           m.close();
           const applied = Array.isArray(res.applied) && res.applied.length ? res.applied.join(" + ") : "rien";
           const flash = res.flashcards && res.flashcards !== "not_requested" ? ` — flashcards : ${res.flashcards}` : "";
@@ -630,13 +645,12 @@ function showDebrief(chapter, methodKey, debrief) {
 
 // ---------- flashcard reviewer (SM-2 spaced repetition per card) ----------
 const GRADES = [
-  { q: 1, key: "again", label: "↺ Encore", cls: "g-again", hint: "rév. demain" },
-  { q: 3, key: "hard", label: "Dur", cls: "g-hard", hint: "intervalle ×1.2" },
-  { q: 4, key: "good", label: "Bien", cls: "g-good", hint: "intervalle normal" },
-  { q: 5, key: "easy", label: "Facile", cls: "g-easy", hint: "intervalle ×~1.3" },
+  { q: 2, key: "partial", label: "↓ Peu compris", cls: "g-hard", hint: "rév. demain" },
+  { q: 4, key: "understood", label: "→ Compris", cls: "g-good", hint: "intervalle normal" },
+  { q: 5, key: "perfect", label: "↑ Parfait", cls: "g-easy", hint: "intervalle prolongé" },
 ];
 
-function cardKey(c) { return String(c?.front || "").trim().toLowerCase(); }
+function cardKey(c) { return String(c?.card_id || c?.front || "").trim().toLowerCase(); }
 
 // Mirror of the backend SM-2 — used to preview the next interval and sort.
 function sm2Next(card, q) {
@@ -760,7 +774,11 @@ export function openFlashcardReview(chapter) {
         flipped = false;
         inner.classList.remove("is-flipped");
         front.textContent = cards[i].front || "";
-        back.textContent = cards[i].back || "";
+        back.textContent = [
+          cards[i].back,
+          cards[i].hint ? `Indice : ${cards[i].hint}` : "",
+          cards[i].ai_commentary ? `Note IA : ${cards[i].ai_commentary}` : "",
+        ].filter(Boolean).join("\n\n");
         title.textContent = `Flashcards — ${i + 1}/${cards.length}`;
         bar.style.width = `${(i / cards.length) * 100}%`;
         gradeBtns.forEach((b) => { b.disabled = true; });
@@ -772,9 +790,11 @@ export function openFlashcardReview(chapter) {
           lapses: Math.max(0, Number(cards[i].lapses) || 0),
           due: /^\d{4}-\d{2}-\d{2}$/.test(cards[i].due || "") ? cards[i].due : today,
         };
-        metaEl.textContent = s.reps || s.lapses
+        const learn = cards[i].learn ? `${cards[i].learn} · ` : "";
+        const schedule = s.reps || s.lapses
           ? `EF ${s.ease.toFixed(2)} · ${s.interval}j · ${s.reps} réussites${s.lapses ? ` · ${s.lapses} échec${s.lapses > 1 ? "s" : ""}` : ""} · prochaine : ${fmtDue(s.due)}`
           : "Nouvelle carte — jamais revue";
+        metaEl.textContent = `${learn}${schedule}`;
         startTimer();
       };
       const flip = () => {
@@ -784,10 +804,12 @@ export function openFlashcardReview(chapter) {
       };
       card.addEventListener("click", flip);
       card.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(); } });
-      // Keyboard grading: 1-4 once the answer is revealed.
+      // Arrow grading mirrors the requested self-assessment: right, down, up.
       m.el.addEventListener("keydown", (e) => {
         if (!flipped || e.target.closest("input,textarea")) return;
-        const btn = gradeBtns.find((b) => b.dataset.g === String(["1", "3", "4", "5"][Number(e.key) - 1] ?? ""));
+        const gradeByKey = { ArrowRight: "4", ArrowDown: "2", ArrowUp: "5", "1": "2", "2": "4", "3": "5" };
+        const grade = gradeByKey[e.key];
+        const btn = gradeBtns.find((b) => b.dataset.g === grade);
         if (btn && !btn.disabled) { e.preventDefault(); btn.click(); }
       });
 
@@ -796,7 +818,7 @@ export function openFlashcardReview(chapter) {
         try {
           const res = await api.apiLearning("review-log", {
             lesson_id: chapter.lesson_id,
-            grades: [...graded.entries()].map(([front, q]) => ({ front, q })),
+            grades: [...graded.values()],
           });
           api.toast?.(`✓ ${res.updated} carte${res.updated > 1 ? "s" : ""} programmée${res.updated > 1 ? "s" : ""} — ${res.due} encore à réviser`);
         } catch (e) { api.toast?.(`Révisions non enregistrées : ${e.message}`); }
@@ -816,7 +838,11 @@ export function openFlashcardReview(chapter) {
 
       const next = (q) => {
         const cardNow = cards[i];
-        graded.set(cardKey(cardNow), q); // last grade wins per card
+        graded.set(cardKey(cardNow), {
+          front: cardNow.front,
+          card_id: cardNow.card_id,
+          q,
+        }); // last grade wins per card
         if (q >= 4) known++;
         // Re-queue failures once within the session (like before), they keep
         // their scheduled grade — a later pass may upgrade them.
@@ -842,6 +868,157 @@ export function openFlashcardReview(chapter) {
     },
   });
   return modal;
+}
+
+export function openGlobalSynthesis({ subjectId = 0, subjectName = "" } = {}) {
+  const scope = subjectId ? ` — ${subjectName || "matière"}` : " — toutes les matières";
+  return openModal({
+    title: `Révision globale${scope}`,
+    wide: true,
+    body: `
+      <div class="ct-global-setup">
+        <p class="ct-note">Choisissez une période de cours datés, puis une méthode de rappel actif. Une semaine est sélectionnée par défaut.</p>
+        <label class="ws-field"><span class="ws-field-label">Cours des</span>
+          <input type="number" data-period-amount min="1" max="52" value="1"></label>
+        <label class="ws-field"><span class="ws-field-label">Unité</span>
+          <select data-period-unit><option value="weeks" selected>semaine(s)</option><option value="days">jour(s)</option></select></label>
+        <label class="ws-field"><span class="ws-field-label">Méthode</span>
+          <select data-period-mode><option value="exercises" selected>Exercices rapides</option><option value="flashcards">Flashcards</option></select></label>
+        <button class="ws-btn ws-btn-primary" type="button" data-start-synthesis>Préparer ma révision</button>
+      </div>
+      <div class="ct-global-result" data-synthesis-result hidden></div>`,
+    foot: `<button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer</button>`,
+    onMount(modal) {
+      const start = modal.el.querySelector("[data-start-synthesis]");
+      const result = modal.el.querySelector("[data-synthesis-result]");
+      start.addEventListener("click", async () => {
+        const amount = Math.max(1, Math.min(52, Number(modal.el.querySelector("[data-period-amount]").value) || 1));
+        const unit = modal.el.querySelector("[data-period-unit]").value === "days" ? "days" : "weeks";
+        const mode = modal.el.querySelector("[data-period-mode]").value === "flashcards" ? "flashcards" : "exercises";
+        start.disabled = true;
+        result.hidden = false;
+        result.innerHTML = `<p class="ct-note">Lecture des cours et préparation de la synthèse…</p>`;
+        try {
+          const payload = { amount, unit, mode };
+          if (subjectId) payload.subject_id = Number(subjectId);
+          const session = await api.apiLearning("synthesis", payload);
+          await renderGlobalSynthesis(modal, result, session);
+        } catch (error) {
+          result.innerHTML = `<p class="ct-error">${esc(error.message || "Impossible de préparer la synthèse.")}</p>`;
+          start.disabled = false;
+        }
+      });
+    },
+  });
+}
+
+async function renderGlobalSynthesis(modal, result, session) {
+  const summary = `<section class="ct-global-summary">
+    <h3>Synthèse · ${esc(session.from || "")} → ${esc(session.through || "")}</h3>
+    ${mdLite(session.summary || "")}
+    <p class="ct-note">${(session.lessons || []).length} séance(s) incluse(s) · méthode : Révision globale</p>
+    ${Number(session.undated_count) ? `<p class="ct-note">ℹ ${Number(session.undated_count)} chapitre(s) avec un cours sans date fiable ne sont pas inclus.</p>` : ""}
+  </section>`;
+
+  if (session.mode === "flashcards") {
+    const cards = Array.isArray(session.cards) ? session.cards : [];
+    if (!cards.length) throw new Error("Aucune flashcard disponible dans cette période.");
+    let index = 0;
+    let flipped = false;
+    const draw = (finished = false) => {
+      if (finished) {
+        result.innerHTML = `${summary}<div class="ct-done"><div class="ct-done-icon">✓</div><p><strong>${cards.length}</strong> cartes révisées</p></div>`;
+        api.reload?.();
+        return;
+      }
+      const card = cards[index];
+      result.innerHTML = `${summary}
+        <div class="ct-global-card">
+          <div class="ct-flash-smart"><span>${index + 1}/${cards.length}</span><span>${esc(card.source_lesson_name || "")} · ${esc(card.source_date || "")}</span></div>
+          <div class="ct-global-card-face">
+            <strong>${esc(card.learn || "Notion du cours")}</strong>
+            <p>${esc(card.front || "")}</p>
+            ${flipped ? `<div class="ct-global-answer"><p>${esc(card.back || "")}</p>
+              ${card.hint ? `<p><strong>Indice :</strong> ${esc(card.hint)}</p>` : ""}
+              ${card.ai_commentary ? `<p class="ct-note"><strong>Note IA :</strong> ${esc(card.ai_commentary)}</p>` : ""}</div>` : ""}
+          </div>
+          ${flipped ? `<div class="ct-flash-actions">
+            <button class="ws-btn ws-btn-ghost ct-grade g-hard" type="button" data-synthesis-grade="2">↓ Peu compris</button>
+            <button class="ws-btn ws-btn-ghost ct-grade g-good" type="button" data-synthesis-grade="4">→ Compris</button>
+            <button class="ws-btn ws-btn-ghost ct-grade g-easy" type="button" data-synthesis-grade="5">↑ Parfait</button>
+          </div>` : `<button class="ws-btn ws-btn-primary" type="button" data-synthesis-flip>Afficher la réponse</button>`}
+          <div class="ct-flash-progress"><div class="ct-flash-bar" style="width:${Math.round(index / cards.length * 100)}%"></div></div>
+        </div>`;
+    };
+    result.addEventListener("click", async (event) => {
+      if (event.target.closest("[data-synthesis-flip]")) {
+        flipped = true;
+        draw();
+        return;
+      }
+      const gradeButton = event.target.closest("[data-synthesis-grade]");
+      if (!gradeButton || !flipped) return;
+      const card = cards[index];
+      gradeButton.disabled = true;
+      try {
+        await api.apiLearning("review-log", {
+          lesson_id: Number(card.source_lesson_id),
+          grades: [{ card_id: card.card_id, front: card.front, q: Number(gradeButton.dataset.synthesisGrade) }],
+        });
+        index++;
+        flipped = false;
+        draw(index >= cards.length);
+      } catch (error) {
+        result.querySelectorAll("[data-synthesis-grade]").forEach((button) => { button.disabled = false; });
+        let message = result.querySelector("[data-synthesis-error]");
+        if (!message) {
+          message = document.createElement("p");
+          message.className = "ct-error";
+          message.dataset.synthesisError = "";
+          result.querySelector(".ct-global-card")?.append(message);
+        }
+        if (message) message.textContent = `Révision non enregistrée : ${error.message}`;
+      }
+    });
+    modal.el.addEventListener("keydown", (event) => {
+      if (!flipped || event.target.closest("input,textarea,select")) return;
+      const grade = { ArrowRight: "4", ArrowDown: "2", ArrowUp: "5" }[event.key];
+      const button = grade && result.querySelector(`[data-synthesis-grade="${grade}"]`);
+      if (button && !button.disabled) { event.preventDefault(); button.click(); }
+    });
+    draw();
+    return;
+  }
+
+  const exercises = Array.isArray(session.exercises) ? session.exercises : [];
+  if (!exercises.length) throw new Error("Aucun exercice n'a été produit pour cette synthèse.");
+  let index = 0;
+  let revealed = false;
+  const draw = () => {
+    const exercise = exercises[index];
+    result.innerHTML = `${summary}
+      <div class="ct-global-card">
+        <div class="ct-flash-smart"><span>Exercice ${index + 1}/${exercises.length}</span><span>${esc(exercise.source_date || "")}</span></div>
+        <div class="ct-global-card-face">
+          <p>${esc(exercise.question || "")}</p>
+          ${revealed ? `<div class="ct-global-answer"><p>${esc(exercise.answer || "")}</p>${exercise.hint ? `<p><strong>Indice :</strong> ${esc(exercise.hint)}</p>` : ""}</div>` : ""}
+        </div>
+        <div class="ct-flash-actions">
+          ${revealed ? `<button class="ws-btn ws-btn-primary" type="button" data-next-exercise>${index + 1 === exercises.length ? "Terminer" : "Exercice suivant"}</button>` : `<button class="ws-btn ws-btn-primary" type="button" data-reveal-exercise>Voir la réponse</button>`}
+        </div>
+        <div class="ct-flash-progress"><div class="ct-flash-bar" style="width:${Math.round(index / exercises.length * 100)}%"></div></div>
+      </div>`;
+  };
+  result.addEventListener("click", (event) => {
+    if (event.target.closest("[data-reveal-exercise]")) { revealed = true; draw(); return; }
+    if (!event.target.closest("[data-next-exercise]")) return;
+    index++;
+    revealed = false;
+    if (index >= exercises.length) {
+      result.innerHTML = `${summary}<div class="ct-done"><div class="ct-done-icon">✓</div><p>${exercises.length} exercices terminés</p></div>`;
+    } else draw();
+  });
+  draw();
 }
 
 // ---------- spaced repetition planner ----------
