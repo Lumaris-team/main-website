@@ -11,7 +11,8 @@ const CSS = `
 .lum-dialog {
   width: min(400px, 100%); padding: 20px 22px; border-radius: 16px;
   border: 1px solid var(--line, rgba(255,255,255,.14));
-  background: var(--bg, #0b1020); color: var(--text, #eef0f8);
+  background: rgba(14, 16, 30, .6); color: var(--text, #eef0f8);
+  backdrop-filter: blur(22px) saturate(1.5);
   box-shadow: 0 24px 60px rgba(0,0,0,.55);
   animation: lumDialogPop .18s cubic-bezier(.2,.9,.3,1.15);
 }
