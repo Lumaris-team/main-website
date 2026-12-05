@@ -2,6 +2,7 @@
 // Correctness is judged by the backend AI feedback endpoint.
 
 import { lumarisAlert } from "/lib/dialog.js";
+import { renderAiMarkup } from "./ai-markup.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -472,9 +473,9 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
         feedbackEl.className = `ar-feedback ${fb.correct ? "ok" : "ko"}`;
         feedbackEl.innerHTML = `
           <div class="ar-fb-head">${fb.correct ? "✓ Correct" : "✗ Pas tout à fait"} ${fb.score != null ? `· ${fb.score}/100` : ""}</div>
-          <div class="ar-fb-comment">${esc(fb.comment || "")}</div>
-          ${fb.hint ? `<div class="ar-fb-hint">💡 ${esc(fb.hint)}</div>` : ""}
-          ${a.explanation ? `<div class="ar-fb-expl">${esc(a.explanation)}</div>` : ""}`;
+          <div class="ar-fb-comment">${renderAiMarkup(fb.comment || "")}</div>
+          ${fb.hint ? `<div class="ar-fb-hint">💡 ${renderAiMarkup(fb.hint)}</div>` : ""}
+          ${a.explanation ? `<div class="ar-fb-expl">${renderAiMarkup(a.explanation)}</div>` : ""}`;
       }
       phase = "next";
       btn.textContent = idx === activities.length - 1 ? "Terminer ✓" : "Continuer →";
@@ -540,7 +541,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
       <div class="ar-results">
         <div class="ar-grade">${res.grade}<span>/${res.notation}</span></div>
         <div class="ar-grade-sub">${res.pct.toFixed(1)}% — ${res.correctCount}/${res.total} correctes, ${res.answeredCount}/${res.total} répondues${test?.maxMinutes ? ` — ${res.elapsedMin.toFixed(1)}/${test.maxMinutes} min` : ""}</div>
-        ${learningSession?.summary ? `<p class="ar-remark">${esc(learningSession.summary)}</p><p class="ar-grade-sub">${Number(learningSession.points) || 0} points Lumaris</p>` : ""}
+        ${learningSession?.summary ? `<div class="ar-remark">${renderAiMarkup(learningSession.summary)}</div><p class="ar-grade-sub">${Number(learningSession.points) || 0} points Lumaris</p>` : ""}
         <div class="ar-remark" data-remark><em>Rédaction de la remarque de progression…</em></div>
         <p class="ar-remark-err" data-save-error role="status" hidden></p>
       </div>`;
@@ -551,7 +552,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
         correct_count: res.correctCount, total_count: res.total, answered_count: res.answeredCount,
       });
       res.remark = report.remark || "";
-      stage.querySelector("[data-remark]").innerHTML = `<strong>Progression</strong><p>${esc(report.remark || "")}</p>`;
+      stage.querySelector("[data-remark]").innerHTML = `<strong>Progression</strong>${renderAiMarkup(report.remark || "")}`;
     } catch (e) {
       stage.querySelector("[data-remark]").innerHTML = `<strong>Progression</strong><p class="ar-remark-err">Remarque indisponible : ${esc(e.message)}</p>`;
     }
