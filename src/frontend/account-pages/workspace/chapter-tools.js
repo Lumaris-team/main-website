@@ -3,6 +3,7 @@
 // Wired from script.js via setChapterApi().
 
 import { lumarisDateField, refreshDatePickerLabels } from "./date-picker.js";
+import { renderAiMarkup } from "./ai-markup.js";
 import { lumarisPrompt } from "/lib/dialog.js";
 
 let api = null;
@@ -131,7 +132,7 @@ function renderLearningDashboard(modal, chapter, data) {
           <div><strong>${esc(s.activity_type === "exercise" ? "Exercices" : s.activity_type === "review" ? "Révision" : s.activity_type === "test" ? "Examen blanc" : "Apprentissage guidé")}</strong>
           <span>${esc(s.saved_at || s.completed_at || s.created_at || "")}</span></div>
           <div class="ct-learning-meta">${esc(learningSessionSummary(s))}</div>
-          ${s.summary ? `<p>${esc(s.summary)}</p>` : ""}
+          ${s.summary ? renderAiMarkup(s.summary) : ""}
         </article>`).join("")}</div>` : `<p class="ct-note">Aucune séance enregistrée pour ce chapitre.</p>`}
     </div>`;
   body.querySelectorAll("[data-start]").forEach((button) => button.addEventListener("click", () => {
@@ -261,10 +262,10 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
       body.innerHTML = `
         <div class="ct-learning-debrief">
           <div class="ct-learning-score"><strong>${Number(session.points) || 0}</strong><span>points · ${session.score == null ? "—" : `${Math.round(session.score)}%`} · ${Math.round((Number(session.duration_seconds) || 0) / 60)} min</span></div>
-          <p>${esc(debrief?.summary || session.summary || "Bilan de séance indisponible.")}</p>
-          ${debrief?.strengths?.length ? `<h3>Points maîtrisés</h3><ul>${debrief.strengths.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-          ${debrief?.weaknesses?.length ? `<h3>À revoir</h3><ul>${debrief.weaknesses.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-          ${debrief?.next_step ? `<p><strong>Prochaine étape :</strong> ${esc(debrief.next_step)}</p>` : ""}
+          ${renderAiMarkup(debrief?.summary || session.summary || "Bilan de séance indisponible.")}
+          ${debrief?.strengths?.length ? `<h3>Points maîtrisés</h3><ul>${debrief.strengths.map((x) => `<li>${renderAiMarkup(x)}</li>`).join("")}</ul>` : ""}
+          ${debrief?.weaknesses?.length ? `<h3>À revoir</h3><ul>${debrief.weaknesses.map((x) => `<li>${renderAiMarkup(x)}</li>`).join("")}</ul>` : ""}
+          ${debrief?.next_step ? `<div><strong>Prochaine étape :</strong>${renderAiMarkup(debrief.next_step)}</div>` : ""}
           <p class="ct-note">Choisissez si cette séance doit rester dans l’historique.</p>
         </div>`;
       foot.innerHTML = session.status === "saved"
@@ -323,16 +324,16 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
       <div class="ct-learning-question">
         <div class="ct-learning-progress">Question ${Number(session.progress?.mastered_ids?.length || 0) + 1} · ${session.question_count}</div>
         ${question.learn ? `<div class="ct-note">${esc(question.learn)}</div>` : ""}
-        <h3>${esc(question.question)}</h3>
+        <div class="ct-learning-question-text">${renderAiMarkup(question.question)}</div>
         ${session.activity_type === "review" ? `
-          ${revealed ? `<div class="ct-learning-answer">${esc(question.answer)}</div>` : `<button class="ws-btn ws-btn-ghost" type="button" data-reveal>Afficher la réponse</button>`}
-          ${question.hint ? `<p class="ct-note">Indice : ${esc(question.hint)}</p>` : ""}` : `
+          ${revealed ? `<div class="ct-learning-answer">${renderAiMarkup(question.answer)}</div>` : `<button class="ws-btn ws-btn-ghost" type="button" data-reveal>Afficher la réponse</button>`}
+          ${question.hint ? `<div class="ct-note">Indice : ${renderAiMarkup(question.hint)}</div>` : ""}` : `
           <textarea data-answer rows="4" placeholder="Écris ta réponse…"></textarea>`}
         ${feedback ? `<div class="ar-feedback ${feedback.correct ? "ok" : "ko"}">
           <div class="ar-fb-head">${feedback.correct ? "✓ Correct" : "✗ À retravailler"} · ${feedback.score}/100</div>
-          <div class="ar-fb-comment">${esc(feedback.feedback || "")}</div>
-          ${feedback.hint ? `<div class="ar-fb-hint">Indice : ${esc(feedback.hint)}</div>` : ""}
-          ${question.explanation ? `<div class="ar-fb-expl">${esc(question.explanation)}</div>` : ""}
+          <div class="ar-fb-comment">${renderAiMarkup(feedback.feedback || "")}</div>
+          ${feedback.hint ? `<div class="ar-fb-hint">Indice : ${renderAiMarkup(feedback.hint)}</div>` : ""}
+          ${question.explanation ? `<div class="ar-fb-expl">${renderAiMarkup(question.explanation)}</div>` : ""}
         </div>` : ""}
         <p class="ct-note">Chaque réponse est sauvegardée immédiatement et peut être reprise sur un autre appareil.</p>
       </div>`;
@@ -709,7 +710,7 @@ export function openEditCourseModal(chapter) {
           if (res.summary) {
             openModal({
               title: "Résumé de la modification",
-              body: `<p class="ct-debrief-summary">${esc(res.summary)}</p>
+              body: `<div class="ct-debrief-summary">${renderAiMarkup(res.summary)}</div>
                 <p class="ct-note">Éléments modifiés : <strong>${esc(applied)}</strong>${flash ? `<br>Flashcards : ${esc(res.flashcards)}` : ""}</p>`,
               foot: `<button class="ws-btn ws-btn-primary" type="button" data-close>Fermer</button>`,
             });
@@ -725,29 +726,6 @@ export function openEditCourseModal(chapter) {
 }
 
 // ---------- learn session: interactive tutoring or one-shot generator ----------
-function mdLite(text) {
-  // Minimal markdown → HTML for generated supports. Block-based so lists,
-  // headers and paragraphs never produce orphan tags.
-  const escT = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const inline = (s) => escT(s)
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/`([^`]+)`/g, "<code>$1</code>");
-  return String(text ?? "").split(/\n{2,}/).map((block) => {
-    const lines = block.split("\n").filter((l) => l.trim());
-    if (!lines.length) return "";
-    if (lines.every((l) => /^\s*[-*] /.test(l))) {
-      return `<ul>${lines.map((l) => `<li>${inline(l.replace(/^\s*[-*] /, ""))}</li>`).join("")}</ul>`;
-    }
-    const first = lines[0].trim();
-    const h = first.match(/^(#{1,4})\s+(.*)$/);
-    if (h && lines.length === 1) {
-      const lvl = Math.min(h[1].length + 1, 4);
-      return `<h${lvl}>${inline(h[2])}</h${lvl}>`;
-    }
-    return `<p>${lines.map(inline).join("<br>")}</p>`;
-  }).join("");
-}
-
 export function openLearnSession(chapter, methodKey, resumedSession = null) {
   const methodDef = REVIEW_CATEGORIES.flatMap((c) => c.methods).find((m) => m.key === methodKey);
   const label = methodDef?.label || methodKey;
@@ -769,7 +747,7 @@ export function openLearnSession(chapter, methodKey, resumedSession = null) {
                   <button class="ws-btn ws-btn-ghost" type="button" data-copy>⧉ Copier</button>
                   <button class="ws-btn ws-btn-ghost" type="button" data-regen>↻ Regénérer</button>
                 </div>
-                <div class="ct-material-doc">${mdLite(res.material || "")}</div>
+                <div class="ct-material-doc">${renderAiMarkup(res.material || "")}</div>
               </div>`;
             body.querySelector("[data-copy]").addEventListener("click", async (e) => {
               try { await navigator.clipboard.writeText(res.material || ""); e.target.textContent = "✓ Copié"; setTimeout(() => { e.target.textContent = "⧉ Copier"; }, 1500); } catch {}
@@ -811,7 +789,7 @@ export function openLearnSession(chapter, methodKey, resumedSession = null) {
       const push = (role, text) => {
         const div = document.createElement("div");
         div.className = `ct-msg ct-msg-${role === "user" ? "user" : "ai"}`;
-        div.innerHTML = mdLite(text);
+        div.innerHTML = renderAiMarkup(text);
         log.appendChild(div);
         log.scrollTop = log.scrollHeight;
         return div;
@@ -973,7 +951,7 @@ function showDebrief(chapter, methodKey, debrief) {
     title: `Bilan de séance — ${chapter.lesson_name || "chapitre"}`,
     wide: true,
     body: `
-      ${debrief?.summary ? `<p class="ct-debrief-summary">${esc(debrief.summary)}</p>` : ""}
+      ${debrief?.summary ? `<div class="ct-debrief-summary">${renderAiMarkup(debrief.summary)}</div>` : ""}
       ${debrief?.avg != null ? `<div class="ct-mastery-head"><span class="ct-mastery-avg">Maîtrise ${debrief.avg} %</span></div>` : ""}
       <div class="ct-debrief-notions">${notions.slice(0, 12).map((n) => {
         const pct = Math.max(0, Math.min(100, n.score ?? 0));
@@ -1274,7 +1252,7 @@ export function openGlobalSynthesis({ subjectId = 0, subjectName = "" } = {}) {
 async function renderGlobalSynthesis(modal, result, session) {
   const summary = `<section class="ct-global-summary">
     <h3>Synthèse · ${esc(session.from || "")} → ${esc(session.through || "")}</h3>
-    ${mdLite(session.summary || "")}
+    ${renderAiMarkup(session.summary || "")}
     <p class="ct-note">${(session.lessons || []).length} séance(s) incluse(s) · méthode : Révision globale</p>
     ${Number(session.undated_count) ? `<p class="ct-note">ℹ ${Number(session.undated_count)} chapitre(s) avec un cours sans date fiable ne sont pas inclus.</p>` : ""}
   </section>`;
@@ -1712,7 +1690,7 @@ export function openAskAI(chapter) {
         try {
           const r = await api.apiLearning("ask", { lesson_id: chapter.lesson_id, question: q });
           pending.classList.remove("ct-msg-loading");
-          pending.textContent = r.answer || "Pas de réponse.";
+          pending.innerHTML = renderAiMarkup(r.answer || "Pas de réponse.");
         } catch (e) {
           pending.textContent = `Erreur : ${e.message}`;
         }

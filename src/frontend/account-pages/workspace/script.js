@@ -1,4 +1,5 @@
 import { authedFetch, refreshSession, showAuthOverlay } from "/lib/auth.js";
+import { renderAiMarkup } from "./ai-markup.js";
 import { openImportModal } from "./import-lesson.js";
 import { openActivityRunner, setLearningApi } from "./activity-runner.js";
 import {
@@ -1683,7 +1684,7 @@ function detailValueHTML(field, row) {
     return `<div class="ws-course-days">${ordered.map(([day, content]) => `
       <section class="ws-course-day">
         <h4>${day === "legacy" ? "Date de cours inconnue" : esc(new Date(`${day}T12:00:00`).toLocaleDateString())}</h4>
-        <div class="ws-course-day-content">${esc(content)}</div>
+        <div class="ws-course-day-content">${renderAiMarkup(content)}</div>
       </section>`).join("")}</div>`;
   }
   if (field.type === "toggle") return "Oui";
@@ -1939,7 +1940,7 @@ function chapterDashboardHTML(chapter) {
               ${latest ? `<span class="ws-dashboard-date">${esc(latest.label)}</span>` : ""}
             </header>
             ${coursePreview
-              ? `<div class="ws-course-preview">${esc(coursePreview)}</div>`
+              ? `<div class="ws-course-preview">${renderAiMarkup(coursePreview)}</div>`
               : `<div class="ws-course-empty"><p>Aucun contenu importé pour ce chapitre.</p></div>`}
             <div class="ws-course-tools">
               <span class="ws-dashboard-eyebrow">CONTENU & SUPPORTS</span>
@@ -2009,7 +2010,7 @@ function openChapterCourse(chapter) {
   const entries = chapterCourseEntries(chapter);
   const courseHTML = entries.length
     ? entries.map(({ label, content }) => {
-      return `<article class="ws-course-reader-day"><h3>${esc(label)}</h3><div>${esc(content)}</div></article>`;
+      return `<article class="ws-course-reader-day"><h3>${esc(label)}</h3><div>${renderAiMarkup(content)}</div></article>`;
     }).join("")
     : `<div class="ws-course-reader-empty"><h3>Aucun cours enregistré</h3><p>Importe tes notes ou génère le cours à partir du contenu du chapitre.</p><button class="ws-btn ws-btn-primary" type="button" data-generate-course>${chapterIcon("sparkle")} Générer le cours</button></div>`;
 
