@@ -30,7 +30,7 @@ const CSS = `
   display: none; flex-direction: column; gap: 2px; padding: 5px;
   border-radius: 10px; max-height: 230px; overflow-y: auto;
   border: 1px solid var(--line, rgba(255,255,255,.14));
-  background: var(--bg, #0b1020); backdrop-filter: blur(14px);
+  background: rgba(14, 16, 30, .6); backdrop-filter: blur(18px) saturate(1.5);
   box-shadow: 0 16px 40px rgba(0,0,0,.5);
   scrollbar-width: thin; scrollbar-color: rgba(140,236,255,.3) transparent;
 }
