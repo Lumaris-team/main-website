@@ -451,11 +451,11 @@ body {
   min-width: 0;
   min-height: 0;
   border-radius: var(--radius);
-  background: rgba(16, 18, 32, .32);
+  background: transparent;
   border: 1px solid var(--line);
-  backdrop-filter: blur(36px) saturate(1.7);
-  -webkit-backdrop-filter: blur(36px) saturate(1.7);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+  backdrop-filter: blur(48px);
+  -webkit-backdrop-filter: blur(48px);
+  box-shadow: none;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -521,9 +521,10 @@ body {
   flex: 1;
   min-height: 0;
   min-width: 0;
-  overflow-y: auto;
+  overflow-y: scroll;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 16px 18px;
   display: flex;
   flex-direction: column;
@@ -553,7 +554,7 @@ body {
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, .025);
+  background: transparent;
 }
 .ws-detail-field.is-wide { grid-column: 1 / -1; }
 .ws-detail-field-label {
@@ -613,7 +614,7 @@ body {
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: 11px;
-  background: rgba(255, 255, 255, .025);
+  background: transparent;
 }
 .ws-subtask-check {
   width: 26px;
@@ -1053,8 +1054,9 @@ body {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(5, 6, 14, .7);
-  backdrop-filter: blur(10px);
+  background: transparent;
+  backdrop-filter: blur(32px);
+  -webkit-backdrop-filter: blur(32px);
   animation: fadeIn .18s ease-out;
 }
 .ws-modal-backdrop:has(.ws-modal-full) { padding: 0; }
@@ -1064,14 +1066,15 @@ body {
   position: relative;
   width: min(860px, 100%);
   max-height: min(88vh, 900px);
+  min-height: 0;
   display: flex;
   flex-direction: column;
   border-radius: 22px;
-  background: rgba(16, 18, 32, .45);
+  background: transparent;
   border: 1px solid var(--line);
-  backdrop-filter: blur(30px) saturate(1.6);
-  -webkit-backdrop-filter: blur(30px) saturate(1.6);
-  box-shadow: 0 40px 90px rgba(0, 0, 0, .6);
+  backdrop-filter: blur(48px);
+  -webkit-backdrop-filter: blur(48px);
+  box-shadow: none;
   animation: modalIn .22s cubic-bezier(.2, .9, .3, 1.2);
   overflow: hidden;
 }
@@ -1090,11 +1093,13 @@ body {
 .ws-modal-head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; }
 
 .ws-modal-body {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  max-height: calc(88vh - 150px);
+  overflow-y: scroll;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 18px 22px;
   display: flex;
   flex-direction: column;
@@ -2090,17 +2095,17 @@ body {
   background: var(--accent-soft);
 }
 
-/* ===== Collapsible sections — modern card style ===== */
+/* ===== Entity sections ===== */
 .ws-dsec {
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--panel);
-  overflow: hidden;
-  transition: border-color .2s, background .2s;
+  background: transparent;
+  overflow: visible;
+  transition: border-color .2s;
 }
 .ws-dsec:hover { border-color: rgba(255, 255, 255, .14); }
 .ws-dsec > h3 {
-  cursor: pointer;
+  cursor: default;
   user-select: none;
   display: flex;
   align-items: center;
@@ -2112,21 +2117,9 @@ body {
   letter-spacing: .09em;
   text-transform: uppercase;
   color: var(--muted);
-  transition: color .2s, background .2s;
+  transition: color .2s;
 }
-.ws-dsec > h3:hover { color: var(--text, #eef0f8); background: var(--panel-strong); }
-.ws-dsec > h3::before {
-  content: "";
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-right: 1.6px solid currentColor;
-  border-bottom: 1.6px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform .28s cubic-bezier(.4, 0, .2, 1), border-color .2s;
-  opacity: .7;
-}
-.ws-dsec:not(.is-collapsed) > h3::before { transform: rotate(45deg); }
+.ws-dsec > h3:hover { color: var(--text, #eef0f8); }
 .ws-dsec > h3::after {
   content: "";
   margin-left: auto;
@@ -2136,19 +2129,13 @@ body {
   opacity: .5;
 }
 
-/* Animated collapse: grid-template-rows 1fr → 0fr */
 .ws-dsec-body {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows .3s cubic-bezier(.4, 0, .2, 1);
+  display: block;
 }
-.ws-dsec.is-collapsed .ws-dsec-body { grid-template-rows: 0fr; }
 .ws-dsec-body > .ws-dsec-in {
-  overflow: hidden;
   min-height: 0;
 }
-/* Inner content carries the padding — never the clipped wrapper itself,
-   otherwise it would still show at 0fr. */
+/* Inner content carries the padding so section spacing stays consistent. */
 .ws-dsec-body > .ws-dsec-in > .ws-dgrid,
 .ws-dsec-body > .ws-dsec-in > .ws-field,
 .ws-dsec-body > .ws-dsec-in > .ws-tools {
@@ -2158,8 +2145,6 @@ body {
   margin: 0;
   padding: 0 15px 14px;
 }
-/* Fallback for legacy unwrapped content (tools sections etc.) */
-.ws-dsec.is-collapsed > :not(h3):not(.ws-dsec-body) { display: none; }
 
 /* Locked recurring checkbox (day filter on a non-occurrence day) */
 .ws-task-check.is-locked {

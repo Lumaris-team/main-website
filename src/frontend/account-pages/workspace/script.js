@@ -2486,13 +2486,6 @@ function bindFieldInteractions() {
       return;
     }
 
-    // Collapsible form/detail sections
-    const secHead = e.target.closest(".ws-dsec > h3");
-    if (secHead) {
-      secHead.parentElement.classList.toggle("is-collapsed");
-      return;
-    }
-
     const del = e.target.closest("[data-list-del]");
     if (del) { del.closest(".ws-list-row")?.remove(); return; }
 
@@ -2695,14 +2688,13 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
     (!f.tables || f.tables.includes(table)) &&
     !(f.scope === "school" && scopeVal === "extra");
 
-  const bodyHtml = defs.sections.map((sec, si) => {
+  const bodyHtml = defs.sections.map((sec) => {
     const entity = { ...values, lesson_id: values.lesson_id ?? (kind === "chapter" ? id : undefined), subject_id: values.subject_id ?? (kind === "subject" ? id : undefined) };
     const items = sec.fields.map((f) => `
       <div class="ws-fcond" data-fkey="${f.key}" data-ftables="${(f.tables || []).join(",")}" data-fscope="${f.scope || ""}" ${fieldVisible(f, initialTable, values.scope) ? "" : "hidden"}>
         ${fieldHTML(f, values[f.key], { entity })}
       </div>`).join("");
-    // First section stays open ("base" fields); the rest start collapsed.
-    return `<div class="ws-dsec${si > 0 ? " is-collapsed" : ""}"><h3>${sec.title}</h3><div class="ws-dsec-body"><div class="ws-dsec-in"><div class="ws-dgrid">${items}</div></div></div></div>`;
+    return `<div class="ws-dsec"><h3>${sec.title}</h3><div class="ws-dsec-body"><div class="ws-dsec-in"><div class="ws-dgrid">${items}</div></div></div></div>`;
   }).join("");
 
   root.innerHTML = `
