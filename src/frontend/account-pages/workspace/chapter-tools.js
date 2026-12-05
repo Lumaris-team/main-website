@@ -35,7 +35,7 @@ function openModal({ title, body, foot = "", wide = false, onMount } = {}) {
 function chapterSourceLen(ch) {
   return String(ch?.body || "").length + String(ch?.raw_lessons || "").length + String(ch?.raw_recorded_lessons || "").length;
 }
-// Rough indicative durations (minutes) — OSS 120B is slow, flashcards/tests faster.
+// Rough indicative durations (minutes); actual time varies with the content and available provider.
 export function estimateMinutes(ch, kind = "course") {
   const chars = chapterSourceLen(ch);
   const base = { course: 15000, flashcards: 22000, activities: 18000, ask: 0 }[kind] || 15000;
@@ -51,7 +51,7 @@ export function confirmGenerate({ title, minutes, detail = "", confirmLabel = "G
         <div class="ct-estimate-icon">≈</div>
         <div>
           <p class="ct-estimate-line"><strong>~${minutes} min</strong> de durée indicative</p>
-          <p class="ct-estimate-sub">GPT OSS 120B génère section par section — vous pouvez partir et revenir, la progression est sauvegardée.${detail ? ` ${esc(detail)}` : ""}</p>
+          <p class="ct-estimate-sub">La génération avance par étapes et sa progression est sauvegardée ; vous pouvez revenir plus tard.${detail ? ` ${esc(detail)}` : ""}</p>
         </div>
       </div>`,
     foot: `
@@ -734,7 +734,7 @@ export function openLearnSession(chapter, methodKey, resumedSession = null) {
     const modal = openModal({
       title: `${label} — ${chapter.lesson_name || "chapitre"}`,
       wide: true,
-      body: `<div class="ct-gen-loading"><div class="ct-gen-spinner"></div><p>GPT OSS 120B génère le document…</p><p class="ct-note">Cela peut prendre quelques minutes — patientez.</p></div>`,
+      body: `<div class="ct-gen-loading"><div class="ct-gen-spinner"></div><p>Préparation du document avec l’IA…</p><p class="ct-note">La durée dépend du contenu et du service disponible.</p></div>`,
       foot: `<button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer</button>`,
       onMount(m) {
         (async () => {

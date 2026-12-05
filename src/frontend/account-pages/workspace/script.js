@@ -3388,7 +3388,7 @@ function onChapterTool(tool, chapter) {
     return confirmGenerate({
       title: "Générer le cours",
       minutes: estimateMinutes(chapter, "course"),
-      detail: "Le cours est construit section par section avec GPT OSS 120B.",
+      detail: "Le cours est construit par étapes à partir du contenu du chapitre.",
       confirmLabel: "Générer le cours",
       onGo: () => runCourseGeneration(lessonId),
     });

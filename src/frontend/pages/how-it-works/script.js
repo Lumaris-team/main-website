@@ -19,7 +19,7 @@ const STEPS = [
   {
     n: "03", icon: "https://shared-assets.lumaris.fr.eu.org/icons/sparkles.svg",
     title: "Apprendre avec l'IA",
-    text: "GPT OSS 120B génère le cours, les flashcards et les activités à partir de vos leçons importées. Chaque flashcard suit ensuite l'algorithme SM-2 — facilité, intervalle et prochaine échéance calculés par carte, comme dans Anki. Les notions sous 60 % de maîtrise deviennent des lacunes : Lumaris propose alors Quizlet, sites ressources, flashcards ciblées et révisions ciblées.",
+    text: "L'IA génère le cours, les flashcards et les activités à partir de vos leçons importées. Chaque flashcard suit ensuite l'algorithme SM-2 — facilité, intervalle et prochaine échéance calculés par carte, comme dans Anki. Les notions sous 60 % de maîtrise deviennent des lacunes : Lumaris propose alors Quizlet, sites ressources, flashcards ciblées et révisions ciblées.",
     points: ["SM-2 par carte : facteur de facilité, intervalle, échéance, réussites/échecs",
              "Lacunes détectées → Quizlet, sites ressources et révisions ciblées en un clic",
              "Examen blanc : note /x, minuteur, remarque de progression",
