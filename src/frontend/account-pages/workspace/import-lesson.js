@@ -110,7 +110,7 @@ function quadFromNorm(corners, w, h) {
 
 // ================= Modal shell =================
 
-export function openImportModal({ onImport, initialTab = "text" }) {
+export function openImportModal({ onImport, initialTab = "text", initialSessionDate = "" }) {
   const root = document.createElement("div");
   root.className = "ws-modal-root il-root";
   root.innerHTML = `
@@ -141,7 +141,7 @@ export function openImportModal({ onImport, initialTab = "text" }) {
             <option value="raw_lessons">Leçons brutes</option>
             <option value="raw_recorded_lessons">Leçons enregistrées</option>
           </select>
-          <label class="il-session">Date de séance ${lumarisDateField({ id: "ilSession", mode: "date" })}</label>
+          <label class="il-session">Date de séance ${lumarisDateField({ id: "ilSession", value: initialSessionDate, mode: "date" })}</label>
           <label class="il-flashgen" title="L'IA crée automatiquement des flashcards à partir du texte importé"><input type="checkbox" id="ilFlashgen" checked> Flashcards</label>
         </div>
         <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
