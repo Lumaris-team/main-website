@@ -5,7 +5,7 @@ import {
   setChapterApi, openCreateChooser, confirmGenerate, openReviewMenu,
   openFlashcardReview, openSpacedReview, openAskAI, toggleEvaluation, estimateMinutes,
   openTestSimulation, openExamPlan, openEditCourseModal, openGlobalSynthesis,
-  openLearningDashboard, openLearningSession,
+  openLearningDashboard, openLearningSession, openLearnSession,
   examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks, EXAM_PHASES,
 } from "./chapter-tools.js";
 import { renderTimetable, edtStats, apiEd, prefetchTimetable } from "./timetable.js";
@@ -1794,6 +1794,118 @@ function subtasksOf(row) {
     .map((child) => ({ table, row: child })));
 }
 
+function chapterActionsHTML(chapter) {
+  const hasCourse = Object.values(parseCourseDays(chapter.body, chapter.session_date))
+    .some((content) => String(content || "").trim()) ||
+    [chapter.raw_lessons, chapter.raw_recorded_lessons].some((content) => String(content || "").trim());
+  const hasFlashcards = !!parseMaybeJSON(chapter.flashcards)?.cards?.length;
+  const hasQuiz = !!parseMaybeJSON(chapter.tests)?.activities?.length;
+  const awaitingEvaluation = chapter.awaiting_evaluation === true || Number(chapter.awaiting_evaluation) === 1;
+  const groups = [
+    {
+      title: "Étudier",
+      actions: [
+        ["course-view", "📖", "Cours", hasCourse ? "Lire le cours en très grand" : "Ouvrir le cours ou le générer"],
+        ["learn", "🧠", "Apprentissage guidé", "Avancer notion par notion"],
+        ["session-exercise", "✍️", "Exercices", "S'entraîner avec corrections"],
+        ["quiz", "✓", "Quiz", hasQuiz ? "Tester ses connaissances" : "Générer un quiz pour ce chapitre"],
+        ["session-review", "▤", "Flashcards", hasFlashcards ? "Réviser les cartes dues" : "Générer les cartes du cours"],
+        ["review", "↻", "Révision", "Choisir une méthode et un rythme"],
+        ["session-dashboard", "◷", "Historique", "Séances, scores et reprises"],
+      ],
+    },
+    {
+      title: "Évaluation & préparation",
+      actions: [
+        ["eval", "🎯", "Évaluation", awaitingEvaluation ? "En attente — cliquer pour retirer" : "Marquer comme à évaluer", awaitingEvaluation],
+        ["examplan", "📅", "Planifier un contrôle", "Organiser les étapes de préparation"],
+        ["ask", "✦", "Questionner l'IA", "Poser une question sur le cours"],
+      ],
+    },
+    {
+      title: "Cours & ressources",
+      actions: [
+        ["import", "＋", "Importer un cours", "Texte, PDF, audio, image ou lien"],
+        ["course", "✧", "Générer le cours", "Construire ou compléter le cours avec l'IA"],
+        ["flashcards", "▤", "Générer les flashcards", "Créer des cartes depuis le cours"],
+        ["activities", "✓", "Générer un quiz", "Créer des questions et activités"],
+        ["editai", "✦", "Améliorer avec l'IA", "Retoucher le contenu du cours"],
+        ["edit", "✎", "Modifier le chapitre", "Modifier ses informations"],
+      ],
+    },
+  ];
+  return `
+    <section class="ws-chapter-dashboard" aria-label="Actions du chapitre">
+      <header class="ws-chapter-dashboard-head">
+        <div><h3>Que veux-tu faire ?</h3><p>Le cours, les outils de travail et le suivi de ce chapitre.</p></div>
+        <span class="ws-chapter-progress" data-learning-progress>Chargement de la progression…</span>
+      </header>
+      ${groups.map((group) => `
+        <section class="ws-chapter-action-group">
+          <h4>${group.title}</h4>
+          <div class="ws-chapter-action-grid">
+            ${group.actions.map(([tool, icon, title, description, active]) => `
+              <button class="ws-chapter-action${active ? " is-active" : ""}" type="button" data-tool="${tool}">
+                <span class="ws-chapter-action-icon" aria-hidden="true">${icon}</span>
+                <span class="ws-chapter-action-copy"><strong>${title}</strong><small>${description}</small></span>
+                <span class="ws-chapter-action-arrow" aria-hidden="true">›</span>
+              </button>`).join("")}
+          </div>
+        </section>`).join("")}
+    </section>`;
+}
+
+function openChapterCourse(chapter) {
+  const root = $("#modalRoot");
+  const subject = state.subjects.find((item) => String(item.subject_id) === String(chapter.subject_id));
+  const days = parseCourseDays(chapter.body, chapter.session_date);
+  const datedEntries = Object.entries(days)
+    .filter(([day, content]) => day !== "legacy" && String(content || "").trim())
+    .sort(([a], [b]) => b.localeCompare(a));
+  const entries = [
+    ...datedEntries,
+    ...(String(days.legacy || "").trim() ? [["legacy", days.legacy]] : []),
+  ];
+  if (!entries.length) {
+    if (String(chapter.raw_lessons || "").trim()) entries.push(["imported", chapter.raw_lessons]);
+    if (String(chapter.raw_recorded_lessons || "").trim()) entries.push(["recorded", chapter.raw_recorded_lessons]);
+  }
+  const courseHTML = entries.length
+    ? entries.map(([day, content]) => {
+      const dateLabel = day === "legacy"
+        ? "Date de cours inconnue"
+        : day === "imported"
+          ? "Notes de cours importées"
+          : day === "recorded"
+            ? "Transcription du cours"
+            : new Date(`${day}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+      return `<article class="ws-course-reader-day"><h3>${esc(dateLabel)}</h3><div>${esc(content)}</div></article>`;
+    }).join("")
+    : `<div class="ws-course-reader-empty"><h3>Aucun cours enregistré</h3><p>Importe tes notes ou génère le cours à partir du contenu du chapitre.</p><button class="ws-btn ws-btn-primary" type="button" data-generate-course>✧ Générer le cours</button></div>`;
+
+  root.hidden = false;
+  root.innerHTML = `
+    <div class="ws-modal-backdrop">
+      <section class="ws-modal ws-modal-full ws-course-reader" role="dialog" aria-modal="true" aria-label="Cours — ${esc(chapter.lesson_name || "Chapitre")}">
+        <header class="ws-modal-head">
+          <div class="ws-course-reader-title">
+            <h2>${esc(chapter.lesson_name || "Cours")}</h2>
+            <p>${esc([subject?.subject_name, entries.length ? `${entries.length} contenu${entries.length > 1 ? "s" : ""}` : "Cours non renseigné"].filter(Boolean).join(" · "))}</p>
+          </div>
+          <button class="ws-icon-btn" type="button" data-close aria-label="Fermer le cours">✕</button>
+        </header>
+        <div class="ws-modal-body ws-course-reader-body">${courseHTML}</div>
+        <footer class="ws-modal-foot"><span>Lecture du cours</span><button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer</button></footer>
+      </section>
+    </div>`;
+  const close = () => { root.hidden = true; root.innerHTML = ""; };
+  root.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", close));
+  root.querySelector(".ws-modal-backdrop").addEventListener("click", (event) => {
+    if (event.target.classList.contains("ws-modal-backdrop")) close();
+  });
+  root.querySelector("[data-generate-course]")?.addEventListener("click", () => onChapterTool("course", chapter));
+}
+
 function renderDetail() {
   const sel = state.selected;
   const cfg = detailConfig();
@@ -1825,60 +1937,7 @@ function renderDetail() {
   }).join("");
 
   if (cfg.tools) {
-    const actCount = (() => { const p = parseMaybeJSON(row.tests); return Array.isArray(p?.activities) ? p.activities.length : 0; })();
-    const hasFlash = !!parseMaybeJSON(row.flashcards)?.cards?.length;
-    html += `
-      <div class="ws-dsec">
-        <h3>Apprentissage</h3>
-        <div class="ws-dsec-body"><div class="ws-dsec-in">
-        <p class="ws-tools-hint" data-learning-progress>Chargement de la progression…</p>
-        <div class="ws-tools">
-          <button class="ws-btn ws-btn-primary" type="button" data-tool="session-exercise">Lancer des exercices</button>
-          <button class="ws-btn ws-btn-ghost" type="button" data-tool="session-review">Réviser les flashcards</button>
-          <button class="ws-btn ws-btn-ghost" type="button" data-tool="session-dashboard">Historique et progression</button>
-        </div>
-        <p class="ws-tools-hint">Les réponses, corrections et étapes sont sauvegardées après chaque action pour reprendre la séance sur un autre appareil.</p>
-        </div></div>
-      </div>
-      <div class="ws-dsec">
-        <h3>Importer une leçon</h3>
-        <div class="ws-dsec-body"><div class="ws-dsec-in">
-        <div class="ws-tools">
-          <button class="ws-btn ws-btn-ghost" type="button" data-tool="import">Importer une leçon</button>
-        </div>
-        <p class="ws-tools-hint">PDF, vocal, texte, lien + explication, fichiers / images (OCR), caméra — toute l'extraction se fait localement dans votre navigateur.</p></div></div>
-      </div>
-      <div class="ws-dsec">
-        <h3>Génération IA</h3>
-        <div class="ws-dsec-body"><div class="ws-dsec-in">
-        <div class="ws-tools">
-          <button class="ws-btn ws-btn-primary" type="button" data-tool="course">Générer le cours</button>
-          <button class="ws-btn ws-btn-primary" type="button" data-tool="flashcards">Générer les flashcards</button>
-          <button class="ws-btn ws-btn-primary" type="button" data-tool="activities">Générer les activités</button>
-          ${actCount ? `<button class="ws-btn ws-btn-ghost" type="button" data-tool="run">Lancer le test (${actCount})</button>` : ""}
-        </div>
-        <p class="ws-tools-hint">GPT OSS 120B via Workers AI — la durée estimée est affichée avant chaque lancement ; la progression est sauvegardée et reprenable.</p></div></div>
-      </div>
-      <div class="ws-dsec">
-        <h3>Révision</h3>
-        <div class="ws-dsec-body"><div class="ws-dsec-in">
-        <div class="ws-tools">
-          <button class="ws-btn ws-btn-ghost" type="button" data-tool="review">Réviser</button>
-          <button class="ws-btn ws-btn-ghost" type="button" data-tool="examplan">Planifier le contrôle</button>
-          <button class="ws-btn ws-btn-ghost" type="button" data-tool="ask">Poser une question</button>
-        </div>
-        <p class="ws-tools-hint">Retour des flashcards, séances espacées par semaine/intervalle, et questions basées sur le contenu du cours.</p></div></div>
-      </div>
-      <div class="ws-dsec">
-        <h3>Cours</h3>
-        <div class="ws-dsec-body"><div class="ws-dsec-in">
-        <div class="ws-tools">
-          <button class="ws-btn ws-btn-ghost" type="button" data-tool="edit">Modifier le cours</button>
-          <button class="ws-btn ws-btn-ghost" type="button" data-tool="editai">✦ Retoucher avec l'IA</button>
-          <button class="ws-btn ws-btn-ghost ${row.awaiting_evaluation ? "is-active" : ""}" type="button" data-tool="eval">${row.awaiting_evaluation ? "Évaluation en attente" : "Marquer pour évaluation"}</button>
-        </div>
-        <p class="ws-tools-hint">Modifiez les champs du chapitre, ou marquez-le en attente d'évaluation (workflow dédié bientôt disponible).</p></div></div>
-      </div>`;
+    html = `${chapterActionsHTML(row)}${html}`;
     wrap.innerHTML = html;
     wrap.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => onChapterTool(b.dataset.tool, sel.row)));
     const progress = wrap.querySelector("[data-learning-progress]");
@@ -3057,6 +3116,14 @@ function openEvaluationModal() {
 // ================= Chapter tools: import & AI =================
 function onChapterTool(tool, chapter) {
   const lessonId = chapter.lesson_id;
+  if (tool === "course-view") return openChapterCourse(chapter);
+  if (tool === "quiz") {
+    const activities = parseMaybeJSON(chapter.tests)?.activities;
+    return Array.isArray(activities) && activities.length
+      ? openTestSimulation(chapter)
+      : onChapterTool("activities", chapter);
+  }
+  if (tool === "learn") return openLearnSession(chapter, "guided");
   if (tool === "import") {
     return openImportModal({
       initialSessionDate: String(chapter.session_date || "").slice(0, 10) || dayKeyOf(new Date()),
@@ -3116,7 +3183,12 @@ function onChapterTool(tool, chapter) {
   if (tool === "review") return openReviewMenu(chapter);
   if (tool === "session-dashboard") return openLearningDashboard(chapter);
   if (tool === "session-exercise") return openLearningSession(chapter, "exercise");
-  if (tool === "session-review") return openLearningSession(chapter, "review");
+  if (tool === "session-review") {
+    const cards = parseMaybeJSON(chapter.flashcards)?.cards;
+    return Array.isArray(cards) && cards.length
+      ? openLearningSession(chapter, "review")
+      : onChapterTool("flashcards", chapter);
+  }
   if (tool === "examplan") return openExamPlan(chapter);
   if (tool === "ask") return openAskAI(chapter);
   if (tool === "edit") return openEntityModal("chapter", lessonId, chapter);

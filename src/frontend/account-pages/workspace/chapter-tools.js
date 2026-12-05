@@ -380,7 +380,8 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
 
 // ---------- evaluation flag ----------
 export async function toggleEvaluation(chapter) {
-  const next = chapter.awaiting_evaluation ? 0 : 1;
+  const isAwaiting = chapter.awaiting_evaluation === true || Number(chapter.awaiting_evaluation) === 1;
+  const next = isAwaiting ? 0 : 1;
   await updateChapter(chapter.lesson_id, { awaiting_evaluation: next });
   api.toast?.(next ? "Marqué en attente d'évaluation" : "Marque d'évaluation retirée");
 }
