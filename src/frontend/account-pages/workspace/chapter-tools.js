@@ -232,6 +232,11 @@ export function openLearningSession(chapter, activityType, opts = {}) {
   if (activityType !== "exercise") return openSessionModal(taskExtra);
 
   // Exercise sessions ask for count + time limit + difficulty up front.
+  // Optional linked chapter: exercises apply this lesson (e.g. a global
+  // method lesson) to that chapter — paragraph-writing tasks are generated.
+  const focusOptions = (api.getChapters?.() || [])
+    .filter((c) => Number(c.lesson_id) !== Number(chapter.lesson_id))
+    .map((c) => ({ id: c.lesson_id, label: `${api.getSubjectName?.(c.subject_id) ? `${api.getSubjectName(c.subject_id)} · ` : ""}${c.lesson_name || `Chapitre ${c.lesson_id}`}` }));
   return openModal({
     title: `Exercices — ${chapter.lesson_name || "chapitre"}`,
     body: `
@@ -244,6 +249,8 @@ export function openLearningSession(chapter, activityType, opts = {}) {
             <input type="number" data-ex-duration min="1" max="600" placeholder="ex. 20"></label>
           <label class="ws-field"><span class="ws-field-label">Difficulté (/5)</span>
             <select data-ex-difficulty>${[1, 2, 3, 4, 5].map((d) => `<option value="${d}" ${d === 3 ? "selected" : ""}>${d}</option>`).join("")}</select></label>
+          ${focusOptions.length ? `<label class="ws-field"><span class="ws-field-label">Chapitre lié (optionnel — ex. paragraphes sur un chapitre précis)</span>
+            <select data-ex-focus><option value="">— aucun —</option>${focusOptions.map((o) => `<option value="${o.id}">${esc(o.label)}</option>`).join("")}</select></label>` : ""}
         </div>
       </div>`,
     foot: `
@@ -256,11 +263,13 @@ export function openLearningSession(chapter, activityType, opts = {}) {
         const durRaw = m.el.querySelector("[data-ex-duration]").value;
         const maxMinutes = durRaw ? Math.max(1, Math.min(600, Number(durRaw) || 60)) : null;
         const difficulty = Math.max(1, Math.min(5, Number(m.el.querySelector("[data-ex-difficulty]").value) || 3));
+        const focusRaw = m.el.querySelector("[data-ex-focus]")?.value || "";
+        const focusId = focusRaw ? Number(focusRaw) : 0;
         const startButton = event.currentTarget;
         startButton.disabled = true;
         startButton.textContent = "Préparation…";
         m.close();
-        openSessionModal({ count, max_minutes: maxMinutes, difficulty, ...taskExtra });
+        openSessionModal({ count, max_minutes: maxMinutes, difficulty, ...(focusId ? { focus_lesson_id: focusId } : {}), ...taskExtra });
       });
     },
   });

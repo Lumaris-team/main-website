@@ -92,6 +92,7 @@ setChapterApi({
   reload: () => loadAll(),
   getMethods: () => state.meta.methods || [],
   getSubjectName: (id) => state.subjects.find((subject) => Number(subject.subject_id) === Number(id))?.subject_name || "",
+  getChapters: () => state.chapters,
   get linkedActions() { return LINKED_ACTIONS; },
   onRunTest: (activities, chapter, cfg = {}) => {
     openActivityRunner(activities, {
@@ -404,6 +405,7 @@ const SUBJECT_SECTIONS = [
       { key: "ed_subject_id", label: "ID matière ED", type: "number" },
       { key: "ed_subject_code", label: "Code ED", type: "text", placeholder: "ex. MATH" },
       { key: "ed_subject_name", label: "Nom ED", type: "text" },
+      { key: "is_foreign_language", label: "Matière de langue étrangère", type: "toggle" },
       { key: "methods", label: "Méthodes", type: "chips", optionsFrom: "methods_id", multi: true, json: true },
     ],
   },
@@ -433,6 +435,10 @@ const CHAPTER_SECTIONS = [
       { key: "awaiting_evaluation", label: "En attente d'évaluation", type: "toggle" },
       { key: "parents_lessons_id", label: "Chapitres parents", type: "chips", optionsFrom: "chapter_id", multi: true, join: ",", excludeSelf: true },
       { key: "childs_lessons_id", label: "Chapitres enfants", type: "chips", optionsFrom: "chapter_id", multi: true, join: ",", excludeSelf: true },
+      { key: "lesson_scope", label: "Type de leçon", type: "chips", options: [
+        { value: "chapter", label: "Chapitre" },
+        { value: "global", label: "Leçon globale (permanente)" },
+      ] },
       { key: "is_method", label: "Est une méthode/ressource", type: "toggle" },
       { key: "is_yearly", label: "Annuel", type: "toggle" },
       { key: "methods", label: "Méthodes", type: "chips", optionsFrom: "methods_id", multi: true, json: true },
@@ -1179,9 +1185,13 @@ function renderSubjects() {
 
 function renderSubjectDetail() {
   const s = state.currentSubject;
-  const chs = chaptersOf(s.subject_id).filter((c) => matchesQText(c.lesson_name, c.lesson_description));
+  const allChs = chaptersOf(s.subject_id).filter((c) => matchesQText(c.lesson_name, c.lesson_description));
+  // Global lessons (méthode permanente à l'année) are grouped separately,
+  // before the dated chapters.
+  const globalChs = allChs.filter((c) => c.lesson_scope === "global");
+  const chs = allChs.filter((c) => c.lesson_scope !== "global");
   const host = $("#taskGroups");
-  if (!chs.length) return showEmpty("Aucun chapitre", "Ajoutez votre premier chapitre avec « + Chapitre ».");
+  if (!allChs.length) return showEmpty("Aucun chapitre", "Ajoutez votre premier chapitre avec « + Chapitre ».");
 
   // Compact subject summary — same info density as the cards, without opening edit.
   const sMethods = jsonCount(s.methods);
@@ -1202,12 +1212,21 @@ function renderSubjectDetail() {
       <p class="ws-tools-hint">Révision globale des cours datés, avec exercices rapides ou flashcards.</p>
     </div>
     ${sChips ? `<div class="ws-group"><div class="ws-group-items ws-subject-summary">${sChips}</div></div>` : ""}
+    ${globalChs.length ? `
+    <div class="ws-group">
+      <div class="ws-group-head"><span>Leçons globales</span><span class="ws-group-count">${globalChs.length}</span></div>
+      <p class="ws-tools-hint">Méthodes et leçons permanentes toute l'année — les exercices peuvent être liés à un chapitre précis.</p>
+      <div class="ws-group-items">
+        ${globalChs.map((c) => chapterRowHTML(c)).join("")}
+      </div>
+    </div>` : ""}
+    ${chs.length ? `
     <div class="ws-group">
       <div class="ws-group-head"><span>Chapitres</span><span class="ws-group-count">${chs.length}</span></div>
       <div class="ws-group-items">
         ${chs.map((c) => chapterRowHTML(c)).join("")}
       </div>
-    </div>`;
+    </div>` : `<div class="ws-group"><p class="ws-tools-hint">Aucun chapitre daté — tout est en leçon globale.</p></div>`}`;
 
   host.querySelectorAll(".ws-task").forEach((el) => {
     el.addEventListener("click", () => {
@@ -1269,6 +1288,7 @@ function chapterRowHTML(c) {
   })();
 
   const chips = [
+    c.lesson_scope === "global" ? `<span class="ws-chip ws-chip-global" title="Leçon globale — permanente toute l'année">leçon globale</span>` : "",
     c.is_method ? `<span class="ws-chip ws-chip-method">méthode</span>` : "",
     c.is_yearly ? `<span class="ws-chip">annuel</span>` : "",
     c.awaiting_evaluation ? `<span class="ws-chip ws-chip-evalwait">éval en attente</span>` : "",
