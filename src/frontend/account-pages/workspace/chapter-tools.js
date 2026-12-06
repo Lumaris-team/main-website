@@ -177,7 +177,8 @@ export function openLearningDashboard(chapter) {
   });
 }
 
-export function openLearningSession(chapter, activityType) {
+export function openLearningSession(chapter, activityType, opts = {}) {
+  const taskExtra = opts.task_id ? { task_id: opts.task_id } : {};
   const openSessionModal = (extra = {}) => openModal({
     title: `${activityType === "review" ? "Révision" : "Exercices"} — ${chapter.lesson_name || "chapitre"}`,
     wide: true,
@@ -189,6 +190,7 @@ export function openLearningSession(chapter, activityType) {
           const result = await api.apiLearning("session-start", {
             lesson_id: chapter.lesson_id,
             activity_type: activityType,
+            ...taskExtra,
             ...extra,
           });
           if (!modal.el.isConnected) return;
@@ -227,7 +229,7 @@ export function openLearningSession(chapter, activityType) {
     },
   });
 
-  if (activityType !== "exercise") return openSessionModal();
+  if (activityType !== "exercise") return openSessionModal(taskExtra);
 
   // Exercise sessions ask for count + time limit + difficulty up front.
   return openModal({
@@ -258,7 +260,7 @@ export function openLearningSession(chapter, activityType) {
         startButton.disabled = true;
         startButton.textContent = "Préparation…";
         m.close();
-        openSessionModal({ count, max_minutes: maxMinutes, difficulty });
+        openSessionModal({ count, max_minutes: maxMinutes, difficulty, ...taskExtra });
       });
     },
   });
@@ -324,6 +326,7 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
         saveButton.disabled = true;
         try {
           session = await api.apiLearning("session-save", { session_id: session.id });
+          if (session.linked_task?.checked) api.toast?.(`✓ Tâche « ${session.linked_task.title || "liée"} » cochée`);
           await api.reload?.();
           render();
           if (session.activity_type === "guided") {
@@ -609,8 +612,8 @@ const GENERATOR_METHODS = new Set([
   "smart_plan", "today_fiche",
 ]);
 
-export function startReviewMethod(chapter, key) {
-  if (key === "flashcards") return openLearningSession(chapter, "review");
+export function startReviewMethod(chapter, key, opts = {}) {
+  if (key === "flashcards") return openLearningSession(chapter, "review", opts);
   if (key === "activities") return openTestSimulation(chapter);
   if (key === "spaced") return openSpacedReview(chapter);
   if (key === "global_synthesis") {
@@ -619,7 +622,7 @@ export function startReviewMethod(chapter, key) {
       subjectName: api.getSubjectName?.(chapter.subject_id) || "",
     });
   }
-  return openLearnSession(chapter, key);
+  return openLearnSession(chapter, key, null, opts);
 }
 
 export function openReviewMenu(chapter) {
@@ -819,7 +822,8 @@ export function openEditCourseModal(chapter) {
 }
 
 // ---------- learn session: interactive tutoring or one-shot generator ----------
-export function openLearnSession(chapter, methodKey, resumedSession = null) {
+export function openLearnSession(chapter, methodKey, resumedSession = null, opts = {}) {
+  const taskExtra = opts.task_id ? { task_id: opts.task_id } : {};
   const methodDef = REVIEW_CATEGORIES.flatMap((c) => c.methods).find((m) => m.key === methodKey);
   const label = methodDef?.label || methodKey;
 
@@ -949,6 +953,7 @@ export function openLearnSession(chapter, methodKey, resumedSession = null) {
           if (!learningSession) {
             const result = await api.apiLearning("session-start", {
               lesson_id: chapter.lesson_id, activity_type: "guided", method: methodKey,
+              ...taskExtra,
             });
             if (result.requires_choice) {
               const existing = result.session;
@@ -973,6 +978,7 @@ export function openLearnSession(chapter, methodKey, resumedSession = null) {
                   await api.apiLearning("session-discard", { session_id: existing.id });
                   const fresh = await api.apiLearning("session-start", {
                     lesson_id: chapter.lesson_id, activity_type: "guided", method: methodKey,
+                    ...taskExtra,
                   });
                   learningSession = fresh.session;
                   restoreHistory([]);
