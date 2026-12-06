@@ -1,5 +1,6 @@
 import { authedFetch, refreshSession, showAuthOverlay } from "/lib/auth.js";
 import { renderAiMarkup } from "./ai-markup.js";
+import { initAiMath } from "./ai-math.js";
 import { openImportModal } from "./import-lesson.js";
 import { openActivityRunner, setLearningApi } from "./activity-runner.js";
 import {
@@ -14,7 +15,7 @@ import { renderTimetable, edtStats, apiEd, prefetchTimetable } from "./timetable
 import { renderNotes, notesStats, setKnownSubjects, prefetchNotes } from "./notes.js";
 import { initDatePicker, setDayHeat, lumarisDateField, refreshDatePickerLabels, selectDate } from "./date-picker.js";
 import { showLoadingOverlay, hideLoadingOverlay } from "/lib/loading.js";
-import { lumarisAlert, lumarisConfirm, lumarisPrompt } from "/lib/dialog.js";
+import { lumarisAlert, lumarisConfirm, lumarisPrompt, lumarisTypeConfirm } from "/lib/dialog.js";
 import "/lib/select.js"; // auto-enhances every native <select> into a Lumaris dropdown
 import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, prefetchHomeworks, parseEdBlocks, presetLabel } from "./ed-blocks.js";
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
@@ -69,6 +70,9 @@ async function apiLearning(action, payload = {}) {
   if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
   const resp = data?.resp ?? data;
   if (resp?.error) throw new Error(resp.error);
+  if (Array.isArray(resp?.ai_providers) && resp.ai_providers.length) {
+    aiProviderNotice(resp.ai_providers);
+  }
   return resp;
 }
 setLearningApi(apiLearning);
@@ -1185,6 +1189,9 @@ function renderSubjectDetail() {
     del?.addEventListener("click", async (e) => {
       e.stopPropagation();
       try {
+        const c = state.chapters.find((x) => String(x.lesson_id) === el.dataset.id);
+        const confirmed = await confirmDeleteChapter(c || { lesson_name: "ce chapitre" });
+        if (confirmed === false || confirmed === null) return;
         await apiSubjects("delete-chapter", { lesson_id: Number(el.dataset.id) });
         toast("Chapitre supprimé");
         await loadAll();
@@ -1193,6 +1200,18 @@ function renderSubjectDetail() {
   });
   host.querySelector("[data-global-synthesis]")?.addEventListener("click", () =>
     openGlobalSynthesis({ subjectId: s.subject_id, subjectName: s.subject_name }));
+}
+
+// Type-to-confirm gate for chapter deletion — the name must be typed exactly.
+async function confirmDeleteChapter(chapter) {
+  const name = String(chapter?.lesson_name || "").trim();
+  if (name) {
+    return await lumarisTypeConfirm(
+      `Supprimer définitivement le chapitre « ${name} » ?\nLe cours, les flashcards, les activités et les séances liés seront perdus — cette action est irréversible.\n\nTape le nom exact du chapitre pour confirmer :`,
+      name,
+    );
+  }
+  return await lumarisConfirm("Supprimer définitivement ce chapitre ? Le cours, les flashcards et les activités liés seront perdus.");
 }
 
 function chapterRowHTML(c) {
@@ -1805,14 +1824,18 @@ function chapterCourseEntries(chapter) {
       label: new Date(`${day}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", year: "numeric", month: "long", day: "numeric" }),
       content,
     }));
-  const entries = [
+  return [
     ...dated,
     ...(String(days.legacy || "").trim() ? [{ label: "Date de cours inconnue", content: days.legacy }] : []),
   ];
-  if (!entries.length) {
-    if (String(chapter.raw_lessons || "").trim()) entries.push({ label: "Notes de cours importées", content: chapter.raw_lessons });
-    if (String(chapter.raw_recorded_lessons || "").trim()) entries.push({ label: "Transcription du cours", content: chapter.raw_recorded_lessons });
-  }
+}
+
+// Manually imported source material — never promoted as "the course".
+// Displayed only behind a discreet toggle in the course reader.
+function chapterSourceEntries(chapter) {
+  const entries = [];
+  if (String(chapter.raw_lessons || "").trim()) entries.push({ label: "Notes de cours importées", content: chapter.raw_lessons });
+  if (String(chapter.raw_recorded_lessons || "").trim()) entries.push({ label: "Transcription du cours", content: chapter.raw_recorded_lessons });
   return entries;
 }
 
@@ -1884,6 +1907,7 @@ function chapterMethodLibraryHTML() {
 
 function chapterDashboardHTML(chapter) {
   const entries = chapterCourseEntries(chapter);
+  const hasSources = chapterSourceEntries(chapter).length > 0;
   const latest = entries[0];
   const cards = parseMaybeJSON(chapter.flashcards)?.cards;
   const activities = parseMaybeJSON(chapter.tests)?.activities;
@@ -1924,9 +1948,10 @@ function chapterDashboardHTML(chapter) {
         <article class="ws-chapter-metric">
           <span>Séances</span><strong data-session-count>—</strong><small><span data-session-points>—</span> points cumulés</small>
         </article>
-        <article class="ws-chapter-metric">
-          <span>Flashcards dues</span><strong>${dueCards}</strong><small>sur ${flashcards.length} cartes</small>
-        </article>
+        <button class="ws-chapter-metric ws-metric-flash" type="button" data-tool="flashcards-review">
+          <span>Flashcards dues</span><strong>${dueCards}</strong>
+          <small>${flashcards.length ? `${flashcards.length} cartes · ouvrir la révision` : "Aucune carte — à générer"}</small>
+        </button>
         <article class="ws-chapter-metric">
           <span>Quiz disponibles</span><strong>${quizzes.length}</strong><small>${quizzes.length ? "Activités prêtes à lancer" : "Activités à générer"}</small>
         </article>
@@ -1941,7 +1966,7 @@ function chapterDashboardHTML(chapter) {
             </header>
             ${coursePreview
               ? `<div class="ws-course-preview">${renderAiMarkup(coursePreview)}</div>`
-              : `<div class="ws-course-empty"><p>Aucun contenu importé pour ce chapitre.</p></div>`}
+              : `<div class="ws-course-empty"><p>Aucun cours généré pour ce chapitre.${hasSources ? " Tes notes importées sont conservées — elles restent accessibles dans le lecteur de cours." : ""}</p></div>`}
             <div class="ws-course-tools">
               <span class="ws-dashboard-eyebrow">CONTENU & SUPPORTS</span>
               <div class="ws-course-tools-grid">
@@ -2008,11 +2033,19 @@ function openChapterCourse(chapter) {
   const root = $("#modalRoot");
   const subject = state.subjects.find((item) => String(item.subject_id) === String(chapter.subject_id));
   const entries = chapterCourseEntries(chapter);
+  const sources = chapterSourceEntries(chapter);
   const courseHTML = entries.length
     ? entries.map(({ label, content }) => {
       return `<article class="ws-course-reader-day"><h3>${esc(label)}</h3><div>${renderAiMarkup(content)}</div></article>`;
     }).join("")
-    : `<div class="ws-course-reader-empty"><h3>Aucun cours enregistré</h3><p>Importe tes notes ou génère le cours à partir du contenu du chapitre.</p><button class="ws-btn ws-btn-primary" type="button" data-generate-course>${chapterIcon("sparkle")} Générer le cours</button></div>`;
+    : `<div class="ws-course-reader-empty"><h3>Aucun cours généré</h3><p>Le cours affiché ici est celui construit par l'IA à partir de tes notes importées.</p><button class="ws-btn ws-btn-primary" type="button" data-generate-course>${chapterIcon("sparkle")} Générer le cours</button></div>`;
+  const sourcesHTML = sources.length
+    ? `<div class="ws-course-sources" data-sources hidden>
+        <div class="ws-course-sources-head">Notes sources importées manuellement — ce ne sont pas le cours.</div>
+        ${sources.map(({ label, content }) => `<article class="ws-course-reader-day ws-course-source-day"><h3>${esc(label)}</h3><div>${renderAiMarkup(content)}</div></article>`).join("")}
+      </div>
+      <div class="ws-course-sources-bar"><button class="ws-inline-link" type="button" data-sources-toggle>Notes sources importées <span aria-hidden="true">▾</span></button></div>`
+    : "";
 
   root.hidden = false;
   root.innerHTML = `
@@ -2021,11 +2054,11 @@ function openChapterCourse(chapter) {
         <header class="ws-modal-head">
           <div class="ws-course-reader-title">
             <h2>${esc(chapter.lesson_name || "Cours")}</h2>
-            <p>${esc([subject?.subject_name, entries.length ? `${entries.length} contenu${entries.length > 1 ? "s" : ""}` : "Cours non renseigné"].filter(Boolean).join(" · "))}</p>
+            <p>${esc([subject?.subject_name, entries.length ? `${entries.length} contenu${entries.length > 1 ? "s" : ""}` : "Cours non généré"].filter(Boolean).join(" · "))}</p>
           </div>
           <button class="ws-icon-btn" type="button" data-close aria-label="Fermer le cours">✕</button>
         </header>
-        <div class="ws-modal-body ws-course-reader-body">${courseHTML}</div>
+        <div class="ws-modal-body ws-course-reader-body">${courseHTML}${sourcesHTML}</div>
         <footer class="ws-modal-foot"><span>Lecture du cours</span><button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer</button></footer>
       </section>
     </div>`;
@@ -2035,6 +2068,13 @@ function openChapterCourse(chapter) {
     if (event.target.classList.contains("ws-modal-backdrop")) close();
   });
   root.querySelector("[data-generate-course]")?.addEventListener("click", () => onChapterTool("course", chapter));
+  const sourcesBox = root.querySelector("[data-sources]");
+  const sourcesToggle = root.querySelector("[data-sources-toggle]");
+  sourcesToggle?.addEventListener("click", () => {
+    const open = sourcesBox.hasAttribute("hidden");
+    if (open) sourcesBox.removeAttribute("hidden"); else sourcesBox.setAttribute("hidden", "");
+    sourcesToggle.querySelector("span").textContent = open ? "▴" : "▾";
+  });
 }
 
 function renderDetail() {
@@ -3421,6 +3461,12 @@ function onChapterTool(tool, chapter) {
       ? openLearningSession(chapter, "review")
       : onChapterTool("flashcards", chapter);
   }
+  if (tool === "flashcards-review") {
+    const cards = parseMaybeJSON(chapter.flashcards)?.cards;
+    return Array.isArray(cards) && cards.length
+      ? openFlashcardReview(chapter)
+      : onChapterTool("flashcards", chapter);
+  }
   if (tool === "examplan") return openExamPlan(chapter);
   if (tool === "ask") return openAskAI(chapter);
   if (tool === "edit") return openEntityModal("chapter", lessonId, chapter);
@@ -3739,6 +3785,8 @@ function bindUI() {
     if (!sel) return;
     try {
       if (sel.kind === "chapter") {
+        const confirmed = await confirmDeleteChapter(sel.row);
+        if (confirmed === false || confirmed === null) return;
         await apiSubjects("delete-chapter", { lesson_id: sel.row.lesson_id });
         toast("Chapitre supprimé");
       } else {
@@ -3772,6 +3820,25 @@ function toast(msg) {
   toastTimer = setTimeout(() => { el.classList.remove("show"); setTimeout(() => { el.hidden = true; }, 250); }, 2400);
 }
 
+// Small chip naming the AI provider(s) that answered the last call — same
+// visual language as the chapter chips (cours ✓, flashcards…).
+let aiProvTimer;
+function aiProviderNotice(providers) {
+  const names = [...new Set((providers || []).filter(Boolean))];
+  if (!names.length) return;
+  let el = $("#aiProviderNote");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "aiProviderNote";
+    el.className = "ws-ai-prov";
+    document.body.appendChild(el);
+  }
+  el.textContent = `✦ IA · ${names.join(" + ")}`;
+  el.hidden = false;
+  clearTimeout(aiProvTimer);
+  aiProvTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
 // Warm every ED-backed cache once the main data is in — strictly ordered:
 // planning (emploi du temps) → devoirs (tasks côté ED) → notes. Each step is
 // best-effort so a slow/blocked ED never delays or breaks the workspace.
@@ -3785,6 +3852,7 @@ function init() {
   const now = new Date();
   $("#todayLabel").textContent = now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
   initDatePicker();
+  initAiMath();
   bindUI();
   bindFieldInteractions();
   loadAll().finally(prefetchWorkspace);

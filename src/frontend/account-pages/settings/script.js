@@ -379,6 +379,24 @@ function renderStats(stats) {
 
   ringFraction($("#ringFiles"), totalBytes ? filesItem.bytes / totalBytes : 0);
 
+  // Storage breakdown — one row per R2 prefix (files/, …)
+  const itemsRow = $("#storageItemsRow");
+  const itemsEl = $("#storageItems");
+  if (itemsEl && itemsRow) {
+    const prefixes = (storage.items || []).filter((i) => (i.bytes || 0) > 0);
+    if (prefixes.length) {
+      itemsRow.hidden = false;
+      itemsEl.innerHTML = prefixes.map((i) => `
+        <div class="storage-item">
+          <span class="storage-item-name">${i.label || i.key}</span>
+          <span class="storage-item-size">${formatBytes(i.bytes)}</span>
+        </div>`).join("");
+    } else {
+      itemsRow.hidden = true;
+      itemsEl.innerHTML = "";
+    }
+  }
+
   const aiUsed = ai.used || 0;
   const aiLimit = ai.limit || 10000;
   fitPct($("#aiPct"), Math.round((aiUsed / aiLimit) * 100));
@@ -387,6 +405,25 @@ function renderStats(stats) {
   const aiUsageEl = $("#aiUsage");
   if (aiUsageEl) aiUsageEl.textContent = `${aiUsed} / ${aiLimit} neurones`;
   ringFraction($("#ringAi"), aiUsed / aiLimit);
+
+  // Gemini & Groq — external providers routed through the AI gateways.
+  // No daily quota exists for them: each ring shows the provider's share of
+  // today's total AI tokens (gemini + groq + workers_ai gateway logs).
+  const providers = stats?.ai?.providers || {};
+  const provKeys = ["gemini", "groq"];
+  const provTotal = ["workers_ai", ...provKeys].reduce((sum, k) => sum + (providers[k]?.used || 0), 0);
+  const renderProviderRing = (key, pctSel, capSel, usageSel, ringSel) => {
+    const used = providers[key]?.used || 0;
+    const share = provTotal > 0 ? used / provTotal : 0;
+    fitPct($(pctSel), Math.round(share * 100));
+    const capEl = $(capSel);
+    if (capEl) capEl.textContent = `${used.toLocaleString("fr-FR")} token${used > 1 ? "s" : ""}`;
+    const usageEl = $(usageSel);
+    if (usageEl) usageEl.textContent = `${used.toLocaleString("fr-FR")} token${used > 1 ? "s" : ""} aujourd'hui`;
+    ringFraction($(ringSel), share);
+  };
+  renderProviderRing("gemini", "#geminiPct", "#geminiCap", "#geminiUsage", "#ringGemini");
+  renderProviderRing("groq", "#groqPct", "#groqCap", "#groqUsage", "#ringGroq");
 
   // D1 databases (tasks & co) — per-table breakdown with individual %
   const d1Bytes = d1.totalBytes || 0;
