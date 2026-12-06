@@ -34,6 +34,7 @@ const CSS = `
 .lum-dialog-btn:hover { border-color: rgba(140,236,255,.4); }
 .lum-dialog-ok { background: rgba(140,236,255,.14); border-color: rgba(140,236,255,.35); color: var(--accent, #8cecff); }
 .lum-dialog-ok.is-danger { background: rgba(251,113,133,.12); border-color: rgba(251,113,133,.4); color: #fb7185; }
+.lum-dialog-ok:disabled { opacity: .45; cursor: not-allowed; }
 @keyframes lumDialogFade { from { opacity: 0; } }
 @keyframes lumDialogPop { from { opacity: 0; transform: translateY(10px) scale(.96); } }
 `;
@@ -44,22 +45,24 @@ if (typeof document !== "undefined" && !document.getElementById("lum-dialog-css"
   document.head.appendChild(st);
 }
 
-function showDialog({ message, input = null, confirmLabel = "OK", cancelLabel = null, danger = false }) {
+function showDialog({ message, input = null, confirmLabel = "OK", cancelLabel = null, danger = false, confirmText = null }) {
   return new Promise((resolve) => {
     const overlay = document.createElement("div");
     overlay.className = "lum-dialog-overlay";
+    const msgHtml = String(message ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])).replace(/\n/g, "<br>");
     overlay.innerHTML = `
       <div class="lum-dialog" role="${input ? "dialog" : "alertdialog"}" aria-modal="true">
-        <p class="lum-dialog-msg">${String(message ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))}</p>
-        ${input ? `<input type="text" class="lum-dialog-input" value="${String(input).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))}" spellcheck="false">` : ""}
+        <p class="lum-dialog-msg">${msgHtml}</p>
+        ${input !== null ? `<input type="text" class="lum-dialog-input" value="${String(input).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))}" spellcheck="false" autocomplete="off">` : ""}
         <div class="lum-dialog-actions">
           ${cancelLabel ? `<button type="button" class="lum-dialog-btn lum-dialog-cancel">${cancelLabel}</button>` : ""}
-          <button type="button" class="lum-dialog-btn lum-dialog-ok${danger ? " is-danger" : ""}">${confirmLabel}</button>
+          <button type="button" class="lum-dialog-btn lum-dialog-ok${danger ? " is-danger" : ""}"${confirmText ? " disabled" : ""}>${confirmLabel}</button>
         </div>
       </div>`;
     document.body.appendChild(overlay);
 
     const field = overlay.querySelector(".lum-dialog-input");
+    const okBtn = overlay.querySelector(".lum-dialog-ok");
     const done = (val) => {
       document.removeEventListener("keydown", onKey, true);
       overlay.remove();
@@ -69,13 +72,17 @@ function showDialog({ message, input = null, confirmLabel = "OK", cancelLabel = 
       if (e.key === "Escape") { e.stopPropagation(); done(cancelLabel ? false : null); }
       if (e.key === "Enter" && (!field || document.activeElement === field)) { e.preventDefault(); submit(); }
     };
-    const submit = () => done(field ? field.value : true);
+    const submit = () => { if (!okBtn.disabled) done(field ? field.value : true); };
 
-    overlay.querySelector(".lum-dialog-ok").addEventListener("click", submit);
+    if (field && confirmText) {
+      field.addEventListener("input", () => { okBtn.disabled = field.value !== confirmText; });
+    }
+
+    okBtn.addEventListener("click", submit);
     overlay.querySelector(".lum-dialog-cancel")?.addEventListener("click", () => done(false));
     overlay.addEventListener("click", (e) => { if (e.target === overlay) done(cancelLabel ? false : null); });
     document.addEventListener("keydown", onKey, true);
-    (field || overlay.querySelector(".lum-dialog-ok")).focus();
+    (field || okBtn).focus();
     field?.select();
   });
 }
@@ -85,3 +92,7 @@ export const lumarisConfirm = (message, { confirmLabel = "Supprimer", cancelLabe
   showDialog({ message, confirmLabel, cancelLabel, danger: true });
 export const lumarisPrompt = (message, initial = "") =>
   showDialog({ message, input: initial, confirmLabel: "Valider", cancelLabel: "Annuler" });
+// Destructive-action confirm: OK stays disabled until the user types
+// `confirmText` exactly. Resolves the typed string on success, false on cancel.
+export const lumarisTypeConfirm = (message, confirmText, { confirmLabel = "Supprimer", cancelLabel = "Annuler" } = {}) =>
+  showDialog({ message, input: "", confirmLabel, cancelLabel, danger: true, confirmText });

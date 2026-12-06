@@ -4,6 +4,7 @@
 
 import { lumarisDateField, refreshDatePickerLabels } from "./date-picker.js";
 import { renderAiMarkup } from "./ai-markup.js";
+import { mountActivityComponent } from "./activity-runner.js";
 import { lumarisPrompt } from "/lib/dialog.js";
 
 let api = null;
@@ -177,7 +178,7 @@ export function openLearningDashboard(chapter) {
 }
 
 export function openLearningSession(chapter, activityType) {
-  return openModal({
+  const openSessionModal = (extra = {}) => openModal({
     title: `${activityType === "review" ? "Révision" : "Exercices"} — ${chapter.lesson_name || "chapitre"}`,
     wide: true,
     body: `<div class="ct-gen-loading"><div class="ct-gen-spinner"></div><p>${activityType === "review" ? "Préparation des flashcards dues…" : "Génération d’exercices à partir du cours…"}</p></div>`,
@@ -188,6 +189,7 @@ export function openLearningSession(chapter, activityType) {
           const result = await api.apiLearning("session-start", {
             lesson_id: chapter.lesson_id,
             activity_type: activityType,
+            ...extra,
           });
           if (!modal.el.isConnected) return;
           if (result.requires_choice) {
@@ -224,6 +226,42 @@ export function openLearningSession(chapter, activityType) {
       })();
     },
   });
+
+  if (activityType !== "exercise") return openSessionModal();
+
+  // Exercise sessions ask for count + time limit + difficulty up front.
+  return openModal({
+    title: `Exercices — ${chapter.lesson_name || "chapitre"}`,
+    body: `
+      <div class="ct-testcfg">
+        <p class="ct-note">Les exercices sont générés par l'IA à partir du cours du chapitre. Choisissez le nombre de questions, la durée maximale et la difficulté.</p>
+        <div class="ct-testcfg-grid">
+          <label class="ws-field"><span class="ws-field-label">Nombre de questions</span>
+            <input type="number" data-ex-count min="4" max="12" step="1" value="6"></label>
+          <label class="ws-field"><span class="ws-field-label">Durée max (minutes, vide = aucune)</span>
+            <input type="number" data-ex-duration min="1" max="600" placeholder="ex. 20"></label>
+          <label class="ws-field"><span class="ws-field-label">Difficulté (/5)</span>
+            <select data-ex-difficulty>${[1, 2, 3, 4, 5].map((d) => `<option value="${d}" ${d === 3 ? "selected" : ""}>${d}</option>`).join("")}</select></label>
+        </div>
+      </div>`,
+    foot: `
+      <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
+      <button class="ws-btn ws-btn-primary" type="button" data-ex-start>Générer les exercices ▶</button>`,
+    onMount(m) {
+      m.el.querySelector("[data-close]").addEventListener("click", m.close);
+      m.el.querySelector("[data-ex-start]").addEventListener("click", (event) => {
+        const count = Math.max(4, Math.min(12, Math.round(Number(m.el.querySelector("[data-ex-count]").value) || 6)));
+        const durRaw = m.el.querySelector("[data-ex-duration]").value;
+        const maxMinutes = durRaw ? Math.max(1, Math.min(600, Number(durRaw) || 60)) : null;
+        const difficulty = Math.max(1, Math.min(5, Number(m.el.querySelector("[data-ex-difficulty]").value) || 3));
+        const startButton = event.currentTarget;
+        startButton.disabled = true;
+        startButton.textContent = "Préparation…";
+        m.close();
+        openSessionModal({ count, max_minutes: maxMinutes, difficulty });
+      });
+    },
+  });
 }
 
 function showLearningSession(chapter, initialSession, existingModal = null) {
@@ -239,6 +277,8 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
   let answeredQuestion = null;
   let revealed = false;
   let questionStartedAt = Date.now();
+  let componentAnswer = null;
+  let componentInstance = null;
 
   const finish = async () => {
     const body = modal.el.querySelector(".ws-modal-body");
@@ -253,6 +293,13 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
       body.querySelector("[data-retry-finish]").addEventListener("click", finish);
     }
   };
+
+  // Optional time limit (exercise sessions): countdown starts when the session
+  // view opens and auto-finishes the session when it reaches zero.
+  const maxMinutes = Number(session?.content?.options?.max_minutes) || 0;
+  const deadline = maxMinutes ? Date.now() + maxMinutes * 60000 : 0;
+  let timerId = null;
+  const formatLeft = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
 
   const render = () => {
     const body = modal.el.querySelector(".ws-modal-body");
@@ -320,14 +367,33 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
       return;
     }
     questionStartedAt = Date.now();
-    body.innerHTML = `
-      <div class="ct-learning-question">
-        <div class="ct-learning-progress">Question ${Number(session.progress?.mastered_ids?.length || 0) + 1} · ${session.question_count}</div>
-        ${question.learn ? `<div class="ct-note">${esc(question.learn)}</div>` : ""}
+    componentInstance?.destroy?.();
+    componentInstance = null;
+    componentAnswer = null;
+    const qFormat = String(question.format || "");
+    const qDetails = question.details && typeof question.details === "object" ? question.details : {};
+    const isReview = session.activity_type === "review";
+    const interactive = !isReview && question.activity && question.activity.component;
+    let questionHtml;
+    if (qFormat === "BigText") {
+      questionHtml = `<div class="ct-q-bigtext">${qDetails.kicker ? `<div class="ct-q-kicker">${esc(qDetails.kicker)}</div>` : ""}${renderAiMarkup(question.question)}</div>`;
+    } else if (qFormat === "Image") {
+      const imgSrc = typeof qDetails.image === "string" && /^https?:\/\//.test(qDetails.image) ? qDetails.image : null;
+      questionHtml = `${imgSrc ? `<img class="ct-q-img" src="${esc(imgSrc)}" alt="">` : ""}
         <div class="ct-learning-question-text">${renderAiMarkup(question.question)}</div>
-        ${session.activity_type === "review" ? `
+        ${qDetails.caption ? `<div class="ct-note">${esc(qDetails.caption)}</div>` : ""}`;
+    } else {
+      questionHtml = `<div class="ct-learning-question-text">${renderAiMarkup(question.question)}</div>`;
+    }
+    body.innerHTML = `
+      <div class="ct-learning-question${qFormat && qFormat !== "RichText" ? ` ct-q-${esc(qFormat.toLowerCase())}` : ""}">
+        <div class="ct-learning-progress">Question ${Number(session.progress?.mastered_ids?.length || 0) + 1} · ${session.question_count}${deadline ? ` · <span class="ct-session-timer" data-session-timer></span>` : ""}</div>
+        ${question.learn ? `<div class="ct-note">${esc(question.learn)}</div>` : ""}
+        ${questionHtml}
+        ${isReview ? `
           ${revealed ? `<div class="ct-learning-answer">${renderAiMarkup(question.answer)}</div>` : `<button class="ws-btn ws-btn-ghost" type="button" data-reveal>Afficher la réponse</button>`}
-          ${question.hint ? `<div class="ct-note">Indice : ${renderAiMarkup(question.hint)}</div>` : ""}` : `
+          ${question.hint ? `<div class="ct-note">Indice : ${renderAiMarkup(question.hint)}</div>` : ""}` : interactive ? `
+          <div data-component-host></div>` : `
           <textarea data-answer rows="4" placeholder="Écris ta réponse…"></textarea>`}
         ${feedback ? `<div class="ar-feedback ${feedback.correct ? "ok" : "ko"}">
           <div class="ar-fb-head">${feedback.correct ? "✓ Correct" : "✗ À retravailler"} · ${feedback.score}/100</div>
@@ -337,6 +403,12 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
         </div>` : ""}
         <p class="ct-note">Chaque réponse est sauvegardée immédiatement et peut être reprise sur un autre appareil.</p>
       </div>`;
+    const componentHost = body.querySelector("[data-component-host]");
+    if (componentHost && interactive) {
+      componentInstance = mountActivityComponent(question.activity);
+      componentHost.appendChild(componentInstance.node);
+      componentAnswer = componentInstance.getAnswer;
+    }
     foot.innerHTML = feedback
       ? `<button class="ws-btn ws-btn-primary" type="button" data-next>${session.progress?.queue?.length ? "Continuer →" : "Voir le bilan"}</button>`
       : session.activity_type === "review"
@@ -352,7 +424,14 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
         response_seconds: Math.round((Date.now() - questionStartedAt) / 1000),
       };
       if (button.hasAttribute("data-grade")) payload.quality = Number(button.dataset.grade);
-      else payload.answer = body.querySelector("[data-answer]")?.value || "";
+      else if (componentAnswer) {
+        const structured = componentAnswer();
+        const isEmpty = structured == null ||
+          (typeof structured === "object" && Object.values(structured).every((v) =>
+            v == null || v === "" || v === -1 || (Array.isArray(v) && !v.length)));
+        if (isEmpty) { api.toast?.("Réponds à la question d'abord."); button.disabled = false; return; }
+        payload.answer = structured;
+      } else payload.answer = body.querySelector("[data-answer]")?.value || "";
       button.disabled = true;
       try {
         const result = await api.apiLearning("session-answer", payload);
@@ -374,6 +453,20 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
       } else finish();
     });
   };
+  if (deadline) {
+    const originalClose = modal.close;
+    modal.close = () => { clearInterval(timerId); originalClose(); };
+    timerId = setInterval(() => {
+      if (!modal.el.isConnected) { clearInterval(timerId); return; }
+      const left = deadline - Date.now();
+      const timerEl = modal.el.querySelector("[data-session-timer]");
+      if (timerEl) {
+        timerEl.textContent = left > 0 ? `⏱ ${formatLeft(left)}` : "⏱ temps écoulé";
+        timerEl.classList.toggle("is-over", left <= 0);
+      }
+      if (left <= 0) { clearInterval(timerId); finish(); }
+    }, 1000);
+  }
   if (session.status === "active" && !session.current_question) {
     finish();
   } else render();
@@ -1273,11 +1366,11 @@ async function renderGlobalSynthesis(modal, result, session) {
         <div class="ct-global-card">
           <div class="ct-flash-smart"><span>${index + 1}/${cards.length}</span><span>${esc(card.source_lesson_name || "")} · ${esc(card.source_date || "")}</span></div>
           <div class="ct-global-card-face">
-            <strong>${esc(card.learn || "Notion du cours")}</strong>
-            <p>${esc(card.front || "")}</p>
-            ${flipped ? `<div class="ct-global-answer"><p>${esc(card.back || "")}</p>
-              ${card.hint ? `<p><strong>Indice :</strong> ${esc(card.hint)}</p>` : ""}
-              ${card.ai_commentary ? `<p class="ct-note"><strong>Note IA :</strong> ${esc(card.ai_commentary)}</p>` : ""}</div>` : ""}
+            <strong>${renderAiMarkup(card.learn || "Notion du cours")}</strong>
+            <div>${renderAiMarkup(card.front || "")}</div>
+            ${flipped ? `<div class="ct-global-answer"><div>${renderAiMarkup(card.back || "")}</div>
+              ${card.hint ? `<p><strong>Indice :</strong> ${renderAiMarkup(card.hint)}</p>` : ""}
+              ${card.ai_commentary ? `<p class="ct-note"><strong>Note IA :</strong> ${renderAiMarkup(card.ai_commentary)}</p>` : ""}</div>` : ""}
           </div>
           ${flipped ? `<div class="ct-flash-actions">
             <button class="ws-btn ws-btn-ghost ct-grade g-hard" type="button" data-synthesis-grade="2">↓ Peu compris</button>
@@ -1331,20 +1424,48 @@ async function renderGlobalSynthesis(modal, result, session) {
   if (!exercises.length) throw new Error("Aucun exercice n'a été produit pour cette synthèse.");
   let index = 0;
   let revealed = false;
+  let exComponent = null;
   const draw = () => {
+    exComponent?.destroy?.();
+    exComponent = null;
     const exercise = exercises[index];
+    const qFormat = String(exercise.format || "");
+    const qDetails = exercise.details && typeof exercise.details === "object" ? exercise.details : {};
+    let qHtml;
+    if (qFormat === "BigText") {
+      qHtml = `<div class="ct-q-bigtext">${qDetails.kicker ? `<div class="ct-q-kicker">${esc(qDetails.kicker)}</div>` : ""}${renderAiMarkup(exercise.question || "")}</div>`;
+    } else if (qFormat === "Image") {
+      const imgSrc = typeof qDetails.image === "string" && /^https?:\/\//.test(qDetails.image) ? qDetails.image : null;
+      qHtml = `${imgSrc ? `<img class="ct-q-img" src="${esc(imgSrc)}" alt="">` : ""}
+        <div>${renderAiMarkup(exercise.question || "")}</div>
+        ${qDetails.caption ? `<div class="ct-note">${esc(qDetails.caption)}</div>` : ""}`;
+    } else {
+      qHtml = `<div>${renderAiMarkup(exercise.question || "")}</div>`;
+    }
+    const answerHtml = typeof exercise.answer === "object" && exercise.answer !== null
+      ? `<pre class="ct-answer-json">${esc(JSON.stringify(exercise.answer, null, 2))}</pre>`
+      : renderAiMarkup(exercise.answer || "");
     result.innerHTML = `${summary}
-      <div class="ct-global-card">
+      <div class="ct-global-card${qFormat && qFormat !== "RichText" ? ` ct-q-${esc(qFormat.toLowerCase())}` : ""}">
         <div class="ct-flash-smart"><span>Exercice ${index + 1}/${exercises.length}</span><span>${esc(exercise.source_date || "")}</span></div>
         <div class="ct-global-card-face">
-          <p>${esc(exercise.question || "")}</p>
-          ${revealed ? `<div class="ct-global-answer"><p>${esc(exercise.answer || "")}</p>${exercise.hint ? `<p><strong>Indice :</strong> ${esc(exercise.hint)}</p>` : ""}</div>` : ""}
+          ${qHtml}
+          ${revealed
+            ? `<div class="ct-global-answer">${answerHtml}
+                ${exercise.hint ? `<p><strong>Indice :</strong> ${renderAiMarkup(exercise.hint)}</p>` : ""}
+                ${exercise.explanation ? `<p><strong>Correction :</strong> ${renderAiMarkup(exercise.explanation)}</p>` : ""}</div>`
+            : (exercise.activity?.component ? `<div data-ex-component></div>` : "")}
         </div>
         <div class="ct-flash-actions">
           ${revealed ? `<button class="ws-btn ws-btn-primary" type="button" data-next-exercise>${index + 1 === exercises.length ? "Terminer" : "Exercice suivant"}</button>` : `<button class="ws-btn ws-btn-primary" type="button" data-reveal-exercise>Voir la réponse</button>`}
         </div>
         <div class="ct-flash-progress"><div class="ct-flash-bar" style="width:${Math.round(index / exercises.length * 100)}%"></div></div>
       </div>`;
+    const host = result.querySelector("[data-ex-component]");
+    if (host) {
+      exComponent = mountActivityComponent(exercise.activity);
+      host.appendChild(exComponent.node);
+    }
   };
   result.addEventListener("click", (event) => {
     if (event.target.closest("[data-reveal-exercise]")) { revealed = true; draw(); return; }

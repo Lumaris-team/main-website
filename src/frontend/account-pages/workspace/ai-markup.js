@@ -1,8 +1,26 @@
+const TOKEN_START = "\uE000";
+const TOKEN_END = "\uE001";
+const TOKEN_RE = new RegExp(`${TOKEN_START}(\\d+)${TOKEN_END}`, "g");
+const SPECIAL_RE = new RegExp(`^${TOKEN_START}(\\d+)${TOKEN_END}$`);
+
 const COLORS = ["red", "orange", "yellow", "green", "blue", "purple", "gray"];
 const COLOR_SPAN = new RegExp(
   `&lt;span\\s+style=&quot;color:\\s*(${COLORS.join("|")})\\s*;?&quot;&gt;([\\s\\S]*?)&lt;\\/span&gt;`,
   "gi",
 );
+
+// Encadré types — normalized key (no accents) → displayed title.
+const BOX_TYPES = {
+  note: "À retenir", retenir: "À retenir", rappel: "Rappel",
+  important: "Important", attention: "Attention", warning: "Attention",
+  piege: "Piège", attention2: "Piège",
+  exemple: "Exemple", example: "Exemple",
+  methode: "Méthode", method: "Méthode", etapes: "Étapes",
+  formule: "Formule", formula: "Formule", calcul: "Calcul",
+  synthetise: "Synthèse", synthese: "Synthèse", resume: "Résumé", summary: "Synthèse",
+  question: "Question", astuce: "Astuce", tip: "Astuce",
+  definition: "Définition", utile: "Utile", core: "Idée clé", idee: "Idée clé",
+};
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -16,14 +34,18 @@ function escapeHtml(value) {
 
 function renderInlineContent(value, alreadyEscaped, held) {
   const hold = (html) => {
-    const token = `\uE000${held.length}\uE001`;
+    const token = `${TOKEN_START}${held.length}${TOKEN_END}`;
     held.push(html);
     return token;
   };
   let html = alreadyEscaped ? String(value) : escapeHtml(value);
 
   html = html.replace(/`([^`\n]+)`/g, (_, code) => hold(`<code>${code}</code>`));
+  // Display math first so single-$ rules never eat $$ pairs.
+  html = html.replace(/\\\[([\s\S]+?)\\\]/g, (_, formula) => hold(`<span class="ws-ai-math-block">${formula}</span>`));
+  html = html.replace(/\$\$([\s\S]+?)\$\$/g, (_, formula) => hold(`<span class="ws-ai-math-block">${formula}</span>`));
   html = html.replace(/\\\((.+?)\\\)/g, (_, formula) => hold(`<span class="ws-ai-math">${formula}</span>`));
+  html = html.replace(/\$([^$\n]+?)\$/g, (_, formula) => hold(`<span class="ws-ai-math">${formula}</span>`));
   html = html.replace(new RegExp(COLOR_SPAN.source, COLOR_SPAN.flags),
     (_, color, text) => `<span class="ws-ai-color-${color.toLowerCase()}">${renderInlineContent(text, true, held)}</span>`);
   html = html.replace(/&lt;mark&gt;([\s\S]*?)&lt;\/mark&gt;/gi, (_, text) => `<mark>${renderInlineContent(text, true, held)}</mark>`);
@@ -37,10 +59,36 @@ function renderInlineContent(value, alreadyEscaped, held) {
 function renderInline(value) {
   const held = [];
   return renderInlineContent(value, false, held)
-    .replace(/\uE000(\d+)\uE001/g, (_, index) => held[Number(index)]);
+    .replace(TOKEN_RE, (_, index) => held[Number(index)]);
 }
 
-function renderBlock(block) {
+function boxClass(type) {
+  return String(type || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z]/g, "") || "note";
+}
+
+function renderBox(type, inner, specials) {
+  const cls = boxClass(type);
+  const title = BOX_TYPES[cls] || "Encadré";
+  return `<div class="ws-ai-box ws-ai-box-${cls}"><div class="ws-ai-box-title">${escapeHtml(title)}</div>${renderBlocks(inner, specials)}</div>`;
+}
+
+// Pipe table: | h | h |\n|---|---|\n| c | c |
+function tableHTML(lines) {
+  const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  const header = cells(lines[0]);
+  const body = lines.slice(2).map(cells).filter((r) => r.some(Boolean));
+  if (!header.length || !body.length) return null;
+  return `<table class="ws-ai-table"><thead><tr>${header.map((h) => `<th>${renderInline(h)}</th>`).join("")}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${renderInline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+
+function looksLikeTable(lines) {
+  if (lines.length < 3) return false;
+  const first = lines[0].trim();
+  const sep = lines[1].trim();
+  return first.includes("|") && /^\|?[\s:|-]+\|?$/.test(sep) && sep.includes("-") && lines.slice(2).every((l) => l.includes("|"));
+}
+
+function renderBlock(block, specials) {
   const text = block.trim();
   if (!text) return "";
 
@@ -56,6 +104,11 @@ function renderBlock(block) {
     return `<h${level}>${renderInline(heading[2])}</h${level}>`;
   }
 
+  if (looksLikeTable(lines)) {
+    const table = tableHTML(lines);
+    if (table) return table;
+  }
+
   if (lines.every((line) => /^\s*[-*+] /.test(line))) {
     return `<ul>${lines.map((line) => `<li>${renderInline(line.replace(/^\s*[-*+] /, ""))}</li>`).join("")}</ul>`;
   }
@@ -68,21 +121,35 @@ function renderBlock(block) {
   return `<p>${lines.map(renderInline).join("<br>")}</p>`;
 }
 
-export function renderAiMarkup(value) {
-  const source = String(value ?? "").replace(/\r\n?/g, "\n").trim();
-  if (!source) return "";
+function renderBlocks(source, specials) {
+  let prepared = String(source ?? "").replace(/\r\n?/g, "\n").trim();
+  if (!prepared) return "";
 
-  const specialBlocks = [];
-  const prepared = source.replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => {
-    const token = `\uE100${specialBlocks.length}\uE101`;
-    specialBlocks.push(`<pre><code>${escapeHtml(code.replace(/\n$/, ""))}</code></pre>`);
-    return token;
+  // 1. Fenced code blocks — extracted first so ::: inside code stays literal.
+  prepared = prepared.replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => {
+    const token = `${TOKEN_START}${specials.length}${TOKEN_END}`;
+    specials.push(`<pre><code>${escapeHtml(code.replace(/\n$/, ""))}</code></pre>`);
+    return `\n\n${token}\n\n`;
   });
 
-  const html = prepared.split(/\n{2,}/).map((block) => {
-    const special = block.trim().match(/^\uE100(\d+)\uE101$/);
-    return special ? specialBlocks[Number(special[1])] : renderBlock(block);
-  }).join("");
+  // 2. :::type encadrés — inner content rendered recursively (shared specials
+  //    keep code/math tokens valid at any depth).
+  prepared = prepared.replace(/(?:^|\n)[ \t]*:::[ \t]*([A-Za-zÀ-ÿ]+)[ \t]*\n([\s\S]*?)\n[ \t]*:::[ \t]*(?=\n|$)/g,
+    (_, type, inner, offset) => {
+      const token = `${TOKEN_START}${specials.length}${TOKEN_END}`;
+      specials.push(renderBox(type, inner, specials));
+      return `${offset === 0 ? "" : "\n"}\n${token}\n`;
+    });
 
-  return `<div class="ws-ai-markup">${html}</div>`;
+  // 3. Blocks.
+  return prepared.split(/\n{2,}/).map((block) => {
+    const special = block.trim().match(SPECIAL_RE);
+    return special ? specials[Number(special[1])] : renderBlock(block, specials);
+  }).join("");
+}
+
+export function renderAiMarkup(value) {
+  const specials = [];
+  const html = renderBlocks(value, specials);
+  return html ? `<div class="ws-ai-markup">${html}</div>` : "";
 }

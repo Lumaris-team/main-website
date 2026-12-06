@@ -1,12 +1,23 @@
 :root {
   --navbar-height: 72px;
   --sidebar-w: 76px;
-  --settings-panel: rgba(18, 36, 57, 0.82);
-  --settings-panel-border: rgba(255, 255, 255, 0.08);
-  --settings-input: rgba(255, 255, 255, 0.08);
-  --settings-input-border: rgba(255, 255, 255, 0.14);
-  --settings-text: #f4fbff;
-  --settings-muted: rgba(255, 255, 255, 0.72);
+  /* Site palette — identical to workspace/style.css :root */
+  --bg: #080912;
+  --panel: rgba(255, 255, 255, .04);
+  --panel-strong: rgba(255, 255, 255, .07);
+  --line: rgba(255, 255, 255, .09);
+  --text: #f2f0eb;
+  --muted: #9a98a6;
+  --accent: #8cecff;
+  --accent-soft: rgba(140, 236, 255, .12);
+  --danger: #fb7185;
+  --radius: 18px;
+  --settings-panel: rgba(255, 255, 255, 0.04);
+  --settings-panel-border: rgba(255, 255, 255, 0.09);
+  --settings-input: rgba(255, 255, 255, 0.05);
+  --settings-input-border: rgba(255, 255, 255, 0.12);
+  --settings-text: #f2f0eb;
+  --settings-muted: #9a98a6;
 }
 
 body {
@@ -212,10 +223,10 @@ body {
 }
 
 .bg-toggle-btn.active {
-  background: linear-gradient(90deg, #60a3ff 0%, #88d3ff 100%);
-  color: #08101f;
-  border-color: rgba(96,163,255,0.8);
-  box-shadow: 0 8px 20px rgba(49,110,217,0.14);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(140,236,255,0.35);
+  box-shadow: none;
 }
 
 @media (max-width: 480px) {
@@ -247,10 +258,10 @@ body {
 .orientation-btn:hover { transform: translateY(-2px); }
 
 .orientation-btn.active {
-  background: linear-gradient(90deg, #60a3ff 0%, #88d3ff 100%);
-  color: #08101f;
-  border-color: rgba(96,163,255,0.8);
-  box-shadow: 0 8px 20px rgba(49,110,217,0.14);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(140,236,255,0.35);
+  box-shadow: none;
 }
 
 /* rotate the single svg icon using the css variable set on each button */
@@ -260,7 +271,7 @@ body {
 .bg-toggle-btn:focus,
 .orientation-btn:focus {
   outline: none;
-  box-shadow: 0 0 0 4px rgba(96,163,255,0.12);
+  box-shadow: 0 0 0 4px rgba(140,236,255,0.18);
 }
 
 @media (max-width: 480px) {
@@ -306,7 +317,9 @@ body {
 /* All three progress rings share the D1 look: solid dark disc + thin arc. */
 .ring-files,
 .ring-ai,
-.ring-d1 {
+.ring-d1,
+.ring-gemini,
+.ring-groq {
   fill: #000;
   stroke-width: 1;
   stroke-linecap: butt;
@@ -315,7 +328,15 @@ body {
 
 .ring-files,
 .ring-ai {
-  stroke: #5e9cff;
+  stroke: #6aa8ff;
+}
+
+.ring-gemini {
+  stroke: #a78bfa;
+}
+
+.ring-groq {
+  stroke: #fb923c;
 }
 
 .ring-d1 {
@@ -485,9 +506,9 @@ body {
 }
 
 .button.primary {
-  background: linear-gradient(135deg, #4f8ef0 0%, #78c6ff 100%);
-  color: #071020;
-  box-shadow: 0 8px 28px rgba(49, 110, 217, 0.18), 0 2px 6px rgba(0,0,0,0.08) inset;
+  background: linear-gradient(135deg, #8cecff 0%, #6aa8ff 100%);
+  color: #06121a;
+  box-shadow: 0 8px 28px rgba(140, 236, 255, 0.22), 0 2px 6px rgba(0,0,0,0.08) inset;
   border: 1px solid rgba(255,255,255,0.06);
 }
 
@@ -500,7 +521,7 @@ body {
 
 .button:focus {
   outline: none;
-  box-shadow: 0 0 0 4px rgba(96,163,255,0.12);
+  box-shadow: 0 0 0 4px rgba(140,236,255,0.18);
   transform: translateY(-1px);
 }
 
@@ -768,6 +789,21 @@ body {
   appearance: auto;
 }
 .solid-field { padding: 4px 10px; background: transparent; border-color: transparent; }
+
+/* Storage breakdown rows */
+.storage-items { display: flex; flex-direction: column; gap: 6px; }
+.storage-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: rgba(255,255,255,.04);
+  border: 1px solid var(--line);
+}
+.storage-item-name { font-size: .82rem; font-weight: 600; color: var(--settings-text); }
+.storage-item-size { font-size: .8rem; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 
 /* Stats row : two rings side by side on one line */
 .set-row-stat { justify-content: center; }

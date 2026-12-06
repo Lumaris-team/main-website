@@ -330,6 +330,16 @@ function fallbackRenderer(a) {
   return { node, getAnswer: () => ({ text: node.querySelector("textarea").value }) };
 }
 
+// Mount a single activity component outside the full runner — used by learning
+// sessions whose questions carry an interactive "activity" payload.
+// Returns { node, getAnswer(), destroy? }.
+export function mountActivityComponent(a) {
+  const r = (RENDERERS[a?.component] || fallbackRenderer)(a || {});
+  const wrap = el(`<div class="ar-mount"></div>`);
+  wrap.appendChild(r.node);
+  return { node: wrap, getAnswer: r.getAnswer, destroy: r.destroy };
+}
+
 // ---------- Runner ----------
 // test: { lessonId, notation, maxMinutes, chapterName, onDone(res) } — simulation mode
 export function openActivityRunner(activities, { onClose, test } = {}) {

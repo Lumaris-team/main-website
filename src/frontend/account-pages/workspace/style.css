@@ -956,6 +956,35 @@ body {
 }
 .ws-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+/* AI provider chip — same pill language as .ws-chip, floats above the toast. */
+.ws-ai-prov {
+  position: fixed;
+  bottom: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6000;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  color: var(--accent);
+  background: rgba(16, 18, 32, .72);
+  border: 1px solid rgba(140, 236, 255, .3);
+  backdrop-filter: blur(16px) saturate(1.5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
+  animation: wsAiProvIn .25s ease;
+  pointer-events: none;
+}
+.ws-ai-prov[hidden] { display: none; }
+@keyframes wsAiProvIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(8px); }
+}
+
 /* ================= Responsive ================= */
 @media (max-width: 720px) {
   .ws-app { width: calc(100vw - 28px); padding: 24px 0 48px; }
@@ -990,7 +1019,7 @@ body {
 /* ================= Subject cards ================= */
 .ws-subjects {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
   gap: 14px;
 }
 
@@ -1138,6 +1167,15 @@ body {
 .ws-chapter-metric > span { color: var(--muted); font-size: .73rem; }
 .ws-chapter-metric strong { font-size: 1.55rem; font-variant-numeric: tabular-nums; }
 .ws-chapter-metric small { color: var(--muted); font-size: .72rem; }
+button.ws-chapter-metric {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .16s, transform .16s;
+}
+button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transform: translateY(-1px); }
+.ws-metric-flash strong { color: var(--accent); }
 .ws-metric-track { height: 3px; margin-top: 2px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .ws-metric-track span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 
@@ -1688,6 +1726,20 @@ body {
 }
 .ws-course-reader-empty { width: min(100%, 800px); margin: auto; text-align: center; }
 .ws-course-reader-empty p { color: var(--muted); }
+
+/* Manually imported source notes — discreet, collapsed by default */
+.ws-course-sources-bar { width: min(100%, 1000px); margin: 18px auto 0; text-align: center; }
+.ws-course-sources-bar .ws-inline-link { font-size: .8rem; color: var(--muted); }
+.ws-course-sources { width: min(100%, 1000px); margin: 10px auto 0; }
+.ws-course-sources-head {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: .74rem;
+  font-style: italic;
+}
+.ws-course-source-day { opacity: .72; }
+.ws-course-source-day h3 { color: var(--muted); font-size: 1rem; }
+.ws-course-source-day > div { font-size: .95rem; line-height: 1.7; }
 
 @media (max-width: 860px) {
   .ws-modal-form .ws-dgrid,
@@ -2764,6 +2816,36 @@ a.ws-linkchip:hover {
 .ws-ai-math, .ws-ai-math-block { font-family: "Cambria Math", "STIX Two Math", serif; }
 .ws-ai-math { white-space: normal; }
 .ws-ai-math-block { display: block; overflow-x: auto; padding: 8px 12px; text-align: center; }
+.ws-ai-math.katex-rendered, .ws-ai-math-block.katex-rendered { font-family: inherit; padding: 0; overflow: visible; }
+
+/* Pipe tables */
+.ws-ai-table { border-collapse: collapse; margin: 12px 0; font-size: .92em; width: auto; max-width: 100%; }
+.ws-ai-table th, .ws-ai-table td { border: 1px solid var(--line); padding: 7px 12px; text-align: left; vertical-align: top; }
+.ws-ai-table th { background: rgba(255, 255, 255, .045); color: var(--accent); font-weight: 650; white-space: nowrap; }
+.ws-ai-table td { color: var(--text); }
+.ws-ai-table tr:nth-child(even) td { background: rgba(255, 255, 255, .018); }
+
+/* ::: encadrés */
+.ws-ai-box { margin: 14px 0; padding: 13px 15px 11px; border-radius: 13px; border: 1px solid var(--line); background: rgba(255, 255, 255, .032); }
+.ws-ai-box-title { margin-bottom: 7px; font-size: .7rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.ws-ai-box > :first-child { margin-top: 0; }
+.ws-ai-box > :last-child { margin-bottom: 0; }
+.ws-ai-box-note, .ws-ai-box-retenir, .ws-ai-box-rappel { border-left: 3px solid var(--accent); }
+.ws-ai-box-note .ws-ai-box-title, .ws-ai-box-retenir .ws-ai-box-title, .ws-ai-box-rappel .ws-ai-box-title { color: var(--accent); }
+.ws-ai-box-important, .ws-ai-box-attention, .ws-ai-box-warning { border-left: 3px solid #fbbf24; }
+.ws-ai-box-important .ws-ai-box-title, .ws-ai-box-attention .ws-ai-box-title, .ws-ai-box-warning .ws-ai-box-title { color: #fbbf24; }
+.ws-ai-box-piege { border-left: 3px solid #fb7185; }
+.ws-ai-box-piege .ws-ai-box-title { color: #fb7185; }
+.ws-ai-box-exemple, .ws-ai-box-example, .ws-ai-box-astuce, .ws-ai-box-tip { border-left: 3px solid #6ee7a0; }
+.ws-ai-box-exemple .ws-ai-box-title, .ws-ai-box-example .ws-ai-box-title, .ws-ai-box-astuce .ws-ai-box-title, .ws-ai-box-tip .ws-ai-box-title { color: #6ee7a0; }
+.ws-ai-box-methode, .ws-ai-box-method, .ws-ai-box-etapes { border-left: 3px solid #c4b5fd; }
+.ws-ai-box-methode .ws-ai-box-title, .ws-ai-box-method .ws-ai-box-title, .ws-ai-box-etapes .ws-ai-box-title { color: #c4b5fd; }
+.ws-ai-box-formule, .ws-ai-box-formula, .ws-ai-box-calcul, .ws-ai-box-definition { border-left: 3px solid #60a5fa; }
+.ws-ai-box-formule .ws-ai-box-title, .ws-ai-box-formula .ws-ai-box-title, .ws-ai-box-calcul .ws-ai-box-title, .ws-ai-box-definition .ws-ai-box-title { color: #60a5fa; }
+.ws-ai-box-synthetise, .ws-ai-box-synthese, .ws-ai-box-resume, .ws-ai-box-summary, .ws-ai-box-core, .ws-ai-box-idee, .ws-ai-box-utile { border-left: 3px solid #f472b6; }
+.ws-ai-box-synthetise .ws-ai-box-title, .ws-ai-box-synthese .ws-ai-box-title, .ws-ai-box-resume .ws-ai-box-title, .ws-ai-box-summary .ws-ai-box-title, .ws-ai-box-core .ws-ai-box-title, .ws-ai-box-idee .ws-ai-box-title, .ws-ai-box-utile .ws-ai-box-title { color: #f472b6; }
+.ws-ai-box-question { border-style: dashed; }
+.ws-ai-box-question .ws-ai-box-title { color: var(--muted); }
 
 /* Interactive learn chat */
 .ct-chat { display: flex; flex-direction: column; gap: 12px; min-height: 320px; }
@@ -2911,6 +2993,13 @@ a.ws-linkchip:hover {
 .ct-learning-debrief p { grid-column: 1 / -1; margin: 0; font-size: .86rem; line-height: 1.5; }
 .ct-learning-meta { color: var(--accent); font-size: .8rem; }
 .ct-learning-progress { color: var(--muted); font-size: .78rem; }
+.ct-session-timer { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ct-session-timer.is-over { color: #f87171; }
+.ct-answer-json {
+  margin: 0; padding: 10px 12px; border-radius: 8px;
+  background: rgba(255,255,255,.04); border: 1px solid var(--line);
+  font-size: .8rem; overflow-x: auto; white-space: pre;
+}
 .ct-learning-question h3 { margin: 0; font-size: 1.05rem; line-height: 1.5; }
 .ct-learning-question textarea {
   width: 100%; min-height: 110px; resize: vertical; padding: 12px;
@@ -2923,6 +3012,19 @@ a.ws-linkchip:hover {
   background: var(--panel); white-space: pre-wrap; line-height: 1.55;
 }
 .ct-learning-debrief ul { margin: -8px 0 0; padding-left: 22px; color: var(--muted); }
+
+/* Question display formats (AI-generated) */
+.ct-q-bigtext .ct-q-kicker {
+  font-size: .72rem; font-weight: 700; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--accent); margin-bottom: 6px;
+}
+.ct-q-bigtext .ct-learning-question-text,
+.ct-q-bigtext .ws-ai-math, .ct-q-bigtext p {
+  font-size: 1.45rem !important; line-height: 1.45; font-weight: 600;
+}
+.ct-q-bigtext .ws-ai-box { font-size: 1rem !important; font-weight: 400; }
+.ct-q-img { max-width: 100%; border-radius: 12px; border: 1px solid var(--line); }
+.ar-mount { display: grid; gap: 10px; }
 
 /* ===== Rich task row: attribute chips + counters ===== */
 .ws-task-attrs {
