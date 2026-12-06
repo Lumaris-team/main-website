@@ -88,6 +88,73 @@ function looksLikeTable(lines) {
   return first.includes("|") && /^\|?[\s:|-]+\|?$/.test(sep) && sep.includes("-") && lines.slice(2).every((l) => l.includes("|"));
 }
 
+// Lists: - * + bullets, 1. ordered, - [ ] / - [x] checklists, 2-space nesting,
+// mixed with plain lines. Items are grouped into a tree by indent level.
+const LIST_RE = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+const TASK_RE = /^\[([ xX])\]\s+(.*)$/;
+
+function listTree(items) {
+  const roots = [];
+  const stack = [{ indent: -1, children: roots }];
+  for (const it of items) {
+    while (stack.length > 1 && it.indent <= stack[stack.length - 1].indent) stack.pop();
+    const node = { text: it.text, ordered: it.ordered, task: it.task, children: [] };
+    stack[stack.length - 1].children.push(node);
+    stack.push({ indent: it.indent, children: node.children });
+  }
+  return roots;
+}
+
+function renderListNodes(nodes) {
+  let html = "";
+  let i = 0;
+  while (i < nodes.length) {
+    const ordered = nodes[i].ordered;
+    const group = [];
+    while (i < nodes.length && nodes[i].ordered === ordered) { group.push(nodes[i]); i++; }
+    const tag = ordered ? "ol" : "ul";
+    html += `<${tag}>${group.map((n) =>
+      `<li>${n.task != null ? `<input type="checkbox" class="ws-ai-task" ${n.task === "x" ? "checked" : ""} disabled>` : ""}${renderInline(n.text)}${n.children.length ? renderListNodes(n.children) : ""}</li>`
+    ).join("")}</${tag}>`;
+  }
+  return html;
+}
+
+// Renders a block line-by-line: consecutive list markers become (possibly
+// nested) lists, other lines become paragraphs. Returns null when the block
+// contains no list marker at all.
+function renderMixedLines(lines) {
+  if (!lines.some((line) => LIST_RE.test(line))) return null;
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (LIST_RE.test(lines[i])) {
+      const items = [];
+      while (i < lines.length) {
+        const m = lines[i].match(LIST_RE);
+        if (!m) break;
+        let text = m[3];
+        let task = null;
+        const t = text.match(TASK_RE);
+        if (t) { task = t[1].toLowerCase(); text = t[2]; }
+        items.push({
+          indent: m[1].replace(/\t/g, "  ").length,
+          text,
+          ordered: /\d/.test(m[2][0]),
+          task,
+        });
+        i++;
+      }
+      out.push(renderListNodes(listTree(items)));
+    } else {
+      const run = [];
+      while (i < lines.length && !LIST_RE.test(lines[i])) { run.push(lines[i]); i++; }
+      out.push(`<p>${run.map(renderInline).join("<br>")}</p>`);
+    }
+  }
+  return out.join("");
+}
+
 function renderBlock(block, specials) {
   const text = block.trim();
   if (!text) return "";
@@ -98,6 +165,12 @@ function renderBlock(block, specials) {
   }
 
   const lines = text.split("\n").filter((line) => line.trim());
+
+  // Thematic break: --- / *** / ___ alone on its own line.
+  if (lines.length === 1 && /^\s{0,3}((-[ \t]*){3,}|(\*[ \t]*){3,}|(_[ \t]*){3,})$/.test(lines[0])) {
+    return `<hr class="ws-ai-hr">`;
+  }
+
   const heading = lines.length === 1 ? lines[0].match(/^(#{1,4})\s+(.*)$/) : null;
   if (heading) {
     const level = Math.min(heading[1].length + 1, 5);
@@ -109,15 +182,13 @@ function renderBlock(block, specials) {
     if (table) return table;
   }
 
-  if (lines.every((line) => /^\s*[-*+] /.test(line))) {
-    return `<ul>${lines.map((line) => `<li>${renderInline(line.replace(/^\s*[-*+] /, ""))}</li>`).join("")}</ul>`;
-  }
-  if (lines.every((line) => /^\s*\d+[.)] /.test(line))) {
-    return `<ol>${lines.map((line) => `<li>${renderInline(line.replace(/^\s*\d+[.)] /, ""))}</li>`).join("")}</ol>`;
-  }
   if (lines.every((line) => /^\s*> ?/.test(line))) {
     return `<blockquote>${lines.map((line) => renderInline(line.replace(/^\s*> ?/, ""))).join("<br>")}</blockquote>`;
   }
+
+  const mixed = renderMixedLines(lines);
+  if (mixed) return mixed;
+
   return `<p>${lines.map(renderInline).join("<br>")}</p>`;
 }
 

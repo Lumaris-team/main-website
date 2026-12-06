@@ -45,10 +45,45 @@ async function listMarks() {
   return (data?.resp ?? data)?.marks || [];
 }
 
+// Cold-session fallback: rebuild the {periode: {matiere: [notes]}} grades
+// shape from the ed_marks mirror (source='ed') kept in school_data, so the
+// notes view still renders the last synced grades instead of nothing.
+function gradesFromSnapshot(cached) {
+  const marks = Array.isArray(cached?.marks) ? cached.marks : [];
+  if (!marks.length) return null;
+  const out = {};
+  for (const p of PERIOD_ORDER) out[p] = {};
+  for (const m of marks) {
+    const p = PERIOD_ORDER.includes(m.periode) ? m.periode : "annee";
+    const matiere = String(m.matiere || "Sans matière").trim() || "Sans matière";
+    (out[p][matiere] ||= []).push({
+      titre: m.titre,
+      note: m.note,
+      noteSur: m.note_sur,
+      coefficient: m.coefficient,
+      moyenne: m.classe_moyenne,
+      min: m.classe_min,
+      max: m.classe_max,
+      date: m.date,
+      dateSaisie: m.date_saisie,
+      commentaire: m.commentaire,
+    });
+  }
+  return out;
+}
+
 async function fetchAll(force = false) {
   if (!force && cache && Date.now() - cache.ts < CACHE_TTL) return cache;
   const [grades, marks] = await Promise.all([
-    apiEd("grades", { headers: { filter: "true" } }).catch((e) => ({ __error: e.message })),
+    apiEd("grades", { headers: { filter: "true" } })
+      .then((r) => {
+        if (!r?.ed_session_cold) return r;
+        const g = gradesFromSnapshot(r.cached);
+        return g
+          ? { ...g, __stale: r.cached?.snapshot_at || true }
+          : { __error: "Session ÉcoleDirecte expirée — aucune note synchronisée en base." };
+      })
+      .catch((e) => ({ __error: e.message })),
     listMarks().catch((e) => ({ __error: e.message })),
   ]);
   cache = { grades, marks, ts: Date.now() };
@@ -357,8 +392,10 @@ export async function renderNotes(query = "") {
 
     const edError = data?.grades?.__error;
     const marksError = Array.isArray(data?.marks) ? null : data?.marks?.__error;
+    const staleAt = data?.grades?.__stale;
     const warnings = [
       edError ? `<div class="ws-note-warn">ÉcoleDirecte indisponible : ${esc(edError)}</div>` : "",
+      staleAt ? `<div class="ws-note-warn">ÉcoleDirecte hors ligne — notes synchronisées du ${esc(staleAt === true ? "dernier import" : fmtDate(staleAt))}. Reconnecte-toi pour actualiser.</div>` : "",
       marksError ? `<div class="ws-note-warn">Notes manuelles indisponibles : ${esc(marksError)}</div>` : "",
     ].join("");
 

@@ -11,6 +11,14 @@ import {
   REVIEW_CATEGORIES, startReviewMethod,
   examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks, EXAM_PHASES,
 } from "./chapter-tools.js";
+import {
+  openMindMap, openChapterDiagram, chapterDiagramCard,
+  refreshChapterVisuals, setVisualsApi,
+} from "./chapter-visuals.js";
+import {
+  chapterLexicon, hasLexicon, openChapterDefinitions, setDefinitionsApi,
+} from "./chapter-definitions.js";
+import { openChapterExport } from "./chapter-export.js";
 import { renderTimetable, edtStats, apiEd, prefetchTimetable } from "./timetable.js";
 import { renderNotes, notesStats, setKnownSubjects, prefetchNotes } from "./notes.js";
 import { initDatePicker, setDayHeat, lumarisDateField, refreshDatePickerLabels, selectDate } from "./date-picker.js";
@@ -97,6 +105,13 @@ setChapterApi({
       },
     });
   },
+});
+setVisualsApi({ apiLearning, toast });
+setDefinitionsApi({
+  apiLearning,
+  toast,
+  reload: () => loadAll(),
+  getChapter: (id) => state.chapters.find((c) => Number(c.lesson_id) === Number(id)),
 });
 
 // Persist a finished test simulation into chapters.tests_results.
@@ -196,6 +211,19 @@ const LINKED_ACTIONS = [
   { value: "edit", label: "Modifier le cours" },
   { value: "eval", label: "Évaluation" },
 ];
+
+// Learning-session methods (REVIEW_CATEGORIES) that a task can launch directly.
+const LEARN_METHOD_OPTIONS = REVIEW_CATEGORIES.flatMap((cat) =>
+  cat.methods.map((m) => ({
+    value: m.key,
+    label: `${cat.title.replace(/^\d+\s*·\s*/, "")} — ${m.label}`,
+  }))
+);
+const learnMethodDef = (key) => {
+  const k = String(key || "");
+  if (!k) return null;
+  return REVIEW_CATEGORIES.flatMap((c) => c.methods.map((m) => ({ ...m, category: c.title.replace(/^\d+\s*·\s*/, "") }))).find((m) => m.key === k) || null;
+};
 
 // ================= Field definitions =================
 // type: text | textarea | number | chips | toggle | list | lines | datetime | date
@@ -323,6 +351,7 @@ const TASK_SECTIONS = [
       { key: "chapter_part_id", label: "Partie du chapitre", type: "number", scope: "school" },
       { key: "linked_action", label: "Action chapitre liée", type: "chips", options: LINKED_ACTIONS, scope: "school" },
       { key: "methods_id", label: "Méthode", type: "chips", optionsFrom: "methods_id" },
+      { key: "learn_method", label: "Méthode d’apprentissage", type: "chips", options: LEARN_METHOD_OPTIONS, scope: "school" },
       { key: "priority_id", label: "Priorité", type: "chips", optionsFrom: "priority_id" },
       { key: "attention_level_id", label: "Attention", type: "chips", optionsFrom: "attention_level_id" },
       { key: "flags_id", label: "Drapeau", type: "chips", optionsFrom: "flags_id" },
@@ -1855,6 +1884,10 @@ function chapterIcon(name) {
     sparkle: '<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/><path d="m19 14 1 2.5 2.5 1-2.5 1L19 21l-1-2.5-2.5-1 2.5-1z"/>',
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/>',
     arrow: '<path d="M7 17 17 7M7 7h10v10"/>',
+    mindmap: '<circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="19" r="2.2"/><circle cx="19" cy="19" r="2.2"/><path d="M12 7.2v3.8M10.6 8.8 6.6 16.8M13.4 8.8l3.8 8M7.2 19h9.6"/>',
+    diagram: '<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M6.5 10v4a2 2 0 0 0 2 2h5.5v-3.5"/><path d="M14 8.5V10a2 2 0 0 1-2 2"/>',
+    definitions: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/><path d="M9 8h7M9 12h5"/>',
+    export: '<path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5"/><path d="M4 17v2.5A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5V17"/>',
   };
   return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name] || paths.sparkle}</svg>`;
 }
@@ -1974,6 +2007,16 @@ function chapterDashboardHTML(chapter) {
                 ${chapterActionHTML("course", "sparkle", "Construire le cours", "Organiser et compléter le contenu")}
                 ${chapterActionHTML("flashcards", "cards", "Générer des flashcards", "Créer les cartes à partir du cours")}
                 ${chapterActionHTML("activities", "quiz", "Générer des exercices", "Créer quiz et activités")}
+                ${chapterActionHTML("export", "export", "Exporter", "Cours, visuels, lexique, exercices en PNG/JPG/PDF/DOCX")}
+              </div>
+            </div>
+            <div class="ws-course-tools">
+              <span class="ws-dashboard-eyebrow">VISUALISATIONS</span>
+              <div class="ws-course-tools-grid">
+                ${chapterActionHTML("mindmap", "mindmap", "Carte mentale", chapter.mind_card ? "Schéma arborescent du chapitre" : "Générée avec le cours")}
+                ${chapterActionHTML("diagram", "diagram", "Schéma animé", chapter.diagram ? "Diagramme du chapitre" : "Généré avec le cours")}
+                ${hasLexicon(chapter) ? chapterActionHTML("definitions", "definitions", "Lexique", `${chapterLexicon(chapter).total} termes, notions et traductions`) : ""}
+                ${chapterActionHTML("visuals-refresh", "sparkle", "Régénérer les visuels", "Carte mentale + schéma + lexique")}
               </div>
             </div>
           </section>
@@ -2058,8 +2101,17 @@ function openChapterCourse(chapter) {
           </div>
           <button class="ws-icon-btn" type="button" data-close aria-label="Fermer le cours">✕</button>
         </header>
-        <div class="ws-modal-body ws-course-reader-body">${courseHTML}${sourcesHTML}</div>
-        <footer class="ws-modal-foot"><span>Lecture du cours</span><button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer</button></footer>
+        <div class="ws-modal-body ws-course-reader-body">${courseHTML}${chapterDiagramCard(chapter)}${sourcesHTML}</div>
+        <footer class="ws-modal-foot">
+          <span>Lecture du cours</span>
+          <span class="ws-course-reader-actions">
+            <button class="ws-btn ws-btn-ghost" type="button" data-mindmap>Carte mentale</button>
+            <button class="ws-btn ws-btn-ghost" type="button" data-diagram>Schéma</button>
+            ${hasLexicon(chapter) ? `<button class="ws-btn ws-btn-ghost" type="button" data-definitions>Lexique (${chapterLexicon(chapter).total})</button>` : ""}
+            <button class="ws-btn ws-btn-ghost" type="button" data-export>Exporter</button>
+          </span>
+          <button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer</button>
+        </footer>
       </section>
     </div>`;
   const close = () => { root.hidden = true; root.innerHTML = ""; };
@@ -2068,6 +2120,14 @@ function openChapterCourse(chapter) {
     if (event.target.classList.contains("ws-modal-backdrop")) close();
   });
   root.querySelector("[data-generate-course]")?.addEventListener("click", () => onChapterTool("course", chapter));
+  root.querySelector("[data-mindmap]")?.addEventListener("click", () => openMindMap(chapter));
+  root.querySelector("[data-diagram]")?.addEventListener("click", () => openChapterDiagram(chapter));
+  root.querySelector("[data-definitions]")?.addEventListener("click", () => openChapterDefinitions(chapter));
+  root.querySelector("[data-export]")?.addEventListener("click", () => openChapterExport(chapter, {
+    courseEntries: chapterCourseEntries(chapter),
+    subjectName: subject?.subject_name || "",
+    toast,
+  }));
   const sourcesBox = root.querySelector("[data-sources]");
   const sourcesToggle = root.querySelector("[data-sources-toggle]");
   sourcesToggle?.addEventListener("click", () => {
@@ -2160,18 +2220,31 @@ function renderDetail() {
     });
     return;
   }
-  if (sel.kind === "task" && row.chapter_id && row.linked_action) {
-    const ch = state.chapters.find((c) => String(c.lesson_id) === String(row.chapter_id));
-    const act = LINKED_ACTIONS.find((a) => a.value === row.linked_action);
-    html += `
+  if (sel.kind === "task" && !cfg.isTrash) {
+    const ch = row.chapter_id ? state.chapters.find((c) => String(c.lesson_id) === String(row.chapter_id)) : null;
+    const subj = row.subject_id ? state.subjects.find((x) => String(x.subject_id) === String(row.subject_id)) : null;
+    const lm = learnMethodDef(row.learn_method);
+    const act = row.linked_action ? LINKED_ACTIONS.find((a) => a.value === row.linked_action) : null;
+    if (ch || subj || lm || act) {
+      const precise = ch && lm;
+      html += `
       <div class="ws-dsec">
-        <h3>Action liée</h3>
+        <h3>Lien d’apprentissage</h3>
         <div class="ws-dsec-body"><div class="ws-dsec-in">
         <div class="ws-tools">
-          <button class="ws-btn ws-btn-primary" type="button" data-linked-action ${ch ? "" : "disabled"}>${esc(act?.label || row.linked_action)}${ch ? ` — ${esc(ch.lesson_name || "chapter")}` : " (chapitre introuvable)"}</button>
+          ${precise ? `<button class="ws-btn ws-btn-primary" type="button" data-task-launch>▶ ${esc(lm.label)} — ${esc(ch.lesson_name || "chapitre")}</button>` : ""}
+          ${ch ? `<button class="ws-btn ws-btn-ghost" type="button" data-goto-chapter>Ouvrir le chapitre — ${esc(ch.lesson_name || "chapitre")}</button>` : ""}
+          ${!ch && subj ? `<button class="ws-btn ws-btn-ghost" type="button" data-goto-subject>Ouvrir la matière — ${esc(subj.subject_name || "matière")}</button>` : ""}
+          ${act && ch ? `<button class="ws-btn ws-btn-ghost" type="button" data-linked-action>${esc(act.label)} — ${esc(ch.lesson_name || "chapitre")}</button>` : ""}
         </div>
-        <p class="ws-tools-hint">Exécute cet outil chapitre sur le chapitre lié.</p></div></div>
+        <p class="ws-tools-hint">${precise
+          ? "Lance directement la séance avec la méthode choisie — la tâche sera cochée automatiquement à l'enregistrement."
+          : ch ? "Ouvre le chapitre lié pour choisir une méthode ou un outil."
+          : subj ? "Ouvre la matière liée pour choisir un chapitre."
+          : "Choisis une méthode ou un chapitre pour rendre cette tâche lançable."}</p>
+        </div></div>
       </div>`;
+    }
   }
   if (sel.kind === "task" && !cfg.isTrash) {
     const parent = taskEntry(row.parenttasks_id);
@@ -2270,9 +2343,31 @@ function renderDetail() {
       }
     });
   });
+  wrap.querySelector("[data-task-launch]")?.addEventListener("click", () => {
+    const ch = state.chapters.find((c) => String(c.lesson_id) === String(row.chapter_id));
+    const lm = learnMethodDef(row.learn_method);
+    if (ch && lm) startReviewMethod(ch, lm.key, { task_id: Number(row.task_id) });
+  });
+  wrap.querySelector("[data-goto-chapter]")?.addEventListener("click", () => {
+    const ch = state.chapters.find((c) => String(c.lesson_id) === String(row.chapter_id));
+    if (!ch) return;
+    const s = state.subjects.find((x) => String(x.subject_id) === String(ch.subject_id));
+    if (s) { state.currentSubject = s; state.view = "subject"; state.template = null; }
+    renderAll();
+    openDetail({ kind: "chapter", row: { ...ch } });
+  });
+  wrap.querySelector("[data-goto-subject]")?.addEventListener("click", () => {
+    const subj = state.subjects.find((x) => String(x.subject_id) === String(row.subject_id));
+    if (!subj) return;
+    state.currentSubject = subj;
+    state.view = "subject";
+    state.template = null;
+    closeDetail();
+    renderAll();
+  });
   wrap.querySelector("[data-linked-action]")?.addEventListener("click", () => {
     const ch = state.chapters.find((c) => String(c.lesson_id) === String(row.chapter_id));
-    if (ch) onChapterTool(row.linked_action, ch);
+    if (ch && row.linked_action) onChapterTool(row.linked_action, ch);
   });
 }
 
@@ -2896,7 +2991,30 @@ async function openHomeworkSuggestions() {
     body.innerHTML = `<div class="ws-suggest-empty">Impossible de charger les devoirs (${esc(e.message || "Erreur")}).</div>`;
     return;
   }
-  const byDate = resp?.data && typeof resp.data === "object" ? resp.data : {};
+  let byDate = resp?.data && typeof resp.data === "object" ? resp.data : {};
+  let staleNote = "";
+  if (resp?.ed_session_cold) {
+    // Session froide : reconstruire la liste depuis le dernier snapshot D1
+    // (payload brut de la dernière importation navigateur, sinon la table
+    // homeworks remplie par le cron).
+    const cached = resp?.cached;
+    const rawHw = cached?.payloads?.homeworks?.data;
+    if (rawHw && typeof rawHw === "object") {
+      byDate = rawHw;
+    } else if (Array.isArray(cached?.homeworks) && cached.homeworks.length) {
+      byDate = {};
+      for (const row of cached.homeworks) {
+        if (row.deleted) continue;
+        let devoir = null;
+        try { devoir = row.raw ? JSON.parse(row.raw) : { titre: row.title, matiere: { libelle: row.subject }, fait: row.done }; } catch { devoir = { titre: row.title }; }
+        const day = String(row.date || "").slice(0, 10);
+        if (!day) continue;
+        (byDate[day] ||= []).push(devoir);
+      }
+    }
+    const when = cached?.snapshot_at ? new Date(cached.snapshot_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "";
+    staleNote = `<p class="edc-note" style="margin:0 0 10px">ÉcoleDirecte hors ligne — devoirs du ${esc(when || "dernier import")}. Reconnecte-toi pour actualiser.</p>`;
+  }
   const items = [];
   for (const [date, list] of Object.entries(byDate)) {
     if (!Array.isArray(list)) continue;
@@ -2908,10 +3026,10 @@ async function openHomeworkSuggestions() {
   }
   items.sort((a, b) => a.date.localeCompare(b.date));
   if (!items.length) {
-    body.innerHTML = `<div class="ws-suggest-empty">Aucun devoir en attente.</div>`;
+    body.innerHTML = `${staleNote}<div class="ws-suggest-empty">Aucun devoir en attente.</div>`;
     return;
   }
-  body.innerHTML = `<div class="ws-suggest-list">${items.map((it, i) => `
+  body.innerHTML = `${staleNote}<div class="ws-suggest-list">${items.map((it, i) => `
     <button class="ws-suggest-item" type="button" data-i="${i}">
       <span class="ws-suggest-date">${esc(fmtFilterDay(it.date))}</span>
       <span class="ws-suggest-body">
@@ -3430,7 +3548,10 @@ function onChapterTool(tool, chapter) {
       minutes: estimateMinutes(chapter, "course"),
       detail: "Le cours est construit par étapes à partir du contenu du chapitre.",
       confirmLabel: "Générer le cours",
-      onGo: () => runCourseGeneration(lessonId),
+      onGo: async () => {
+        const concepts = await askKeyConcepts();
+        await runCourseGeneration(lessonId, concepts);
+      },
     });
   }
   if (tool === "flashcards") {
@@ -3472,6 +3593,33 @@ function onChapterTool(tool, chapter) {
   if (tool === "edit") return openEntityModal("chapter", lessonId, chapter);
   if (tool === "editai") return openEditCourseModal(chapter);
   if (tool === "eval") return toggleEvaluation(chapter);
+  if (tool === "mindmap") return openMindMap(chapter);
+  if (tool === "diagram") return openChapterDiagram(chapter);
+  if (tool === "definitions") return openChapterDefinitions(chapter);
+  if (tool === "export") return openChapterExport(chapter, {
+    courseEntries: chapterCourseEntries(chapter),
+    subjectName: state.subjects.find((x) => String(x.subject_id) === String(chapter.subject_id))?.subject_name || "",
+    toast,
+  });
+  if (tool === "visuals-refresh") {
+    return confirmGenerate({
+      title: "Régénérer les visuels",
+      minutes: 1,
+      detail: "Carte mentale, schéma animé et lexique (définitions, notions, traductions) recréés par l'IA à partir du cours actuel.",
+      confirmLabel: "Régénérer",
+      onGo: async () => {
+        toast("Génération des visuels en cours…");
+        try {
+          await refreshChapterVisuals(lessonId);
+          await apiLearning("chapter-definitions", { lesson_id: lessonId }).catch(() => null);
+          toast("✓ Visuels et lexique régénérés");
+          await loadAll();
+        } catch (e) {
+          toast(`Visuels : ${e.message}`);
+        }
+      },
+    });
+  }
 }
 
 // ---------- Course generation (resumable, section by section) ----------
@@ -3510,7 +3658,36 @@ function openGenModal(title) {
   };
 }
 
-async function runCourseGeneration(lessonId) {
+// Ask for optional "notions importantes" before building the course plan.
+function askKeyConcepts() {
+  return new Promise((resolve) => {
+    const root = $("#modalRoot");
+    root.hidden = false;
+    root.innerHTML = `
+      <div class="ws-modal-backdrop">
+        <div class="ws-modal" role="dialog" aria-modal="true" aria-label="Notions importantes">
+          <div class="ws-modal-head"><h2>Notions importantes</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
+          <div class="ws-modal-body">
+            <p class="cd-hint" style="margin-bottom:12px">Notions que tu veux absolument voir traitées en priorité dans le cours (séparées par des virgules ou des retours à la ligne). Laisse vide pour tout couvrir équitablement.</p>
+            <textarea class="cd-concepts" rows="4" placeholder="ex. mitose, adn polymérase, réplication semi-conservative…"></textarea>
+          </div>
+          <div class="ws-modal-foot">
+            <button class="ws-btn ws-btn-ghost" type="button" data-skip>Passer</button>
+            <button class="ws-btn ws-btn-primary" type="button" data-go>Continuer</button>
+          </div>
+        </div>
+      </div>`;
+    const close = (value) => { root.hidden = true; root.innerHTML = ""; resolve(value); };
+    root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => close("")));
+    root.querySelector("[data-skip]")?.addEventListener("click", () => close(""));
+    root.querySelector("[data-go]")?.addEventListener("click", () => {
+      close(root.querySelector(".cd-concepts")?.value || "");
+    });
+    root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(""); });
+  });
+}
+
+async function runCourseGeneration(lessonId, keyConcepts = "") {
   const modal = openGenModal("Génération du cours…");
   try {
     // Resume an unfinished job if one exists
@@ -3523,7 +3700,10 @@ async function runCourseGeneration(lessonId) {
       modal.setStatus("Reprise de la génération précédente…");
     } else {
       modal.setStatus("Planification du plan du cours…");
-      const plan = await apiLearning("course-plan", { lesson_id: lessonId });
+      const plan = await apiLearning("course-plan", {
+        lesson_id: lessonId,
+        ...(String(keyConcepts || "").trim() ? { key_concepts: String(keyConcepts).trim() } : {}),
+      });
       jobId = plan.job_id; outline = plan.outline; done = outline.map(() => false);
     }
     modal.setSections(outline, done);

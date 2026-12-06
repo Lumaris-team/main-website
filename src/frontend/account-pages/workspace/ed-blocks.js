@@ -155,6 +155,7 @@ async function fetchTimedetable() {
   const promise = apiEd("timetable", { headers: { filter: "true" } })
     .then((resp) => {
       if (resp?.qcm_required) throw new Error(`Vérification ED requise : « ${resp.question || "?"} »`);
+      if (resp?.ed_session_cold) throw new Error("Session ÉcoleDirecte froide — reconnecte-toi.");
       return resp;
     })
     .catch((e) => { presetCache.delete(key); throw e; });
@@ -166,7 +167,9 @@ async function fetchHomeworks() {
   const key = "__hw";
   const hit = presetCache.get(key);
   if (hit && Date.now() - hit.ts < CACHE_TTL) return hit.promise;
-  const promise = apiEd("homeworks", { headers: { filter: "true" } }).catch((e) => { presetCache.delete(key); throw e; });
+  const promise = apiEd("homeworks", { headers: { filter: "true" } })
+    .then((resp) => { if (resp?.ed_session_cold) throw new Error("Session ÉcoleDirecte froide — reconnecte-toi."); return resp; })
+    .catch((e) => { presetCache.delete(key); throw e; });
   presetCache.set(key, { ts: Date.now(), promise });
   return promise;
 }
@@ -175,7 +178,9 @@ async function fetchGrades() {
   const key = "__grades";
   const hit = presetCache.get(key);
   if (hit && Date.now() - hit.ts < CACHE_TTL) return hit.promise;
-  const promise = apiEd("grades", { headers: { filter: "true" } }).catch((e) => { presetCache.delete(key); throw e; });
+  const promise = apiEd("grades", { headers: { filter: "true" } })
+    .then((resp) => { if (resp?.ed_session_cold) throw new Error("Session ÉcoleDirecte froide — reconnecte-toi."); return resp; })
+    .catch((e) => { presetCache.delete(key); throw e; });
   presetCache.set(key, { ts: Date.now(), promise });
   return promise;
 }

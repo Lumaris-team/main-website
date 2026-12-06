@@ -24,15 +24,80 @@ function todayDayKey() {
 }
 
 // ---------- API ----------
-export async function apiEd(subpath, { method = "GET", body, headers = {} } = {}) {
+// When the ED session is cold (GTK blocked from Worker IPs), apiEd intercepts
+// the response, opens the GTK-paste modal, and retries once after a
+// successful reconnect — callers never see the cold state.
+async function apiEdOnce(subpath, opts) {
   const res = await authedFetch(`/api/ed/${subpath}`, {
-    method,
-    headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...headers },
-    ...(body ? { body: JSON.stringify(body) } : {}),
+    method: opts?.method || "GET",
+    headers: { ...(opts?.body ? { "Content-Type": "application/json" } : {}), ...(opts?.headers || {}) },
+    ...(opts?.body ? { body: JSON.stringify(opts.body) } : {}),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
   return data?.resp ?? data;
+}
+
+export async function apiEd(subpath, opts = {}) {
+  const data = await apiEdOnce(subpath, opts);
+  const { isEdCold, openEdConnectModal } = await import("./ed-connect.js");
+  if (!isEdCold(data)) return data;
+  // Cold session: never block the caller — the response carries `cached`
+  // (last-known D1 snapshot) and the reconnect modal opens once per page
+  // load as a gentle nudge.
+  if (!window.__edReconnectShown) {
+    window.__edReconnectShown = true;
+    openEdConnectModal({
+      onDone: () => { window.__edReconnectShown = false; },
+      onCancel: () => { window.__edReconnectShown = false; },
+    });
+  }
+  return data;
+}
+
+// Rebuilds the {semaineA, semaineB} week grids from the raw
+// emploidutemps.awp payload captured in the last browser-driven ED import
+// (school_data.ed_imports). Returns null when no usable snapshot exists.
+function cachedTimetableWeeks(cached) {
+  const at = cached?.timetable_at || cached?.snapshot_at || null;
+  // 1) Last processed grids persisted by the worker (ed_timetable).
+  const direct = cached?.timetable;
+  if (direct?.semaineA && direct?.semaineB) {
+    return { semaineA: direct.semaineA, semaineB: direct.semaineB, _cached_at: at };
+  }
+  // 2) Raw course list — from ed_timetable ({raw:[…]}) or the last browser
+  //    import payload (school_data.ed_imports → payloads.timetable).
+  const payload = direct?.raw ? { data: direct.raw }
+    : Array.isArray(direct) ? { data: direct }
+    : direct?.data ? direct
+    : cached?.payloads?.timetable;
+  const raw = payload?.data ?? payload?.json?.data;
+  const courses = Array.isArray(raw) ? raw : (Array.isArray(raw?.cours) ? raw.cours : null);
+  if (!courses?.length) return null;
+
+  const DAY_INDEX = { 1: "lundi", 2: "mardi", 3: "mercredi", 4: "jeudi", 5: "vendredi", 6: "samedi" };
+  const out = { semaineA: {}, semaineB: {}, _cached_at: at };
+  for (const w of ["semaineA", "semaineB"]) for (const d of DAY_ORDER) out[w][d] = [];
+
+  const now = new Date();
+  const dow = now.getDay() === 0 ? 7 : now.getDay(); // lundi=1 … dimanche=7
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - dow + 1);
+  monday.setHours(0, 0, 0, 0);
+  const weekStart = [monday, new Date(monday.getTime() + 7 * 86400000)];
+
+  for (const c of courses) {
+    const start = c?.horaireDebut ?? c?.start;
+    if (!start) continue;
+    const d = new Date(start);
+    if (Number.isNaN(d.getTime())) continue;
+    const dayName = DAY_INDEX[d.getDay()];
+    if (!dayName) continue;
+    const weekIdx = d >= weekStart[1] ? 1 : d >= weekStart[0] ? 0 : -1;
+    if (weekIdx === -1) continue;
+    out[weekIdx === 0 ? "semaineA" : "semaineB"][dayName].push(c);
+  }
+  return out;
 }
 
 async function fetchTimetable() {
@@ -41,6 +106,11 @@ async function fetchTimetable() {
     // Should not happen: the worker auto-answers the QCM from its secrets.
     // Reaching this means the question wasn't recognized — surface it.
     throw new Error(`Vérification ÉcoleDirecte requise : « ${resp.question || "question inconnue"} »`);
+  }
+  if (resp?.ed_session_cold) {
+    const cached = cachedTimetableWeeks(resp.cached);
+    if (cached) return cached;
+    throw new Error("ÉcoleDirecte hors ligne — reconnecte-toi pour voir l'emploi du temps.");
   }
   if (resp?.timetable?.json || resp?.ok === false) {
     throw new Error(resp?.error || "Réponse ÉcoleDirecte invalide");
@@ -129,8 +199,12 @@ export async function renderTimetable() {
       view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">✦</div><p class="ws-empty-title">Aucun cours</p><p class="ws-empty-sub">ÉcoleDirecte n'a renvoyé aucun créneau pour les deux prochaines semaines.</p></div>`;
       return;
     }
+    const staleNote = data._cached_at
+      ? `<p class="ws-tt-stale">Données ÉcoleDirecte du ${esc(new Date(data._cached_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }))} — session expirée, reconnecte-toi pour actualiser.</p>`
+      : "";
     view.innerHTML = `
       <div class="ws-tt">
+        ${staleNote}
         <section class="ws-tt-week">
           <h3 class="ws-tt-week-title">Cette semaine</h3>
           ${weekGrid(data.semaineA, true)}
