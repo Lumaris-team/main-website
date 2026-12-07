@@ -395,7 +395,7 @@ export async function renderNotes(query = "") {
     const staleAt = data?.grades?.__stale;
     const warnings = [
       edError ? `<div class="ws-note-warn">ÉcoleDirecte indisponible : ${esc(edError)}</div>` : "",
-      staleAt ? `<div class="ws-note-warn">ÉcoleDirecte hors ligne — notes synchronisées du ${esc(staleAt === true ? "dernier import" : fmtDate(staleAt))}. Reconnecte-toi pour actualiser.</div>` : "",
+      staleAt ? `<div class="ws-note-warn">ÉcoleDirecte hors ligne — notes synchronisées du ${esc(staleAt === true ? "dernier import" : fmtDate(staleAt))}. <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" id="notesEdReconnect">Reconnecter ÉcoleDirecte</button></div>` : "",
       marksError ? `<div class="ws-note-warn">Notes manuelles indisponibles : ${esc(marksError)}</div>` : "",
     ].join("");
 
@@ -448,6 +448,12 @@ function bindNotesView(view, data) {
   });
 
   view.querySelector("#noteAdd")?.addEventListener("click", () => openMarkModal(null, data));
+  view.querySelector("#notesEdReconnect")?.addEventListener("click", async () => {
+    const { openEdConnectModal } = await import("./ed-connect.js");
+    openEdConnectModal({
+      onDone: () => { cache = null; renderNotes().catch(() => {}); },
+    });
+  });
   view.querySelectorAll("[data-note-edit]").forEach((b) => {
     b.addEventListener("click", () => {
       const mark = (Array.isArray(data?.marks) ? data.marks : []).find((m) => String(m.mark_id) === b.dataset.noteEdit);

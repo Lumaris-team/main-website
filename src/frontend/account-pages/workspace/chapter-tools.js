@@ -2004,3 +2004,73 @@ export function openExamPlan(chapter) {
     },
   });
 }
+
+// ---------- Évaluations à venir (chapters.evaluations — JSON array) ----------
+// Chaque éval : {id, date: "YYYY-MM-DD", title, coefficient, notes}.
+// La date la plus proche alimente automatiquement chapters.tests_date.
+
+function evalsOf(chapter) {
+  const p = parseJSONField(chapter?.evaluations, []);
+  return (Array.isArray(p) ? p : []).filter((e) => e && e.date);
+}
+
+function evalRowHTML(e) {
+  return `
+    <div class="ct-eval-row" data-row>
+      ${lumarisDateField({ id: "", value: e.date || "", mode: "date", inputClass: "ct-eval-date" })}
+      <input type="text" class="ct-eval-title" value="${esc(e.title || "")}" placeholder="Titre (ex. Contrôle 1, Oral…)">
+      <input type="text" class="ct-eval-coef" value="${esc(e.coefficient || "")}" placeholder="Coef." title="Coefficient">
+      <input type="text" class="ct-eval-notes" value="${esc(e.notes || "")}" placeholder="Notes (sujet, attentes…)">
+      <button class="ws-icon-btn" type="button" data-row-del title="Supprimer l'évaluation">✕</button>
+    </div>`;
+}
+
+export function openChapterEvaluations(chapter) {
+  const evals = evalsOf(chapter).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  openModal({
+    title: `Évaluations à venir — ${chapter.lesson_name || "chapitre"}`,
+    wide: true,
+    body: `
+      <div class="ct-evals">
+        <p class="ct-note">Toutes les épreuves planifiées pour ce chapitre. La plus proche alimente « Prochain test » automatiquement.</p>
+        <div class="ct-eval-list" data-rows>${evals.map(evalRowHTML).join("")}</div>
+        <button class="ws-btn ws-btn-ghost" type="button" data-add-row>＋ Ajouter une évaluation</button>
+      </div>`,
+    foot: `
+      <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
+      <button class="ws-btn ws-btn-primary" type="button" data-save>Enregistrer</button>`,
+    onMount(m) {
+      const rowsEl = m.el.querySelector("[data-rows]");
+      m.el.querySelector("[data-add-row]").addEventListener("click", () => {
+        rowsEl.insertAdjacentHTML("beforeend", evalRowHTML({}));
+        refreshDatePickerLabels(m.el);
+      });
+      rowsEl.addEventListener("click", (e) => {
+        const del = e.target.closest("[data-row-del]");
+        if (del) del.closest("[data-row]")?.remove();
+      });
+      m.el.querySelector("[data-save]").addEventListener("click", async (e) => {
+        const btn = e.currentTarget;
+        const list = [...rowsEl.querySelectorAll("[data-row]")].map((row) => ({
+          id: Date.now() + Math.floor(Math.random() * 1000),
+          date: row.querySelector(".ct-eval-date").value,
+          title: row.querySelector(".ct-eval-title").value.trim(),
+          coefficient: row.querySelector(".ct-eval-coef").value.trim(),
+          notes: row.querySelector(".ct-eval-notes").value.trim(),
+        })).filter((ev) => ev.date);
+        list.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+        const today = new Date().toISOString().slice(0, 10);
+        const next = list.find((ev) => ev.date >= today)?.date || "";
+        btn.disabled = true; btn.textContent = "Enregistrement…";
+        try {
+          await updateChapter(chapter.lesson_id, { evaluations: JSON.stringify(list), tests_date: next });
+          api.toast?.("✓ Évaluations enregistrées");
+          m.close();
+        } catch (err) {
+          api.toast?.(err.message);
+          btn.disabled = false; btn.textContent = "Enregistrer";
+        }
+      });
+    },
+  });
+}

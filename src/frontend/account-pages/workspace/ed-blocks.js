@@ -144,6 +144,16 @@ function ymd(d) {
 }
 function addDays(d, n) { const c = new Date(d); c.setDate(c.getDate() + n); return c; }
 
+// Cold-session error carrying the server-side reason + the D1 snapshot
+// timestamp so callers can show stale data instead of a bare failure.
+function coldError(resp, fallback) {
+  const reason = resp?.error ? ` — ${resp.error}` : "";
+  const when = resp?.cached?.snapshot_at
+    ? new Date(resp.cached.snapshot_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })
+    : null;
+  return new Error(`${fallback}${reason}${when ? ` (données du ${when})` : ""}`);
+}
+
 // Per-preset fetch cache — blocks on the same preset share one ED call.
 const presetCache = new Map();
 const CACHE_TTL = 60_000;
@@ -155,7 +165,7 @@ async function fetchTimedetable() {
   const promise = apiEd("timetable", { headers: { filter: "true" } })
     .then((resp) => {
       if (resp?.qcm_required) throw new Error(`Vérification ED requise : « ${resp.question || "?"} »`);
-      if (resp?.ed_session_cold) throw new Error("Session ÉcoleDirecte froide — reconnecte-toi.");
+      if (resp?.ed_session_cold) throw coldError(resp, "Session ÉcoleDirecte froide — reconnecte-toi.");
       return resp;
     })
     .catch((e) => { presetCache.delete(key); throw e; });
@@ -168,7 +178,7 @@ async function fetchHomeworks() {
   const hit = presetCache.get(key);
   if (hit && Date.now() - hit.ts < CACHE_TTL) return hit.promise;
   const promise = apiEd("homeworks", { headers: { filter: "true" } })
-    .then((resp) => { if (resp?.ed_session_cold) throw new Error("Session ÉcoleDirecte froide — reconnecte-toi."); return resp; })
+    .then((resp) => { if (resp?.ed_session_cold) throw coldError(resp, "Session ÉcoleDirecte froide — reconnecte-toi."); return resp; })
     .catch((e) => { presetCache.delete(key); throw e; });
   presetCache.set(key, { ts: Date.now(), promise });
   return promise;
@@ -179,7 +189,7 @@ async function fetchGrades() {
   const hit = presetCache.get(key);
   if (hit && Date.now() - hit.ts < CACHE_TTL) return hit.promise;
   const promise = apiEd("grades", { headers: { filter: "true" } })
-    .then((resp) => { if (resp?.ed_session_cold) throw new Error("Session ÉcoleDirecte froide — reconnecte-toi."); return resp; })
+    .then((resp) => { if (resp?.ed_session_cold) throw coldError(resp, "Session ÉcoleDirecte froide — reconnecte-toi."); return resp; })
     .catch((e) => { presetCache.delete(key); throw e; });
   presetCache.set(key, { ts: Date.now(), promise });
   return promise;

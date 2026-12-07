@@ -40,18 +40,10 @@ async function apiEdOnce(subpath, opts) {
 
 export async function apiEd(subpath, opts = {}) {
   const data = await apiEdOnce(subpath, opts);
-  const { isEdCold, openEdConnectModal } = await import("./ed-connect.js");
-  if (!isEdCold(data)) return data;
   // Cold session: never block the caller — the response carries `cached`
-  // (last-known D1 snapshot) and the reconnect modal opens once per page
-  // load as a gentle nudge.
-  if (!window.__edReconnectShown) {
-    window.__edReconnectShown = true;
-    openEdConnectModal({
-      onDone: () => { window.__edReconnectShown = false; },
-      onCancel: () => { window.__edReconnectShown = false; },
-    });
-  }
+  // (last-known D1 snapshot). The reconnect modal is NOT opened here: each
+  // view offers its own « Reconnecter » button so the window never pops up
+  // (and closes) on its own.
   return data;
 }
 
@@ -110,7 +102,8 @@ async function fetchTimetable() {
   if (resp?.ed_session_cold) {
     const cached = cachedTimetableWeeks(resp.cached);
     if (cached) return cached;
-    throw new Error("ÉcoleDirecte hors ligne — reconnecte-toi pour voir l'emploi du temps.");
+    const reason = resp?.error ? ` (${resp.error})` : "";
+    throw new Error(`ÉcoleDirecte hors ligne${reason} — reconnecte-toi pour voir l'emploi du temps.`);
   }
   if (resp?.timetable?.json || resp?.ok === false) {
     throw new Error(resp?.error || "Réponse ÉcoleDirecte invalide");
@@ -200,7 +193,7 @@ export async function renderTimetable() {
       return;
     }
     const staleNote = data._cached_at
-      ? `<p class="ws-tt-stale">Données ÉcoleDirecte du ${esc(new Date(data._cached_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }))} — session expirée, reconnecte-toi pour actualiser.</p>`
+      ? `<p class="ws-tt-stale">Données ÉcoleDirecte du ${esc(new Date(data._cached_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }))} — session expirée. <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" id="ttEdReconnect">Reconnecter ÉcoleDirecte</button></p>`
       : "";
     view.innerHTML = `
       <div class="ws-tt">
@@ -214,10 +207,20 @@ export async function renderTimetable() {
           ${weekGrid(data.semaineB, false)}
         </section>
       </div>`;
+    view.querySelector("#ttEdReconnect")?.addEventListener("click", () => openEdReconnect());
   } catch (err) {
-    view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">✦</div><p class="ws-empty-title">ÉcoleDirecte indisponible</p><p class="ws-empty-sub">${esc(err.message || "Erreur de synchronisation")}</p><button class="ws-btn ws-btn-ghost" type="button" id="ttRetry">Réessayer</button></div>`;
+    view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">✦</div><p class="ws-empty-title">ÉcoleDirecte indisponible</p><p class="ws-empty-sub">${esc(err.message || "Erreur de synchronisation")}</p><button class="ws-btn ws-btn-ghost" type="button" id="ttRetry">Réessayer</button> <button class="ws-btn ws-btn-primary" type="button" id="ttEdReconnect">Reconnecter ÉcoleDirecte</button></div>`;
     view.querySelector("#ttRetry")?.addEventListener("click", () => { lastData = null; renderTimetable(); });
+    view.querySelector("#ttEdReconnect")?.addEventListener("click", () => openEdReconnect());
   } finally {
     loading = false;
   }
+}
+
+// Ouvre la fenêtre de reconnexion ED à la demande — jamais automatiquement.
+async function openEdReconnect() {
+  const { openEdConnectModal } = await import("./ed-connect.js");
+  openEdConnectModal({
+    onDone: () => { lastData = null; renderTimetable().catch(() => {}); },
+  });
 }
