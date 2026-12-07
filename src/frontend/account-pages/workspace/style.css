@@ -1759,8 +1759,7 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 }
 
 /* [hidden] must always win over component display rules */
-.ws-app [hidden],
-.ws-app [hidden] * { display: none !important; }
+[hidden] { display: none !important; }
 
 /* ================= Single-line toolbar ================= */
 /* Pas d'overflow-x ici : un conteneur scrollable clipperait les dropdowns
