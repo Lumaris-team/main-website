@@ -39,6 +39,81 @@ async function ensureTesseract() {
   return Tesseract;
 }
 
+// ---------- OCR preprocessing ----------
+// Tesseract works best on ~300 DPI grayscale with stretched contrast.
+// Phone photos are usually 12 MP but low-contrast; upscaling small images
+// and autocontrasting noticeably reduces letter confusion (o/0, l/1, rn/m…).
+
+function imageToCanvas(source, targetMax = 2600) {
+  return new Promise((resolve, reject) => {
+    const done = (img) => {
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      if (!w || !h) return reject(new Error("Image vide"));
+      const scale = Math.min(2, targetMax / Math.max(w, h));
+      const c = document.createElement("canvas");
+      c.width = Math.round(w * scale);
+      c.height = Math.round(h * scale);
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+
+      // Grayscale + autocontrast (histogram stretch)
+      const imgData = ctx.getImageData(0, 0, c.width, c.height);
+      const d = imgData.data;
+      const hist = new Uint32Array(256);
+      for (let i = 0; i < d.length; i += 4) {
+        const g = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+        d[i] = d[i + 1] = d[i + 2] = g;
+        hist[g]++;
+      }
+      // 0.5% / 99.5% percentiles → stretch
+      const total = d.length / 4;
+      let lo = 0, hi = 255, acc = 0;
+      for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= total * 0.005) { lo = i; break; } }
+      acc = 0;
+      for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc >= total * 0.005) { hi = i; break; } }
+      if (hi - lo < 40) { lo = 0; hi = 255; } // near-flat image → keep full range
+      const range = Math.max(1, hi - lo);
+      for (let i = 0; i < d.length; i += 4) {
+        const v = Math.max(0, Math.min(255, Math.round(((d[i] - lo) * 255) / range)));
+        d[i] = d[i + 1] = d[i + 2] = v;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      resolve(c);
+    };
+    if (source instanceof HTMLCanvasElement) {
+      const img = new Image();
+      img.onload = () => done(img);
+      img.onerror = reject;
+      img.src = source.toDataURL("image/png");
+    } else if (source instanceof HTMLImageElement) {
+      if (source.complete && source.naturalWidth) done(source);
+      else { source.onload = () => done(source); source.onerror = reject; }
+    } else {
+      // Blob / File
+      const url = URL.createObjectURL(source);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); done(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Image illisible")); };
+      img.src = url;
+    }
+  });
+}
+
+async function ocrRecognize(source, langs = "fra+eng") {
+  const T = await ensureTesseract();
+  const canvas = await imageToCanvas(source);
+  const { data } = await T.recognize(canvas, langs, {
+    preserve_interword_spaces: "1",
+    tessedit_pageseg_mode: T.PSM?.AUTO ?? 3,
+  });
+  canvas.width = 0;
+  canvas.height = 0;
+  return data;
+}
+
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ================= Perspective warp (mesh approximation) =================
@@ -125,8 +200,8 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
         <button class="ws-seg" type="button" data-tab="pdf">PDF</button>
         <button class="ws-seg" type="button" data-tab="voice">Vocal</button>
         <button class="ws-seg" type="button" data-tab="link">Lien</button>
-        <button class="ws-seg" type="button" data-tab="files">Fichiers / images (OCR)</button>
-        <button class="ws-seg" type="button" data-tab="camera">Photo</button>
+        <button class="ws-seg" type="button" data-tab="files" title="Fichiers texte, PDF, images — OCR local">Fichiers / images</button>
+        <button class="ws-seg" type="button" data-tab="camera">Photo / caméra</button>
       </div>
       <div class="ws-modal-body il-body" id="ilBody"></div>
       <div class="il-instructions">
@@ -249,13 +324,12 @@ async function renderPDF(body, setText) {
         let line = tc.items.map((it) => it.str || "").join(" ").trim();
         if (!line) {
           status.textContent = `Page ${p}/${pdf.numPages} sans texte sélectionnable — OCR en cours…`;
-          const T = await ensureTesseract();
           const viewport = page.getViewport({ scale: 1.75 });
           const canvas = document.createElement("canvas");
           canvas.width = Math.ceil(viewport.width);
           canvas.height = Math.ceil(viewport.height);
           await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-          const { data } = await T.recognize(canvas, "fra+eng");
+          const data = await ocrRecognize(canvas);
           line = (data.text || "").trim();
           canvas.width = 0;
           canvas.height = 0;
@@ -272,13 +346,28 @@ async function renderPDF(body, setText) {
   });
 }
 
+// Injected by script.js — posts {audio: base64, mime} to /api/learning/transcribe
+let transcribeAudio = null;
+export function setImportTranscriber(fn) { transcribeAudio = fn; }
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] || "");
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+}
+
 // ---------- Voice ----------
 function renderVoice(body, setText) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) {
-    body.innerHTML = `<div class="il-status">La reconnaissance vocale n'est pas prise en charge par ce navigateur. Utilisez Chrome ou Edge.</div>`;
+  const canRecord = typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+  if (!SR && !(canRecord && transcribeAudio)) {
+    body.innerHTML = `<div class="il-status">La reconnaissance vocale n'est pas prise en charge par ce navigateur.</div>`;
     return;
   }
+  const useServerSTT = !SR && canRecord && !!transcribeAudio;
   body.innerHTML = `
     <div class="il-source">
       <button class="ws-btn ws-btn-primary" type="button" id="ilRec">● Commencer l'enregistrement</button>
@@ -293,6 +382,75 @@ function renderVoice(body, setText) {
   const preview = body.querySelector("[data-preview]");
   let rec = null, listening = false, finalText = "";
   preview.addEventListener("input", () => { finalText = preview.value; setText(preview.value); });
+
+  // Fallback for browsers without Web Speech API (Firefox, Safari, Opera…):
+  // MediaRecorder captures the audio, then the backend transcribes it
+  // (Groq Whisper). The recording is uploaded only on stop.
+  if (useServerSTT) {
+    let mr = null, chunks = [], stream = null, seconds = 0, timer = null;
+    const pickMime = () => {
+      for (const m of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]) {
+        if (MediaRecorder.isTypeSupported(m)) return m;
+      }
+      return "";
+    };
+    const tick = () => {
+      seconds++;
+      const m = Math.floor(seconds / 60), s = seconds % 60;
+      status.textContent = `Enregistrement… ${m}:${String(s).padStart(2, "0")} — parlez, puis arrêtez.`;
+    };
+    btn.addEventListener("click", async () => {
+      if (listening) { try { mr?.stop(); } catch {} return; }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        chunks = [];
+        mr = new MediaRecorder(stream, pickMime() ? { mimeType: pickMime() } : undefined);
+        mr.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+        mr.onstop = async () => {
+          clearInterval(timer); timer = null;
+          stream?.getTracks().forEach((t) => t.stop());
+          stream = null;
+          listening = false;
+          btn.innerHTML = "● Commencer l'enregistrement";
+          const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
+          mr = null;
+          if (!blob.size) { status.textContent = "Aucun audio capturé."; return; }
+          status.textContent = "Transcription en cours…";
+          btn.disabled = true;
+          try {
+            const b64 = await blobToBase64(blob);
+            const text = await transcribeAudio(b64, blob.type || "audio/webm");
+            if (text?.trim()) {
+              preview.value = preview.value.trim() ? `${preview.value.replace(/\s+$/, "")}\n\n${text.trim()}` : text.trim();
+              setText(preview.value);
+              status.textContent = "Transcription terminée — modifiez puis importez.";
+            } else {
+              status.textContent = "Aucune parole détectée — réessayez.";
+            }
+          } catch (e) {
+            status.textContent = `Erreur de transcription : ${e.message || e}`;
+          } finally {
+            btn.disabled = false;
+          }
+        };
+        mr.start(250);
+        listening = true;
+        seconds = 0;
+        tick();
+        timer = setInterval(tick, 1000);
+        btn.innerHTML = "■ Arrêter et transcrire";
+      } catch (e) {
+        status.textContent = `Erreur micro : ${e.message || e}`;
+      }
+    });
+    body.querySelector(".il-hint")?.remove();
+    return () => {
+      listening = false;
+      clearInterval(timer);
+      try { mr?.stop(); } catch {}
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }
 
   btn.addEventListener("click", () => {
     if (listening) { rec?.stop(); return; }
@@ -396,10 +554,9 @@ function renderFiles(body, setText) {
     if (!file) return;
     try {
       if (file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) {
-        status.textContent = "Chargement du moteur OCR (le premier lancement télécharge ~10 Mo, puis mis en cache)…";
-        const T = await ensureTesseract();
+        status.textContent = "Préparation de l'OCR (le premier lancement télécharge ~10 Mo, puis mis en cache)…";
         status.textContent = `Reconnaissance de ${file.name}… cela peut prendre ~30 s…`;
-        const { data } = await T.recognize(file, "fra+eng");
+        const data = await ocrRecognize(file);
         const text = (data.text || "").trim();
         preview.value = text;
         setText(text);
@@ -555,11 +712,10 @@ function renderCamera(body, setText) {
   preview.addEventListener("input", () => setText(preview.value));
 
   async function runOCR() {
-    status.textContent = "Chargement du moteur OCR (le premier lancement télécharge ~10 Mo, puis mis en cache)…";
+    status.textContent = "Préparation de l'OCR (le premier lancement télécharge ~10 Mo, puis mis en cache)…";
     try {
-      const T = await ensureTesseract();
       status.textContent = "Reconnaissance du texte… cela peut prendre ~30 s…";
-      const { data } = await T.recognize(shot, "fra+eng");
+      const data = await ocrRecognize(shot);
       preview.value = data.text.trim();
       setText(preview.value);
       status.textContent = `OCR terminé — confiance ${Math.round((data.confidence || 0))} %. Modifiez puis importez.`;

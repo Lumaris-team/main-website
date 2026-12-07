@@ -1,13 +1,14 @@
 import { authedFetch, refreshSession, showAuthOverlay } from "/lib/auth.js";
 import { renderAiMarkup } from "./ai-markup.js";
 import { initAiMath } from "./ai-math.js";
-import { openImportModal } from "./import-lesson.js";
+import { openImportModal, setImportTranscriber } from "./import-lesson.js";
 import { openActivityRunner, setLearningApi } from "./activity-runner.js";
 import {
   setChapterApi, openCreateChooser, confirmGenerate, openReviewMenu,
   openFlashcardReview, openSpacedReview, openAskAI, toggleEvaluation, estimateMinutes,
   openTestSimulation, openExamPlan, openEditCourseModal, openGlobalSynthesis,
   openLearningDashboard, openLearningSession, openLearnSession,
+  openChapterEvaluations,
   REVIEW_CATEGORIES, startReviewMethod,
   examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks, EXAM_PHASES,
 } from "./chapter-tools.js";
@@ -84,6 +85,10 @@ async function apiLearning(action, payload = {}) {
   return resp;
 }
 setLearningApi(apiLearning);
+setImportTranscriber(async (audio, mime) => {
+  const res = await apiLearning("transcribe", { audio, mime });
+  return res?.text || "";
+});
 setChapterApi({
   apiSubjects,
   apiTasks,
@@ -1191,7 +1196,24 @@ function renderSubjectDetail() {
   const globalChs = allChs.filter((c) => c.lesson_scope === "global");
   const chs = allChs.filter((c) => c.lesson_scope !== "global");
   const host = $("#taskGroups");
-  if (!allChs.length) return showEmpty("Aucun chapitre", "Ajoutez votre premier chapitre avec « + Chapitre ».");
+
+  // Tasks linked to this subject — same rows as the main list, subtasks
+  // excluded (reachable via their parent), pending first.
+  const hiddenSubs = activeSubtaskIds();
+  const subjectTasks = ACTIVE_TASK_TABLES.flatMap((t) => (state.tables[t] || [])
+    .filter((r) => Number(r.subject_id) === Number(s.subject_id) && !hiddenSubs.has(Number(r.task_id)))
+    .map((r) => ({ table: t, row: r })))
+    .sort((a, b) => {
+      const da = a.row.is_done ? 1 : 0, db = b.row.is_done ? 1 : 0;
+      if (da !== db) return da - db;
+      const ka = String(a.row.next_date || a.row.remind_date || "9999");
+      const kb = String(b.row.next_date || b.row.remind_date || "9999");
+      return ka.localeCompare(kb);
+    });
+
+  if (!allChs.length && !subjectTasks.length) {
+    return showEmpty("Aucun chapitre", "Ajoutez votre premier chapitre avec « + Chapitre ».");
+  }
 
   // Compact subject summary — same info density as the cards, without opening edit.
   const sMethods = jsonCount(s.methods);
@@ -1226,9 +1248,18 @@ function renderSubjectDetail() {
       <div class="ws-group-items">
         ${chs.map((c) => chapterRowHTML(c)).join("")}
       </div>
-    </div>` : `<div class="ws-group"><p class="ws-tools-hint">Aucun chapitre daté — tout est en leçon globale.</p></div>`}`;
+    </div>` : `<div class="ws-group"><p class="ws-tools-hint">Aucun chapitre daté — tout est en leçon globale.</p></div>`}
+    ${subjectTasks.length ? `
+    <div class="ws-group">
+      <div class="ws-group-head"><span>Tâches</span><span class="ws-group-count">${subjectTasks.length}</span></div>
+      <div class="ws-group-items">
+        ${subjectTasks.map((it) => taskRowHTML(it)).join("")}
+      </div>
+    </div>` : ""}`;
 
-  host.querySelectorAll(".ws-task").forEach((el) => {
+  // Chapter rows (ws-chapter) open the chapter detail; task rows reuse the
+  // standard task bindings (open detail, checkbox, goto chips).
+  host.querySelectorAll(".ws-task.ws-chapter").forEach((el) => {
     el.addEventListener("click", () => {
       const c = state.chapters.find((x) => String(x.lesson_id) === el.dataset.id);
       if (c) openDetail({ kind: "chapter", row: { ...c } });
@@ -1248,6 +1279,7 @@ function renderSubjectDetail() {
   });
   host.querySelector("[data-global-synthesis]")?.addEventListener("click", () =>
     openGlobalSynthesis({ subjectId: s.subject_id, subjectName: s.subject_name }));
+  bindTaskRowEvents(host);
 }
 
 // Type-to-confirm gate for chapter deletion — the name must be typed exactly.
@@ -1321,8 +1353,12 @@ function rowsForView() {
   const view = TASK_VIEWS[state.view];
   if (!view) return [];
   const rows = [];
+  // Subtasks stay reachable via their parent detail — hide them from the
+  // flat list (except trash, where they can still be restored).
+  const hiddenSubs = state.view === "trash" ? new Set() : activeSubtaskIds();
   for (const t of view.tables) {
     for (const row of state.tables[t] || []) {
+      if (hiddenSubs.has(Number(row.task_id))) continue;
       if (!matchesQText(row.title, row.text_body, row.subject_id ? subjectName(row.subject_id) : "", row.path, row.comments)) continue;
       if (view.filter && !view.filter(row)) continue;
       if (!attrFilterMatch(row)) continue;
@@ -1358,9 +1394,11 @@ function renderDayAgenda() {
 
   const groups = new Map(AGENDA_ORDER.map((k) => [k, []]));
   const seen = new Set(); // dedupe recurring rows per group (earliest occurrence wins)
+  const hiddenSubs = activeSubtaskIds();
 
   for (const t of TASK_VIEWS[state.view].tables) {
     for (const row of state.tables[t] || []) {
+      if (hiddenSubs.has(Number(row.task_id))) continue;
       if (!matchesQText(row.title, row.text_body, row.subject_id ? subjectName(row.subject_id) : "", row.path, row.comments)) continue;
       if (TASK_VIEWS[state.view].filter && !TASK_VIEWS[state.view].filter(row)) continue;
       if (!attrFilterMatch(row)) continue;
@@ -1864,6 +1902,24 @@ function subtasksOf(row) {
     .map((child) => ({ table, row: child })));
 }
 
+// Ids of rows that only exist as subtasks of another ACTIVE task — they are
+// reachable through the parent detail and must not render as top-level rows.
+// A subtask whose parent is gone (deleted/trash-only) resurfaces normally.
+function activeSubtaskIds() {
+  const all = ACTIVE_TASK_TABLES.flatMap((t) => state.tables[t] || []);
+  const taskIds = new Set(all.map((r) => Number(r.task_id)));
+  const out = new Set();
+  for (const r of all) {
+    const rid = Number(r.task_id);
+    const pid = Number(r.parenttasks_id);
+    if (pid && pid !== rid && taskIds.has(pid)) out.add(rid);
+    for (const cid of taskReferenceIds(r.subtasks_id)) {
+      if (cid !== rid && taskIds.has(cid)) out.add(cid);
+    }
+  }
+  return out;
+}
+
 function chapterCourseEntries(chapter) {
   const days = parseCourseDays(chapter.body, chapter.session_date);
   const dated = Object.entries(days)
@@ -1978,6 +2034,23 @@ function chapterDashboardHTML(chapter) {
     : "";
   const testDate = validCourseDay(chapter.tests_date);
   const subject = subjectName(chapter.subject_id);
+  // Évaluations à venir — JSON array sur chapters.evaluations.
+  const evals = (() => {
+    const p = parseMaybeJSON(chapter.evaluations);
+    return (Array.isArray(p) ? p : []).filter((e) => e && e.date)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  })();
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const evalsHTML = evals.length ? evals.map((ev) => {
+    const past = ev.date < todayKey;
+    const d = new Date(`${ev.date}T12:00:00`);
+    const label = isNaN(d) ? ev.date : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    return `<div class="ws-eval-row${past ? " is-past" : ""}">
+      <span class="ws-eval-date">${esc(label)}</span>
+      <span class="ws-eval-title">${esc(ev.title || "Évaluation")}${ev.coefficient ? ` <em>· coef ${esc(ev.coefficient)}</em>` : ""}</span>
+      ${ev.notes ? `<span class="ws-eval-notes" title="${esc(ev.notes)}">${esc(String(ev.notes).slice(0, 60))}${String(ev.notes).length > 60 ? "…" : ""}</span>` : ""}
+    </div>`;
+  }).join("") : `<p class="ws-dashboard-empty">Aucune évaluation planifiée.</p>`;
 
   return `
     <section class="ws-chapter-dashboard" aria-label="Tableau de bord du chapitre">
@@ -2062,7 +2135,9 @@ function chapterDashboardHTML(chapter) {
               <span class="ws-dashboard-panel-icon">${chapterIcon("target")}</span>
             </header>
             <p>${testDate ? `Prochain contrôle : ${new Date(`${testDate}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : "Aucun contrôle n’est planifié."}</p>
+            <div class="ws-eval-list">${evalsHTML}</div>
             <div class="ws-dashboard-button-row">
+              <button class="ws-btn ws-btn-ghost" type="button" data-tool="evaluations">${chapterIcon("edit")} Gérer</button>
               <button class="ws-btn ws-btn-ghost" type="button" data-tool="examplan">${chapterIcon("calendar")} Planifier</button>
               <button class="ws-btn ws-btn-ghost${awaitingEvaluation ? " is-active" : ""}" type="button" data-tool="eval">${awaitingEvaluation ? "En attente" : "À évaluer"}</button>
             </div>
@@ -3613,6 +3688,7 @@ function onChapterTool(tool, chapter) {
   if (tool === "edit") return openEntityModal("chapter", lessonId, chapter);
   if (tool === "editai") return openEditCourseModal(chapter);
   if (tool === "eval") return toggleEvaluation(chapter);
+  if (tool === "evaluations") return openChapterEvaluations(chapter);
   if (tool === "mindmap") return openMindMap(chapter);
   if (tool === "diagram") return openChapterDiagram(chapter);
   if (tool === "definitions") return openChapterDefinitions(chapter);
