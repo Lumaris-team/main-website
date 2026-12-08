@@ -286,6 +286,132 @@ export function openEdConnectModal({ onDone, onCancel, toast } = {}) {
   render();
 }
 
+// ---------- Manual credential refresh ----------
+// « Actualiser » buttons (Notes, Planning): the client asks for the stored
+// D1 data first (the views already render `cached` snapshots), then this
+// modal collects the ÉcoleDirecte identifiant + mot de passe and POSTs them
+// to /api/ed/session/login — the worker logs in server-side, caches the
+// session and kicks the D1 refresh jobs. The 2FA QCM is relayed inline.
+export function openEdRefreshModal({ onDone, toast } = {}) {
+  let root = document.getElementById("edRefreshModalRoot");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "edRefreshModalRoot";
+    root.className = "ws-modal-root";
+    document.body.appendChild(root);
+  }
+  root.hidden = false;
+
+  const render = () => {
+    root.innerHTML = `
+    <div class="ws-modal-backdrop">
+      <div class="ws-modal edc-modal" role="dialog" aria-modal="true" aria-label="Actualiser ÉcoleDirecte">
+        <div class="ws-modal-head"><h2>Actualiser ÉcoleDirecte</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
+        <div class="ws-modal-body">
+          <div class="edc-native">
+            <p class="edc-lead">La mise à jour automatique a échoué — connecte-toi avec ton identifiant ÉcoleDirecte pour relancer la synchronisation (notes, devoirs, emploi du temps).</p>
+            <label>Identifiant ÉcoleDirecte <input class="edc-input" data-rf-user autocomplete="username" placeholder="prenom.nom"></label>
+            <label>Mot de passe ÉcoleDirecte <input class="edc-input" data-rf-pass type="password" autocomplete="current-password"></label>
+            <button class="ws-btn ws-btn-primary" type="button" data-rf-go>Actualiser ▶</button>
+            <p class="edc-note" data-rf-status hidden></p>
+            <div data-rf-qcm hidden></div>
+            <p class="edc-error" data-rf-error hidden></p>
+          </div>
+        </div>
+        <div class="ws-modal-foot">
+          <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
+        </div>
+      </div>
+    </div>`;
+
+    const close = (ok) => { root.hidden = true; root.innerHTML = ""; if (ok) onDone?.(); };
+    root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => close(false)));
+    root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(false); });
+
+    wireRefresh(root, close, toast);
+    setTimeout(() => root.querySelector("[data-rf-user]")?.focus(), 50);
+  };
+
+  render();
+}
+
+function wireRefresh(root, close, toast) {
+  const userInput = root.querySelector("[data-rf-user]");
+  const passInput = root.querySelector("[data-rf-pass]");
+  const goBtn = root.querySelector("[data-rf-go]");
+  const statusEl = root.querySelector("[data-rf-status]");
+  const qcmEl = root.querySelector("[data-rf-qcm]");
+  const errorEl = root.querySelector("[data-rf-error]");
+
+  const setStatus = (msg) => { statusEl.hidden = !msg; statusEl.textContent = msg || ""; };
+  const setError = (msg) => { errorEl.hidden = !msg; errorEl.textContent = msg || ""; };
+
+  const post = async (path, payload) => {
+    const res = await authedFetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, data };
+  };
+
+  const askQcm = (question, propositions) => new Promise((resolve) => {
+    qcmEl.hidden = false;
+    qcmEl.innerHTML = `
+      <div class="edc-qcm">
+        ${question ? `<p class="edc-note"><strong>Question :</strong> ${esc(question)}</p>` : ""}
+        <p class="edc-note">Vérification 2FA ÉcoleDirecte — choisis la bonne proposition :</p>
+        ${propositions.map((p, i) => `<button class="ws-btn ws-btn-ghost edc-qcm-choice" type="button" data-i="${i}">${i + 1}. ${esc(p)}</button>`).join("")}
+        <button class="ws-btn ws-btn-ghost" type="button" data-qcm-cancel>Annuler</button>
+      </div>`;
+    qcmEl.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => {
+      qcmEl.hidden = true; qcmEl.innerHTML = "";
+      resolve(Number(b.dataset.i));
+    }));
+    qcmEl.querySelector("[data-qcm-cancel]").addEventListener("click", () => {
+      qcmEl.hidden = true; qcmEl.innerHTML = "";
+      resolve(null);
+    });
+  });
+
+  goBtn.addEventListener("click", async () => {
+    const username = userInput.value.trim();
+    const password = passInput.value;
+    if (!username || !password) { setError("Identifiant et mot de passe requis."); return; }
+    setError(null);
+    goBtn.disabled = true;
+    const label = goBtn.textContent;
+    try {
+      setStatus("Connexion à ÉcoleDirecte…");
+      let { ok, data } = await post("/api/ed/session/login", { username, password });
+      // 2FA relay — same /qcm endpoint the cold-session flow uses.
+      while (data?.qcm_required) {
+        setStatus("Vérification 2FA demandée…");
+        const choice = await askQcm(data.question, data.propositions || []);
+        if (choice === null) throw new Error("Vérification 2FA annulée.");
+        setStatus("Validation 2FA…");
+        ({ ok, data } = await post("/api/ed/qcm", { choice }));
+      }
+      if (!ok || data?.error) {
+        throw new Error(data?.error || `HTTP ${ok ? "?" : "err"}`);
+      }
+      // Success shapes: { ok:true } from session/login, or the raw session
+      // object { json, token } returned by /qcm.
+      if (!(data?.ok || data?.token || data?.json)) {
+        throw new Error(data?.error || "Réponse ÉcoleDirecte invalide");
+      }
+      toast?.("✓ ÉcoleDirecte actualisé — synchronisation lancée.");
+      close(true);
+    } catch (err) {
+      setStatus(null);
+      setError(err.message || "Actualisation impossible");
+      goBtn.disabled = false;
+      goBtn.textContent = label;
+    }
+  });
+}
+
 // Wires the automatic in-page ED flow (requires the Lumaris ED Connect
 // extension): credentials → gtk=1 → login → optional 2FA picker → data
 // fetches → POST /api/ed/session/full.

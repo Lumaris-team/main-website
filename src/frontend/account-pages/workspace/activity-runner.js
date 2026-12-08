@@ -59,14 +59,24 @@ const RENDERERS = {
     return { node, getAnswer: () => ({ indexes: [...picked].sort((x, y) => x - y) }) };
   },
   TrueFalse(a) {
-    const node = el(`<div class="ar-choices ar-tf">
-      <button class="ar-choice ar-tf-true" type="button">✓ Vrai</button>
-      <button class="ar-choice ar-tf-false" type="button">✗ Faux</button>
+    const askWhy = a.payload?.justification === true || a.payload?.justification === "true";
+    const node = el(`<div>
+      <div class="ar-choices ar-tf">
+        <button class="ar-choice ar-tf-true" type="button">✓ Vrai</button>
+        <button class="ar-choice ar-tf-false" type="button">✗ Faux</button>
+      </div>
+      ${askWhy ? `<div class="ar-justify">
+        <label class="ar-justify-label" for="arJustify">Justification</label>
+        <textarea id="arJustify" class="ar-justify-input" rows="3" placeholder="Explique pourquoi cette affirmation est vraie ou fausse…"></textarea>
+      </div>` : ""}
     </div>`);
     let val = null;
     node.querySelector(".ar-tf-true").addEventListener("click", () => { val = true; node.querySelectorAll(".ar-choice").forEach((x) => x.classList.remove("sel")); node.querySelector(".ar-tf-true").classList.add("sel"); });
     node.querySelector(".ar-tf-false").addEventListener("click", () => { val = false; node.querySelectorAll(".ar-choice").forEach((x) => x.classList.remove("sel")); node.querySelector(".ar-tf-false").classList.add("sel"); });
-    return { node, getAnswer: () => ({ value: val }) };
+    return { node, getAnswer: () => ({
+      value: val,
+      ...(askWhy ? { justification: node.querySelector("#arJustify")?.value?.trim() || "" } : {}),
+    }) };
   },
   FillBlanks(a) {
     const parts = String(a.payload?.text || "").split("___");

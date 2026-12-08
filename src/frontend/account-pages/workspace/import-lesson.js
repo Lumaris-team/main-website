@@ -213,11 +213,13 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
         <div class="il-target">
           <span>Enregistrer dans :</span>
           <select id="ilTarget">
+            <option value="body">Cours — jour de la date</option>
             <option value="raw_lessons">Leçons brutes</option>
             <option value="raw_recorded_lessons">Leçons enregistrées</option>
           </select>
           <label class="il-session">Date de séance ${lumarisDateField({ id: "ilSession", value: initialSessionDate, mode: "date" })}</label>
           <label class="il-flashgen" title="L'IA crée automatiquement des flashcards à partir du texte importé"><input type="checkbox" id="ilFlashgen" checked> Flashcards</label>
+          <span class="il-hint il-combine-hint">Chaque méthode ajoute son texte — tout est combiné à l'import.</span>
         </div>
         <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
         <button class="ws-btn ws-btn-primary" type="button" id="ilImport" disabled>Importer le texte</button>
@@ -228,9 +230,21 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
   const body = root.querySelector("#ilBody");
   const importBtn = root.querySelector("#ilImport");
   const instrEl = root.querySelector("#ilInstructions");
-  let currentText = "";
   let cleanup = null;
   let activeTab = initialTab;
+
+  // Each tab contributes its own extracted text — imports combine ALL of them.
+  const TAB_ORDER = ["text", "pdf", "voice", "link", "files", "camera"];
+  const contributions = {};
+  const combinedText = () => TAB_ORDER
+    .map((t) => String(contributions[t] || "").trim())
+    .filter(Boolean)
+    .join("\n\n");
+  const makeSetText = (tab) => (t) => {
+    contributions[tab] = t;
+    importBtn.disabled = !combinedText();
+  };
+  const refreshImportBtn = () => { importBtn.disabled = !combinedText(); };
 
   const runCleanup = () => {
     const fn = cleanup;
@@ -243,17 +257,13 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
   function escH(e) { if (e.key === "Escape") close(); }
   document.addEventListener("keydown", escH);
 
-  function setText(t) {
-    currentText = t;
-    importBtn.disabled = !t.trim();
-  }
-
   importBtn.addEventListener("click", async () => {
-    if (!currentText.trim()) return;
+    const text = combinedText();
+    if (!text) return;
     importBtn.disabled = true;
     importBtn.textContent = "Importation…";
     try {
-      await onImport(root.querySelector("#ilTarget").value, currentText, {
+      await onImport(root.querySelector("#ilTarget").value, text, {
         session_date: root.querySelector("#ilSession")?.value || "",
         gen_flashcards: !!root.querySelector("#ilFlashgen")?.checked,
         instructions: instrEl?.value.trim() || "",
@@ -272,12 +282,23 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
     files: renderFiles, camera: renderCamera,
   };
   function showTab(name) {
+    // Save whatever the current tab's preview holds before wiping it —
+    // each tab keeps its own contribution so methods can be combined.
+    const prevPreview = body.querySelector("[data-preview]");
+    if (prevPreview && activeTab) contributions[activeTab] = prevPreview.value;
+    const saved = contributions[name] || "";
     runCleanup();
     activeTab = name;
     body.innerHTML = "";
-    setText("");
     root.querySelectorAll(".il-tabs .ws-seg").forEach((b) => b.dataset.active = b.dataset.tab === name ? "true" : "false");
-    const res = tabs[name](body, setText);
+    const res = tabs[name](body, makeSetText(name));
+    // Restore this tab's previous text into its fresh preview.
+    const pv = body.querySelector("[data-preview]");
+    if (pv && saved.trim()) {
+      pv.value = saved;
+      contributions[name] = saved;
+    }
+    refreshImportBtn();
     if (typeof res === "function") cleanup = res;
     else if (res && typeof res.then === "function") {
       res.then((fn) => { if (typeof fn === "function" && activeTab === name) cleanup = fn; }).catch(() => {});
@@ -542,35 +563,70 @@ function renderFiles(body, setText) {
   const { status, preview } = previewArea(body);
   body.insertAdjacentHTML("afterbegin", `
     <div class="il-source">
-      <input type="file" id="ilTextFile" accept=".txt,.md,.text,.csv,.json,.png,.jpg,.jpeg,.webp,.gif,.bmp" hidden>
-      <button class="ws-btn ws-btn-primary" type="button" id="ilPickFile">Choisir un fichier ou une image…</button>
-      <span class="il-hint">Les fichiers texte sont lus directement ; les images passent par l'OCR local (Tesseract).</span>
+      <input type="file" id="ilTextFile" accept=".txt,.md,.text,.csv,.json,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp" multiple hidden>
+      <button class="ws-btn ws-btn-primary" type="button" id="ilPickFile">Choisir des fichiers ou images…</button>
+      <span class="il-hint">Plusieurs fichiers acceptés — les textes sont lus directement, les PDF et images passent par l'OCR local (Tesseract).</span>
     </div>`);
   const pick = body.querySelector("#ilPickFile");
   const fileInput = body.querySelector("#ilTextFile");
   pick.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {
-    const file = fileInput.files?.[0];
-    if (!file) return;
+    const files = [...(fileInput.files || [])];
+    if (!files.length) return;
+    pick.disabled = true;
+    const parts = [];
     try {
-      if (file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) {
-        status.textContent = "Préparation de l'OCR (le premier lancement télécharge ~10 Mo, puis mis en cache)…";
-        status.textContent = `Reconnaissance de ${file.name}… cela peut prendre ~30 s…`;
-        const data = await ocrRecognize(file);
-        const text = (data.text || "").trim();
-        preview.value = text;
-        setText(text);
-        preview.addEventListener("input", () => setText(preview.value));
-        status.textContent = `OCR terminé — confiance ${Math.round(data.confidence || 0)} %. Modifiez puis importez.`;
-        return;
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        status.textContent = files.length > 1 ? `Fichier ${i + 1}/${files.length} — ${file.name}…` : `Lecture de ${file.name}…`;
+        if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
+          const pdfjs = await ensurePDF();
+          const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+          let out = "";
+          for (let p = 1; p <= pdf.numPages; p++) {
+            status.textContent = `PDF ${file.name} — page ${p}/${pdf.numPages}…`;
+            const page = await pdf.getPage(p);
+            const tc = await page.getTextContent();
+            let line = tc.items.map((it) => it.str || "").join(" ").trim();
+            if (!line) {
+              status.textContent = `Page ${p}/${pdf.numPages} sans texte — OCR…`;
+              const viewport = page.getViewport({ scale: 1.75 });
+              const canvas = document.createElement("canvas");
+              canvas.width = Math.ceil(viewport.width);
+              canvas.height = Math.ceil(viewport.height);
+              await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+              line = ((await ocrRecognize(canvas)).text || "").trim();
+              canvas.width = 0; canvas.height = 0;
+            }
+            out += `\n\n--- Page ${p} ---\n${line}`;
+          }
+          parts.push(`--- ${file.name} ---\n${out.trim()}`);
+          continue;
+        }
+        if (file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) {
+          status.textContent = files.length > 1
+            ? `Fichier ${i + 1}/${files.length} — OCR de ${file.name}… (~30 s)`
+            : `Reconnaissance de ${file.name}… cela peut prendre ~30 s…`;
+          const data = await ocrRecognize(file);
+          const text = (data.text || "").trim();
+          parts.push(`--- ${file.name} ---\n${text}`);
+          continue;
+        }
+        const text = (await file.text()).trim();
+        parts.push(`--- ${file.name} ---\n${text}`);
       }
-      const text = await file.text();
-      preview.value = text;
-      setText(text);
+      const combined = parts.filter(Boolean).join("\n\n");
+      preview.value = combined;
+      setText(combined);
       preview.addEventListener("input", () => setText(preview.value));
-      status.textContent = `${file.name} chargé (${(file.size / 1024).toFixed(1)} Ko).`;
+      status.textContent = files.length > 1
+        ? `${files.length} fichiers traités — contenu combiné. Modifiez puis importez.`
+        : `${files[0].name} chargé. Modifiez puis importez.`;
     } catch (e) {
       status.textContent = `Erreur : ${e.message}`;
+    } finally {
+      pick.disabled = false;
+      fileInput.value = "";
     }
   });
 }

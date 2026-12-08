@@ -395,7 +395,7 @@ export async function renderNotes(query = "") {
     const staleAt = data?.grades?.__stale;
     const warnings = [
       edError ? `<div class="ws-note-warn">ÉcoleDirecte indisponible : ${esc(edError)}</div>` : "",
-      staleAt ? `<div class="ws-note-warn">ÉcoleDirecte hors ligne — notes synchronisées du ${esc(staleAt === true ? "dernier import" : fmtDate(staleAt))}. <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" id="notesEdReconnect">Reconnecter ÉcoleDirecte</button></div>` : "",
+      staleAt ? `<div class="ws-note-warn">ÉcoleDirecte hors ligne — notes synchronisées du ${esc(staleAt === true ? "dernier import" : fmtDate(staleAt))}. <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ed-reconnect>Reconnecter ÉcoleDirecte</button> <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ed-refresh>Actualiser</button></div>` : "",
       marksError ? `<div class="ws-note-warn">Notes manuelles indisponibles : ${esc(marksError)}</div>` : "",
     ].join("");
 
@@ -403,7 +403,10 @@ export async function renderNotes(query = "") {
       <div class="ws-notes">
         <div class="ws-notes-head">
           <div class="ws-note-periods">${cards || `<span class="ws-note-empty-hint">Aucune note pour l'instant</span>`}</div>
-          <button class="ws-btn ws-btn-primary" type="button" id="noteAdd">＋ Ajouter une note</button>
+          <div class="ws-notes-actions">
+            <button class="ws-btn ws-btn-ghost" type="button" data-ed-refresh title="Actualiser les données ÉcoleDirecte (identifiant + mot de passe)">⟳ Actualiser</button>
+            <button class="ws-btn ws-btn-primary" type="button" id="noteAdd">＋ Ajouter une note</button>
+          </div>
         </div>
         ${warnings}
         ${sections || `<div class="ws-empty"><div class="ws-empty-icon">✦</div><p class="ws-empty-title">Aucune note</p><p class="ws-empty-sub">Les notes ÉcoleDirecte apparaîtront ici, ou ajoutez-en une manuellement.</p></div>`}
@@ -448,10 +451,18 @@ function bindNotesView(view, data) {
   });
 
   view.querySelector("#noteAdd")?.addEventListener("click", () => openMarkModal(null, data));
-  view.querySelector("#notesEdReconnect")?.addEventListener("click", async () => {
+  view.querySelector("[data-ed-reconnect]")?.addEventListener("click", async () => {
     const { openEdConnectModal } = await import("./ed-connect.js");
     openEdConnectModal({
       onDone: () => { cache = null; renderNotes().catch(() => {}); },
+    });
+  });
+  view.querySelectorAll("[data-ed-refresh]").forEach((b) => {
+    b.addEventListener("click", async () => {
+      const { openEdRefreshModal } = await import("./ed-connect.js");
+      openEdRefreshModal({
+        onDone: () => { cache = null; renderNotes().catch(() => {}); },
+      });
     });
   });
   view.querySelectorAll("[data-note-edit]").forEach((b) => {

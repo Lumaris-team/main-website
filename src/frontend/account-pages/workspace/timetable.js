@@ -193,10 +193,11 @@ export async function renderTimetable() {
       return;
     }
     const staleNote = data._cached_at
-      ? `<p class="ws-tt-stale">Données ÉcoleDirecte du ${esc(new Date(data._cached_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }))} — session expirée. <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" id="ttEdReconnect">Reconnecter ÉcoleDirecte</button></p>`
+      ? `<p class="ws-tt-stale">Données ÉcoleDirecte du ${esc(new Date(data._cached_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }))} — session expirée. <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ed-reconnect>Reconnecter ÉcoleDirecte</button> <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ed-refresh>Actualiser</button></p>`
       : "";
     view.innerHTML = `
       <div class="ws-tt">
+        <div class="ws-tt-toolbar"><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ed-refresh>⟳ Actualiser</button></div>
         ${staleNote}
         <section class="ws-tt-week">
           <h3 class="ws-tt-week-title">Cette semaine</h3>
@@ -207,11 +208,13 @@ export async function renderTimetable() {
           ${weekGrid(data.semaineB, false)}
         </section>
       </div>`;
-    view.querySelector("#ttEdReconnect")?.addEventListener("click", () => openEdReconnect());
+    view.querySelectorAll("[data-ed-reconnect]").forEach((b) => b.addEventListener("click", () => openEdReconnect()));
+    view.querySelectorAll("[data-ed-refresh]").forEach((b) => b.addEventListener("click", () => openEdRefresh()));
   } catch (err) {
-    view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">✦</div><p class="ws-empty-title">ÉcoleDirecte indisponible</p><p class="ws-empty-sub">${esc(err.message || "Erreur de synchronisation")}</p><button class="ws-btn ws-btn-ghost" type="button" id="ttRetry">Réessayer</button> <button class="ws-btn ws-btn-primary" type="button" id="ttEdReconnect">Reconnecter ÉcoleDirecte</button></div>`;
+    view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">✦</div><p class="ws-empty-title">ÉcoleDirecte indisponible</p><p class="ws-empty-sub">${esc(err.message || "Erreur de synchronisation")}</p><button class="ws-btn ws-btn-ghost" type="button" id="ttRetry">Réessayer</button> <button class="ws-btn ws-btn-primary" type="button" data-ed-reconnect>Reconnecter ÉcoleDirecte</button> <button class="ws-btn ws-btn-ghost" type="button" data-ed-refresh>Actualiser</button></div>`;
     view.querySelector("#ttRetry")?.addEventListener("click", () => { lastData = null; renderTimetable(); });
-    view.querySelector("#ttEdReconnect")?.addEventListener("click", () => openEdReconnect());
+    view.querySelectorAll("[data-ed-reconnect]").forEach((b) => b.addEventListener("click", () => openEdReconnect()));
+    view.querySelectorAll("[data-ed-refresh]").forEach((b) => b.addEventListener("click", () => openEdRefresh()));
   } finally {
     loading = false;
   }
@@ -221,6 +224,14 @@ export async function renderTimetable() {
 async function openEdReconnect() {
   const { openEdConnectModal } = await import("./ed-connect.js");
   openEdConnectModal({
+    onDone: () => { lastData = null; renderTimetable().catch(() => {}); },
+  });
+}
+
+// « Actualiser » — login manuel par identifiants côté worker, puis reload.
+async function openEdRefresh() {
+  const { openEdRefreshModal } = await import("./ed-connect.js");
+  openEdRefreshModal({
     onDone: () => { lastData = null; renderTimetable().catch(() => {}); },
   });
 }

@@ -93,7 +93,7 @@ function mmLayout(node, depth = 0) {
   let x = 0;
   const placed = kids.map((k) => {
     const l = mmLayout(k, depth + 1);
-    const p = { node: k, depth: depth + 1, slot: x, w: l.w };
+    const p = { node: k, depth: depth + 1, slot: x, w: l.w, kids: l.tree?.kids || [] };
     x += l.w;
     return p;
   });
@@ -243,11 +243,24 @@ const KIND_SHAPE = {
   circle: (x, y, w, h) => `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}"/>`,
   diamond: (x, y, w, h) => `<polygon points="${x + w / 2},${y} ${x + w},${y + h / 2} ${x + w / 2},${y + h} ${x},${y + h / 2}"/>`,
   pill: (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}"/>`,
+  // Scientific apparatus — drawn as stroked SVG paths (fill stays subtle).
+  atom: (x, y, w, h) => `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}"/>`,
+  tube: (x, y, w, h) => {
+    const r = Math.max(6, Math.min(w / 2 - 5, (w * 0.42)));
+    const bot = y + h - r - 2;
+    return `<path d="M ${x + 6} ${y + 2} H ${x + w - 6} V ${bot} A ${r} ${r} 0 0 1 ${x + 6} ${bot} Z"/>`;
+  },
+  beaker: (x, y, w, h) => `<path d="M ${x + 6} ${y + 6} H ${x + w - 6} V ${y + h - 6} Q ${x + w - 6} ${y + h - 1} ${x + w - 11} ${y + h - 1} H ${x + 11} Q ${x + 6} ${y + h - 1} ${x + 6} ${y + h - 6} Z"/>`,
+  flask: (x, y, w, h) => {
+    const cx = x + w / 2, nw = w * 0.3, ny = y + h * 0.3;
+    return `<path d="M ${cx - nw / 2} ${y} H ${cx + nw / 2} V ${ny} L ${x + w - 7} ${y + h - 5} Q ${x + w - 7} ${y + h} ${x + w - 12} ${y + h} H ${x + 12} Q ${x + 7} ${y + h} ${x + 7} ${y + h - 5} L ${cx - nw / 2} ${ny} Z"/>`;
+  },
 };
 
 const KIND_ICON = {
   book: "📖", bolt: "⚡", target: "🎯", clock: "⏱", users: "👥",
   warning: "⚠️", check: "✓", star: "★", brain: "🧠", link: "🔗",
+  flask: "🧪", microscope: "🔬", dna: "🧬", magnet: "🧲", atom: "⚛️",
 };
 
 export function diagramHTML(spec) {
@@ -384,6 +397,60 @@ export function chapterDiagramCard(chapter) {
       </header>
       <div class="cv-diag-embed">${diagramHTML(spec)}</div>
     </section>`;
+}
+
+// ---------- gallery: list every chapter's mind maps / diagrams ----------
+
+function visualTitle(spec, chapter) {
+  // Prefer the visual's own title (mind-map root / first diagram node),
+  // fall back to the chapter name.
+  if (spec && typeof spec === "object") {
+    if (spec.type === "root" && spec.title) return String(spec.title);
+    const first = Array.isArray(spec.nodes) ? spec.nodes.find((n) => n?.title) : null;
+    if (first?.title) return String(first.title);
+  }
+  return String(chapter?.lesson_name || "Sans titre");
+}
+
+export function openVisualsGallery(kind /* "mindmap" | "diagram" */) {
+  const chapters = (api?.getChapters?.() || []).filter((c) => {
+    const raw = kind === "mindmap" ? c.mind_card : c.diagram;
+    return parseJSONField(raw) != null;
+  });
+  const isMap = kind === "mindmap";
+  const label = isMap ? "cartes mentales" : "schémas";
+  if (!chapters.length) {
+    api?.toast?.(`Aucune ${isMap ? "carte mentale" : "schéma"} pour le moment — génère d'abord un cours.`);
+    return;
+  }
+  chapters.sort((a, b) => String(a.lesson_name || "").localeCompare(String(b.lesson_name || ""), "fr"));
+  const items = chapters.map((c) => {
+    const spec = parseJSONField(isMap ? c.mind_card : c.diagram);
+    const subject = api?.getSubjectName?.(c.subject_id);
+    const title = visualTitle(spec, c);
+    const sub = [subject, c.lesson_name && c.lesson_name !== title ? c.lesson_name : ""].filter(Boolean).join(" · ");
+    return `
+      <button class="cv-gallery-item" type="button" data-lesson="${esc(c.lesson_id)}">
+        <span class="cv-gallery-icon">${isMap ? "🧠" : "◇"}</span>
+        <span class="cv-gallery-text">
+          <span class="cv-gallery-title">${esc(title)}</span>
+          ${sub ? `<span class="cv-gallery-sub">${esc(sub)}</span>` : ""}
+        </span>
+        <span class="cv-gallery-go">→</span>
+      </button>`;
+  }).join("");
+  const m = openVisualModal({
+    title: isMap ? "Cartes mentales" : "Schémas animés",
+    body: `<p class="cv-gallery-hint">${chapters.length} ${label} — choisis-en une pour l'ouvrir.</p><div class="cv-gallery-list">${items}</div>`,
+  });
+  m.el.querySelectorAll("[data-lesson]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ch = chapters.find((c) => String(c.lesson_id) === btn.dataset.lesson);
+      m.close();
+      if (!ch) return;
+      if (isMap) openMindMap(ch); else openChapterDiagram(ch);
+    });
+  });
 }
 
 /** Regenerate mind_card + diagram via the learning worker. */
