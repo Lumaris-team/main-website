@@ -56,6 +56,46 @@ async function init() {
     // Clean URL params
     const cleanUrl = window.location.pathname;
     window.history.replaceState({}, document.title, cleanUrl);
+
+    // Persistent "rester connecté" session — only the password form sends an
+    // explicit remember=0|1; other login flows leave the cookie untouched.
+    const rememberParam = urlParams.get('remember');
+    if (rememberParam === '1') {
+      fetch('/auth/remember', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ username, oneTimeToken }),
+      }).catch(() => { /* best-effort — session still works without it */ });
+    } else if (rememberParam === '0') {
+      fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+    }
+  }
+
+  // No usable tokens in storage → try the first-party "rester connecté"
+  // cookie: the site worker resolves it into a fresh JWT + one-time token.
+  const hasRefreshToken = !!(sessionStorage.getItem('one_time_token') || localStorage.getItem('one_time_token'));
+  if (!hasRefreshToken) {
+    try {
+      const res = await fetch('/auth/session', { credentials: 'same-origin' });
+      const data = await res.json().catch(() => null);
+      if (data?.valid && data.jwt && data.oneTimeToken && data.username) {
+        let exp = Math.floor(Date.now() / 1000) + 3600;
+        let role = data.role || 'student';
+        try {
+          const payload = JSON.parse(atob(String(data.jwt).split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+          if (typeof payload.exp === 'number' && payload.exp > 0) exp = payload.exp;
+          if (payload.role) role = String(payload.role);
+        } catch { /* keep the fallback */ }
+        for (const store of [sessionStorage, localStorage]) {
+          store.setItem('jwt_token', data.jwt);
+          store.setItem('one_time_token', data.oneTimeToken);
+          store.setItem('username', data.username);
+          store.setItem('jwt_exp', exp);
+          store.setItem('user_role', role);
+        }
+      }
+    } catch { /* no persistent session — the guard will send to sign-in */ }
   }
   
   // Wait for DOM to be fully loaded

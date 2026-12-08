@@ -13,7 +13,7 @@ import {
   examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks, EXAM_PHASES,
 } from "./chapter-tools.js";
 import {
-  openMindMap, openChapterDiagram, chapterDiagramCard,
+  openMindMap, openChapterDiagram, chapterDiagramCard, openVisualsGallery,
   refreshChapterVisuals, setVisualsApi,
 } from "./chapter-visuals.js";
 import {
@@ -28,6 +28,7 @@ import { lumarisAlert, lumarisConfirm, lumarisPrompt, lumarisTypeConfirm } from 
 import "/lib/select.js"; // auto-enhances every native <select> into a Lumaris dropdown
 import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, prefetchHomeworks, parseEdBlocks, presetLabel } from "./ed-blocks.js";
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
+import { initAssistant } from "./ai-assistant.js";
 
 // On an explicit page reload, keep the overlay until the initial data settles.
 const showBootLoading = window.__lumarisPageReload === true;
@@ -112,7 +113,7 @@ setChapterApi({
     });
   },
 });
-setVisualsApi({ apiLearning, toast });
+setVisualsApi({ apiLearning, toast, getChapters: () => state.chapters, getSubjectName: (id) => state.subjects.find((s) => Number(s.subject_id) === Number(id))?.subject_name || "" });
 setDefinitionsApi({
   apiLearning,
   toast,
@@ -1137,7 +1138,24 @@ function renderSubjects() {
       <div class="ws-subject-ed">Revoir les cours datés de toutes les matières avec des exercices rapides ou des flashcards.</div>
       <div class="ws-subject-foot"><span class="ws-chip">Rappel actif</span><span class="ws-chip">Période au choix</span></div>
     </button>`;
-  grid.innerHTML = synthesisCard + list.map((s) => {
+  const mindMaps = state.chapters.filter((c) => { try { return c.mind_card && JSON.parse(c.mind_card); } catch { return !!c.mind_card; } }).length;
+  const diagrams = state.chapters.filter((c) => { try { return c.diagram && JSON.parse(c.diagram); } catch { return !!c.diagram; } }).length;
+  const visualCard = (kind, icon, name, count, desc) => `
+    <button class="ws-subject-card ws-synthesis-card" type="button" data-visuals="${kind}">
+      <div class="ws-subject-top">
+        <span class="ws-subject-initial">${icon}</span>
+        <div class="ws-subject-head">
+          <span class="ws-subject-name">${name}</span>
+          <span class="ws-chip ws-chip-subject">${count}</span>
+        </div>
+      </div>
+      <div class="ws-subject-ed">${desc}</div>
+      <div class="ws-subject-foot"><span class="ws-chip">Toutes matières</span><span class="ws-chip">Clique pour ouvrir</span></div>
+    </button>`;
+  grid.innerHTML = synthesisCard
+    + visualCard("mindmap", "🧠", "Cartes mentales", mindMaps, "Toutes les cartes mentales générées, avec leurs titres.")
+    + visualCard("diagram", "◇", "Schémas animés", diagrams, "Tous les schémas générés, avec leurs titres.")
+    + list.map((s) => {
     const chs = chaptersOf(s.subject_id);
     const withBody = chs.filter((c) => c.body).length;
     const withMastery = chs.map((c) => { try { const m = typeof c.mastery === "string" ? JSON.parse(c.mastery) : c.mastery; return m?.avg; } catch { return null; } }).filter((v) => v != null);
@@ -1167,6 +1185,12 @@ function renderSubjects() {
   }).join("");
 
   grid.querySelector("[data-global-synthesis]")?.addEventListener("click", () => openGlobalSynthesis());
+  grid.querySelectorAll("[data-visuals]").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openVisualsGallery(el.dataset.visuals);
+    });
+  });
   if (!list.length) showEmpty("Aucune matière", "Créez votre première matière avec « + Matière ».");
   grid.querySelectorAll(".ws-subject-card").forEach((el) => {
     el.addEventListener("click", (e) => {
@@ -2171,19 +2195,11 @@ function openChapterCourse(chapter) {
   const root = $("#modalRoot");
   const subject = state.subjects.find((item) => String(item.subject_id) === String(chapter.subject_id));
   const entries = chapterCourseEntries(chapter);
-  const sources = chapterSourceEntries(chapter);
   const courseHTML = entries.length
     ? entries.map(({ label, content }) => {
       return `<article class="ws-course-reader-day"><h3>${esc(label)}</h3><div>${renderAiMarkup(content)}</div></article>`;
     }).join("")
     : `<div class="ws-course-reader-empty"><h3>Aucun cours généré</h3><p>Le cours affiché ici est celui construit par l'IA à partir de tes notes importées.</p><button class="ws-btn ws-btn-primary" type="button" data-generate-course>${chapterIcon("sparkle")} Générer le cours</button></div>`;
-  const sourcesHTML = sources.length
-    ? `<div class="ws-course-sources" data-sources hidden>
-        <div class="ws-course-sources-head">Notes sources importées manuellement — ce ne sont pas le cours.</div>
-        ${sources.map(({ label, content }) => `<article class="ws-course-reader-day ws-course-source-day"><h3>${esc(label)}</h3><div>${renderAiMarkup(content)}</div></article>`).join("")}
-      </div>
-      <div class="ws-course-sources-bar"><button class="ws-inline-link" type="button" data-sources-toggle>Notes sources importées <span aria-hidden="true">▾</span></button></div>`
-    : "";
 
   root.hidden = false;
   root.innerHTML = `
@@ -2196,7 +2212,7 @@ function openChapterCourse(chapter) {
           </div>
           <button class="ws-icon-btn" type="button" data-close aria-label="Fermer le cours">✕</button>
         </header>
-        <div class="ws-modal-body ws-course-reader-body">${courseHTML}${chapterDiagramCard(chapter)}${sourcesHTML}</div>
+        <div class="ws-modal-body ws-course-reader-body">${courseHTML}${chapterDiagramCard(chapter)}</div>
         <footer class="ws-modal-foot">
           <span>Lecture du cours</span>
           <span class="ws-course-reader-actions">
@@ -2223,13 +2239,6 @@ function openChapterCourse(chapter) {
     subjectName: subject?.subject_name || "",
     toast,
   }));
-  const sourcesBox = root.querySelector("[data-sources]");
-  const sourcesToggle = root.querySelector("[data-sources-toggle]");
-  sourcesToggle?.addEventListener("click", () => {
-    const open = sourcesBox.hasAttribute("hidden");
-    if (open) sourcesBox.removeAttribute("hidden"); else sourcesBox.setAttribute("hidden", "");
-    sourcesToggle.querySelector("span").textContent = open ? "▴" : "▾";
-  });
 }
 
 function renderDetail() {
@@ -2497,9 +2506,18 @@ function fieldHTML(f, value, ctx = {}) {
   if (f.type === "course-days") {
     const days = ctx.entity?.courseDays || {};
     const currentDay = ctx.entity?.courseDate || "legacy";
+    const dayKeys = Object.keys(days).sort((a, b) => a === "legacy" ? 1 : b === "legacy" ? -1 : a.localeCompare(b));
+    if (currentDay !== "legacy" && !dayKeys.includes(currentDay)) dayKeys.push(currentDay);
+    dayKeys.sort((a, b) => a === "legacy" ? 1 : b === "legacy" ? -1 : a.localeCompare(b));
     input = `<div data-course-body data-course-date="${esc(currentDay)}" data-course-days="${esc(JSON.stringify(days))}">
+      <div class="ws-fchips cd-days" data-cd-days>${dayKeys.map((d) => `
+        <button type="button" class="ws-fchip${d === currentDay ? " is-sel" : ""}" data-cd-day="${esc(d)}">${esc(d === "legacy" ? "Sans date" : d)}</button>`).join("")}</div>
+      <div class="cd-add">
+        <input type="date" data-cd-new aria-label="Nouvelle date de séance">
+        <button class="ws-btn ws-btn-ghost" type="button" data-cd-add>+ Ajouter un jour</button>
+      </div>
       <textarea id="${id}" rows="${f.rows || 10}" placeholder="${esc(f.placeholder || "")}">${esc(value ?? "")}</textarea>
-      <span class="ws-field-hint">Choisissez une date de séance pour ajouter ou modifier le cours de cette journée; les autres dates restent conservées.</span>
+      <span class="ws-field-hint">Choisissez un jour pour ajouter ou modifier le cours de cette journée — « + Ajouter un jour » crée une date supplémentaire. Les autres dates restent conservées.</span>
     </div>`;
   } else if (f.type === "textarea") {
     input = `<textarea id="${id}" rows="${f.rows || 3}" placeholder="${esc(f.placeholder || "")}">${esc(value ?? "")}</textarea>`;
@@ -3233,29 +3251,91 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
   root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(); });
 
+  let chapterDayCtl = null;
   if (kind === "chapter") {
     const editor = root.querySelector("[data-course-body]");
-    const dateField = root.querySelector("#f_session_date");
     const bodyField = root.querySelector("#f_body");
-    if (editor && dateField && bodyField) {
+    const chipsWrap = root.querySelector("[data-cd-days]");
+    const newDayInput = root.querySelector("[data-cd-new]");
+    const addDayBtn = root.querySelector("[data-cd-add]");
+    if (editor && bodyField && chipsWrap) {
       let days = parseMaybeJSON(editor.dataset.courseDays) || {};
       let currentDay = editor.dataset.courseDate || "legacy";
-      const onDateChange = () => {
+      const dayKeys = () => {
+        const keys = Object.keys(days);
+        if (currentDay !== "legacy" && !keys.includes(currentDay)) keys.push(currentDay);
+        return keys.sort((a, b) => a === "legacy" ? 1 : b === "legacy" ? -1 : a.localeCompare(b));
+      };
+      const renderChips = () => {
+        chipsWrap.innerHTML = dayKeys().map((d) => `
+          <button type="button" class="ws-fchip${d === currentDay ? " is-sel" : ""}" data-cd-day="${esc(d)}">${esc(d === "legacy" ? "Sans date" : d)}</button>`).join("");
+        chipsWrap.querySelectorAll("[data-cd-day]").forEach((chip) => {
+          chip.addEventListener("click", () => switchDay(chip.dataset.cdDay));
+        });
+      };
+      const persist = () => {
+        editor.dataset.courseDays = JSON.stringify(days);
+        editor.dataset.courseDate = currentDay;
+      };
+      const switchDay = (nextDay) => {
+        if (nextDay === currentDay) return;
         const content = bodyField.value;
         if (content.trim()) days[currentDay] = content;
         else delete days[currentDay];
-        const nextDay = validCourseDay(dateField.value) || "legacy";
         if (currentDay === "legacy" && nextDay !== "legacy" && days.legacy) {
           if (!days[nextDay]) days[nextDay] = days.legacy;
           delete days.legacy;
         }
         currentDay = nextDay;
         bodyField.value = days[currentDay] || "";
-        editor.dataset.courseDate = currentDay;
-        editor.dataset.courseDays = JSON.stringify(days);
+        persist();
+        renderChips();
       };
-      dateField.addEventListener("change", onDateChange);
-      dateField.addEventListener("input", onDateChange);
+      chapterDayCtl = {
+        // Append imported text to a specific course day — creates the day if needed.
+        importIntoDay(date, text) {
+          const d = validCourseDay(date);
+          if (!d) return false;
+          switchDay(d);
+          const merged = bodyField.value.trim() ? `${bodyField.value.replace(/\s+$/, "")}\n\n${text}` : text;
+          bodyField.value = merged;
+          days[d] = merged;
+          persist();
+          renderChips();
+          return true;
+        },
+        // Replace an imported segment in place (background AI cleanup) — only
+        // swaps the raw text that was appended, preserving prior content and
+        // any edits made since.
+        updateDay(date, rawText, content) {
+          const d = validCourseDay(date);
+          if (!d || !rawText) return;
+          const cur = bodyField.value;
+          if (cur.trim()) days[currentDay] = cur; else delete days[currentDay];
+          let dayText = String(days[d] || "");
+          if (dayText.endsWith(rawText)) {
+            dayText = dayText.slice(0, dayText.length - rawText.length) + content;
+          } else {
+            const idx = dayText.lastIndexOf(rawText);
+            if (idx < 0) return; // user edited the day — leave it alone
+            dayText = dayText.slice(0, idx) + content + dayText.slice(idx + rawText.length);
+          }
+          days[d] = dayText;
+          if (currentDay === d) bodyField.value = dayText;
+          persist();
+          renderChips();
+        },
+        currentDay: () => currentDay,
+      };
+      addDayBtn?.addEventListener("click", () => {
+        const d = validCourseDay(newDayInput?.value || "");
+        if (!d) { toast("Choisis une date valide pour le nouveau jour."); return; }
+        if (dayKeys().includes(d)) { toast(`Le jour ${d} existe déjà — il est sélectionné.`); switchDay(d); return; }
+        switchDay(d);
+        if (newDayInput) newDayInput.value = "";
+      });
+      newDayInput?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addDayBtn?.click(); } });
+      renderChips();
     }
   }
 
@@ -3275,6 +3355,32 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   root.querySelector("[data-import-course]")?.addEventListener("click", () => openImportModal({
     initialSessionDate: root.querySelector("#f_session_date")?.value || dayKeyOf(new Date()),
     onImport: async (target, text, meta = {}) => {
+      if (target === "body") {
+        // Direct course-day import — the session date picks/creates the day.
+        // The raw text lands immediately (optimistic); the AI cleanup then
+        // replaces it in the background since `body` can't go through the
+        // submit-time field cleanup (it's the serialized day map).
+        const day = validCourseDay(meta.session_date) || (validCourseDay(chapterDayCtl?.currentDay()) ? chapterDayCtl.currentDay() : "");
+        if (!chapterDayCtl?.importIntoDay(day, text)) {
+          throw new Error("Choisis une date de séance valide — elle détermine le jour de cours.");
+        }
+        const dateField = root.querySelector("#f_session_date");
+        if (day && dateField && !dateField.value) { dateField.value = day; dateField.dispatchEvent(new Event("input", { bubbles: true })); }
+        importedCourseSource = true;
+        importedCourseTarget = "";
+        importedCourseInstructions = "";
+        importedFlashcardsRequested = false;
+        toast(`Cours ajouté au ${day} — nettoyage IA en cours…`);
+        apiLearning("clean-lesson", {
+          text, instructions: meta.instructions || "", source: "chapter-form-import",
+        }).then((cleaned) => {
+          if (cleaned?.text?.trim()) {
+            chapterDayCtl?.updateDay(day, text, cleaned.text);
+            toast("✓ Texte du cours nettoyé par l'IA");
+          }
+        }).catch(() => { /* raw text stays */ });
+        return;
+      }
       const input = root.querySelector(`#f_${target}`);
       if (!input) throw new Error("Le champ de destination du cours est introuvable.");
       const current = input.value.trim();
@@ -3391,52 +3497,63 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
         else await apiSubjects("create-subject", { fields });
       } else if (kind === "chapter") {
         if (!fields.subject_id && state.currentSubject) fields.subject_id = state.currentSubject.subject_id;
-        if (id) {
-          if (importedCourseSource && importedCourseTarget && fields[importedCourseTarget]?.trim()) {
-            try {
-              const cleaned = await apiLearning("clean-lesson", {
-                text: fields[importedCourseTarget], instructions: importedCourseInstructions, source: "chapter-form-import",
-              });
-              if (cleaned?.text?.trim()) fields[importedCourseTarget] = cleaned.text;
-            } catch (e) {
-              toast(`Nettoyage IA indisponible — texte brut conservé : ${e.message}`);
+        // Fire-and-forget: the modal closes as soon as the work is launched and
+        // the outcome arrives as a toast — no blocking spinner on save.
+        const saveChapter = (async () => {
+          if (id) {
+            if (importedCourseSource && importedCourseTarget && fields[importedCourseTarget]?.trim()) {
+              try {
+                const cleaned = await apiLearning("clean-lesson", {
+                  text: fields[importedCourseTarget], instructions: importedCourseInstructions, source: "chapter-form-import",
+                });
+                if (cleaned?.text?.trim()) fields[importedCourseTarget] = cleaned.text;
+              } catch (e) {
+                toast(`Nettoyage IA indisponible — texte brut conservé : ${e.message}`);
+              }
+            }
+            await apiSubjects("update-chapter", { lesson_id: id, fields });
+            if (importedCourseSource && importedFlashcardsRequested && fields[importedCourseTarget]?.trim()) {
+              toast("Chapitre enregistré — génération des flashcards en cours…");
+              apiLearning("flashcards", { lesson_id: id, append: true })
+                .then((r) => { toast(`✓ ${r.added ?? r.count} flashcards générées`); loadAll(); })
+                .catch((e) => toast(`Flashcards : ${e.message}`));
+            }
+          } else {
+            // AI cleanup on pasted lesson text before saving — fixes recognition
+            // errors and arranges sentences. Falls back to the raw text.
+            const importedTargetHasText = importedCourseTarget && fields[importedCourseTarget]?.trim();
+            const srcKey = importedTargetHasText ? importedCourseTarget : (fields.raw_lessons?.trim() ? "raw_lessons" : (fields.raw_recorded_lessons?.trim() ? "raw_recorded_lessons" : null));
+            if (srcKey) {
+              try {
+                const cleaned = await apiLearning("clean-lesson", {
+                  text: fields[srcKey], instructions: importedCourseInstructions, source: "chapter-form",
+                });
+                if (cleaned?.text?.trim()) fields[srcKey] = cleaned.text;
+              } catch (e) {
+                toast(`Nettoyage IA indisponible — texte brut conservé : ${e.message}`);
+              }
+            }
+            const res = await apiSubjects("create-chapter", { fields });
+            const newId = res?.chapter?.lesson_id;
+            const hasSource = !!srcKey;
+            const shouldGenerateFlashcards = importedCourseSource
+              ? importedFlashcardsRequested && !!fields[importedCourseTarget]?.trim()
+              : hasSource;
+            if (newId && shouldGenerateFlashcards) {
+              toast("Chapitre créé — génération des flashcards en cours…");
+              apiLearning("flashcards", { lesson_id: newId })
+                .then((r) => { toast(`✓ ${r.count} flashcards générées`); loadAll(); })
+                .catch((e) => toast(`Flashcards : ${e.message}`));
             }
           }
-          await apiSubjects("update-chapter", { lesson_id: id, fields });
-          if (importedCourseSource && importedFlashcardsRequested && fields[importedCourseTarget]?.trim()) {
-            toast("Chapitre enregistré — génération des flashcards en cours…");
-            apiLearning("flashcards", { lesson_id: id, append: true })
-              .then((r) => { toast(`✓ ${r.added ?? r.count} flashcards générées`); loadAll(); })
-              .catch((e) => toast(`Flashcards : ${e.message}`));
-          }
-        } else {
-          // AI cleanup on pasted lesson text before saving — fixes recognition
-          // errors and arranges sentences. Falls back to the raw text.
-          const importedTargetHasText = importedCourseTarget && fields[importedCourseTarget]?.trim();
-          const srcKey = importedTargetHasText ? importedCourseTarget : (fields.raw_lessons?.trim() ? "raw_lessons" : (fields.raw_recorded_lessons?.trim() ? "raw_recorded_lessons" : null));
-          if (srcKey) {
-            try {
-              const cleaned = await apiLearning("clean-lesson", {
-                text: fields[srcKey], instructions: importedCourseInstructions, source: "chapter-form",
-              });
-              if (cleaned?.text?.trim()) fields[srcKey] = cleaned.text;
-            } catch (e) {
-              toast(`Nettoyage IA indisponible — texte brut conservé : ${e.message}`);
-            }
-          }
-          const res = await apiSubjects("create-chapter", { fields });
-          const newId = res?.chapter?.lesson_id;
-          const hasSource = !!srcKey;
-          const shouldGenerateFlashcards = importedCourseSource
-            ? importedFlashcardsRequested && !!fields[importedCourseTarget]?.trim()
-            : hasSource;
-          if (newId && shouldGenerateFlashcards) {
-            toast("Chapitre créé — génération des flashcards en cours…");
-            apiLearning("flashcards", { lesson_id: newId })
-              .then((r) => { toast(`✓ ${r.count} flashcards générées`); loadAll(); })
-              .catch((e) => toast(`Flashcards : ${e.message}`));
-          }
-        }
+        })();
+        state.template = null;
+        close();
+        toast(id ? "Enregistrement du cours…" : "Ajout du cours…");
+        saveChapter
+          .then(() => { toast(id ? "✓ Cours enregistré" : "✓ Cours ajouté"); loadAll(); })
+          .catch((e) => toast(`✗ ${e.message || "Échec — le cours n'a pas été enregistré"}`));
+        return;
       }
       state.template = null;
       toast(id ? "Enregistré" : "Créé");
@@ -3612,28 +3729,51 @@ function onChapterTool(tool, chapter) {
   if (tool === "import") {
     return openImportModal({
       initialSessionDate: String(chapter.session_date || "").slice(0, 10) || dayKeyOf(new Date()),
-      onImport: async (target, text, meta = {}) => {
-        // AI cleanup first — fixes recognition errors, arranges sentences,
-        // applies the student's extra instructions. Falls back to raw text.
-        let outText = text;
-        try {
-          const cleaned = await apiLearning("clean-lesson", {
-            text, instructions: meta.instructions || "", source: meta.source || "import",
-          });
-          if (cleaned?.text?.trim()) outText = cleaned.text;
-        } catch { /* keep the raw extraction */ }
-        const cur = chapter[target] || "";
-        const fields = { [target]: cur ? `${cur}\n\n${outText}` : outText };
-        if (meta.session_date) fields.session_date = meta.session_date;
-        await apiSubjects("update-chapter", { lesson_id: lessonId, fields });
-        toast("Contenu de la leçon importé");
-        await loadAll();
-        if (meta.gen_flashcards) {
-          toast("Génération des flashcards en cours…");
-          apiLearning("flashcards", { lesson_id: lessonId, append: true })
-            .then((r) => { toast(`✓ ${r.added ?? r.count} flashcards générées`); loadAll(); })
-            .catch((e) => toast(`Flashcards : ${e.message}`));
-        }
+      onImport: (target, text, meta = {}) => {
+        // Everything runs in the background — the modal closes immediately and
+        // progress/success/failure is reported through toasts.
+        (async () => {
+          // AI cleanup first — fixes recognition errors, arranges sentences,
+          // applies the student's extra instructions. Falls back to raw text.
+          let outText = text;
+          try {
+            const cleaned = await apiLearning("clean-lesson", {
+              text, instructions: meta.instructions || "", source: meta.source || "import",
+            });
+            if (cleaned?.text?.trim()) outText = cleaned.text;
+          } catch { /* keep the raw extraction */ }
+          let fields;
+          let okMsg = "Contenu de la leçon importé";
+          if (target === "body") {
+            // Course-day import — merge into the day matching the session date,
+            // creating it when it doesn't exist yet.
+            const days = parseCourseDays(chapter.body, chapter.session_date);
+            const day = validCourseDay(meta.session_date)
+              || courseDayForEdit(days, chapter.session_date)
+              || validCourseDay(chapter.session_date);
+            if (!day) throw new Error("Choisis une date de séance valide — elle détermine le jour de cours.");
+            const prev = String(days[day] || "").trim();
+            days[day] = prev ? `${prev}\n\n${outText}` : outText;
+            fields = { body: serializeCourseDays(days) };
+            okMsg = `Cours ajouté au ${day}`;
+          } else {
+            const cur = chapter[target] || "";
+            fields = { [target]: cur ? `${cur}\n\n${outText}` : outText };
+          }
+          if (meta.session_date) fields.session_date = meta.session_date;
+          await apiSubjects("update-chapter", { lesson_id: lessonId, fields });
+          toast(`✓ ${okMsg}`);
+          await loadAll();
+          if (meta.gen_flashcards) {
+            toast("Génération des flashcards en cours…");
+            apiLearning("flashcards", { lesson_id: lessonId, append: true })
+              .then((r) => { toast(`✓ ${r.added ?? r.count} flashcards générées`); loadAll(); })
+              .catch((e) => toast(`Flashcards : ${e.message}`));
+          }
+        })().catch((e) => {
+          toast(`✗ Import échoué : ${e.message || "erreur serveur"}`);
+          loadAll();
+        });
       },
     });
   }
@@ -3644,8 +3784,8 @@ function onChapterTool(tool, chapter) {
       detail: "Le cours est construit par étapes à partir du contenu du chapitre.",
       confirmLabel: "Générer le cours",
       onGo: async () => {
-        const concepts = await askKeyConcepts();
-        await runCourseGeneration(lessonId, concepts);
+        const opts = await askKeyConcepts();
+        await runCourseGeneration(lessonId, opts?.concepts || "", opts?.withDiagram !== false);
       },
     });
   }
@@ -3766,6 +3906,11 @@ function askKeyConcepts() {
           <div class="ws-modal-body">
             <p class="cd-hint" style="margin-bottom:12px">Notions que tu veux absolument voir traitées en priorité dans le cours (séparées par des virgules ou des retours à la ligne). Laisse vide pour tout couvrir équitablement.</p>
             <textarea class="cd-concepts" rows="4" placeholder="ex. mitose, adn polymérase, réplication semi-conservative…"></textarea>
+            <label class="ws-check" style="margin-top:12px; gap:10px; align-items:center">
+              <input type="checkbox" class="cd-withdiagram" checked>
+              <span class="ws-check-ui"></span>
+              <span>Créer aussi des schémas animés (la carte mentale est toujours générée)</span>
+            </label>
           </div>
           <div class="ws-modal-foot">
             <button class="ws-btn ws-btn-ghost" type="button" data-skip>Passer</button>
@@ -3774,16 +3919,20 @@ function askKeyConcepts() {
         </div>
       </div>`;
     const close = (value) => { root.hidden = true; root.innerHTML = ""; resolve(value); };
-    root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => close("")));
-    root.querySelector("[data-skip]")?.addEventListener("click", () => close(""));
+    const skip = () => close({ concepts: "", withDiagram: true });
+    root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", skip));
+    root.querySelector("[data-skip]")?.addEventListener("click", skip);
     root.querySelector("[data-go]")?.addEventListener("click", () => {
-      close(root.querySelector(".cd-concepts")?.value || "");
+      close({
+        concepts: root.querySelector(".cd-concepts")?.value || "",
+        withDiagram: root.querySelector(".cd-withdiagram")?.checked !== false,
+      });
     });
     root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(""); });
   });
 }
 
-async function runCourseGeneration(lessonId, keyConcepts = "") {
+async function runCourseGeneration(lessonId, keyConcepts = "", withDiagram = true) {
   const modal = openGenModal("Génération du cours…");
   try {
     // Resume an unfinished job if one exists
@@ -3798,6 +3947,7 @@ async function runCourseGeneration(lessonId, keyConcepts = "") {
       modal.setStatus("Planification du plan du cours…");
       const plan = await apiLearning("course-plan", {
         lesson_id: lessonId,
+        with_diagram: withDiagram !== false,
         ...(String(keyConcepts || "").trim() ? { key_concepts: String(keyConcepts).trim() } : {}),
       });
       jobId = plan.job_id; outline = plan.outline; done = outline.map(() => false);
@@ -4129,6 +4279,13 @@ function init() {
   $("#todayLabel").textContent = now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
   initDatePicker();
   initAiMath();
+  initAssistant({
+    apiLearning,
+    getScope: () => ({
+      scope: section(),
+      subjectId: state.view === "subject" ? state.currentSubject?.subject_id ?? null : null,
+    }),
+  });
   bindUI();
   bindFieldInteractions();
   loadAll().finally(prefetchWorkspace);

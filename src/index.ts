@@ -83,6 +83,59 @@ async function serveAccountPage(request, env, username, accountPath) {
   return new Response(html, { status: response.status, headers });
 }
 
+// =========================
+// 🍪 Persistent session ("rester connecté")
+// First-party HttpOnly cookie on the site domain — the workers.dev API
+// hostname is cross-origin (third-party cookies get blocked), so the cookie
+// lives here and this worker proxies session ops to the per-account
+// main-client-worker. Cookie value: "<username>:<sessionId>".
+// =========================
+const SESSION_COOKIE = "lumaris_session";
+const SESSION_COOKIE_TTL = 30 * 24 * 3600; // seconds — sliding, renewed on use
+
+function sessionCookie(value: string | null, maxAge: number = SESSION_COOKIE_TTL) {
+  return value === null
+    ? `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`
+    : `${SESSION_COOKIE}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax; Secure`;
+}
+
+function readSessionCookie(request: Request): string | null {
+  const header = request.headers.get("Cookie") || "";
+  const match = header.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function parseSessionCookie(raw: string | null): { username: string; sessionId: string } | null {
+  if (!raw) return null;
+  const sep = raw.indexOf(":");
+  if (sep < 1) return null;
+  const username = raw.slice(0, sep);
+  const sessionId = raw.slice(sep + 1);
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(username) || !sessionId || sessionId.length > 128) return null;
+  return { username, sessionId };
+}
+
+function accountWorkerBase(username: string) {
+  return `https://main-client-worker.${encodeURIComponent(username)}-cloudflare-account.workers.dev`;
+}
+
+async function callAccountAuth(username: string, path: string, payload: any): Promise<any> {
+  const res = await fetch(`${accountWorkerBase(username)}/api/auth/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload || {}),
+  });
+  return await res.json().catch(() => null);
+}
+
+async function revokeCookieSession(request: Request) {
+  const parsed = parseSessionCookie(readSessionCookie(request));
+  if (!parsed) return;
+  try {
+    await callAccountAuth(parsed.username, "session-revoke", { sessionId: parsed.sessionId });
+  } catch { /* best-effort */ }
+}
+
 export default {
   async fetch(request, env, ctx) {
     // Redirection forcée HTTP vers HTTPS pour Googlebot et bonne expérience page
@@ -115,6 +168,63 @@ export default {
       }
       
       return serveAccountPage(request, env, username, accountPath);
+    }
+
+    // ---- Persistent session routes (first-party cookie) ----
+    // NOTE: paths live under /auth/ (not /api/) — account-runtime.js rewrites
+    // same-origin /api/* fetches to the workers.dev API host.
+    if (url.pathname === "/auth/remember" && method === "POST") {
+      try {
+        const payload: any = await request.json().catch(() => null);
+        const username = String(payload?.username || "").trim();
+        const oneTimeToken = String(payload?.oneTimeToken || "");
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(username) || !oneTimeToken || oneTimeToken.length > 256) {
+          return Response.json({ ok: false }, { status: 400, headers: { "Cache-Control": "no-store" } });
+        }
+        // Revoke the previous persistent session before replacing the cookie.
+        await revokeCookieSession(request);
+        const data = await callAccountAuth(username, "remember", { username, oneTimeToken });
+        if (!data?.sessionId) {
+          return Response.json({ ok: false }, { status: 502, headers: { "Cache-Control": "no-store" } });
+        }
+        const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
+        headers.append("Set-Cookie", sessionCookie(`${username}:${data.sessionId}`));
+        return new Response(JSON.stringify({ ok: true }), { headers });
+      } catch {
+        return Response.json({ ok: false }, { status: 500, headers: { "Cache-Control": "no-store" } });
+      }
+    }
+
+    if (url.pathname === "/auth/session" && method === "GET") {
+      const parsed = parseSessionCookie(readSessionCookie(request));
+      const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
+      if (!parsed) return new Response(JSON.stringify({ valid: false }), { headers });
+      try {
+        const data = await callAccountAuth(parsed.username, "session-resolve", { sessionId: parsed.sessionId });
+        if (!data?.jwt || !data?.oneTimeToken) {
+          headers.append("Set-Cookie", sessionCookie(null));
+          return new Response(JSON.stringify({ valid: false }), { headers });
+        }
+        // Sliding renewal: re-issue the cookie so its 30-day window matches
+        // the server-side session expiry.
+        headers.append("Set-Cookie", sessionCookie(`${parsed.username}:${parsed.sessionId}`));
+        return new Response(JSON.stringify({
+          valid: true,
+          jwt: data.jwt,
+          oneTimeToken: data.oneTimeToken,
+          username: data.username || parsed.username,
+          role: data.role || "student",
+        }), { headers });
+      } catch {
+        return new Response(JSON.stringify({ valid: false }), { headers });
+      }
+    }
+
+    if (url.pathname === "/auth/logout" && method === "POST") {
+      try { await revokeCookieSession(request); } catch { /* best-effort */ }
+      const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
+      headers.append("Set-Cookie", sessionCookie(null));
+      return new Response(JSON.stringify({ ok: true }), { headers });
     }
     // =========================
     // 🌐 SITE (Cloudflare assets)

@@ -98,7 +98,8 @@
   transform: translateY(1px);
 }
 
-/* Active/selected state */
+/* Active/selected state — the circular nav bubble (.lumaris-nav-bubble)
+   is the only highlight; no square plate behind the icon. */
 .ai-nav.active,
 .ai-nav[data-active="true"],
 .ws-nav[data-active="true"],
@@ -108,8 +109,8 @@
 .settings-nav.active,
 .settings-nav[data-active="true"] {
   color: var(--accent);
-  background: rgba(140, 236, 255, 0.12);
-  border-color: rgba(140, 236, 255, 0.28);
+  background: transparent;
+  border-color: transparent;
 }
 
 /* ===================== RESPONSIVE ===================== */

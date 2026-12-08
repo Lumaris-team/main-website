@@ -61,10 +61,11 @@ if (form) {
     }
     
     const loginUrl = `https://authentication-client-worker.${encodeURIComponent(identifier)}-cloudflare-account.workers.dev/api/login`;
-    const body = { 
-      username: identifier, 
+    const body = {
+      username: identifier,
       password: form.elements.password.value,
-      turnstileToken: turnstileToken
+      turnstileToken: turnstileToken,
+      remember: !!form.elements.remember?.checked,
     };
     
     const submitBtn = form.querySelector('button[type="submit"]');
@@ -106,8 +107,10 @@ if (form) {
     sessionStorage.setItem('username', identifier);
     
     // Parent sessions land on the parents space; students on home.
+    // `remember=1` tells init-auth to persist the session server-side.
     const landing = loginResult.role === 'parent' ? 'pages/parents/' : '';
-    window.location.assign(`/account/${encodeURIComponent(identifier)}/${landing}?jwt=${encodeURIComponent(loginResult.jwt)}&token=${encodeURIComponent(loginResult.oneTimeToken)}&username=${encodeURIComponent(identifier)}`);
+    const rememberParam = `&remember=${body.remember ? 1 : 0}`;
+    window.location.assign(`/account/${encodeURIComponent(identifier)}/${landing}?jwt=${encodeURIComponent(loginResult.jwt)}&token=${encodeURIComponent(loginResult.oneTimeToken)}&username=${encodeURIComponent(identifier)}${rememberParam}`);
   });
 }
 

@@ -489,5 +489,7 @@ export function stopJWTRenewal() {
 export async function logout() {
   clearAuth();
   stopJWTRenewal();
+  // Revoke the persistent "rester connecté" session + expire its cookie.
+  fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
   showAuthOverlay();
 }

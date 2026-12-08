@@ -818,6 +818,26 @@ body {
   flex: none;
 }
 
+/* Course per-day editor: day chips + add-day row */
+.cd-days { margin-bottom: 8px; }
+.cd-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.cd-add input[type="date"] {
+  font: inherit;
+  font-size: .82rem;
+  color: var(--text);
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 10px;
+  color-scheme: dark;
+}
+.cd-add .ws-btn { white-space: nowrap; }
+
 .ws-bool {
   display: inline-flex;
   align-items: center;
@@ -1539,6 +1559,7 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
   padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line);
   background: rgba(255,255,255,.05); color: var(--text); font: inherit; font-size: .82rem;
 }
+.il-combine-hint { font-size: .72rem; opacity: .8; }
 
 /* Camera stage */
 .il-cam-stage { display: flex; flex-direction: column; gap: 10px; align-items: center; }
@@ -1602,6 +1623,14 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 .ar-tf { flex-direction: row; }
 .ar-tf .ar-tf-true.sel { border-color: #6ee7a0; background: rgba(110,231,160,.12); color: #6ee7a0; }
 .ar-tf .ar-tf-false.sel { border-color: var(--danger); background: rgba(251,113,133,.12); color: var(--danger); }
+.ar-justify { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.ar-justify-label { font-size: .78rem; font-weight: 650; color: var(--muted); }
+.ar-justify-input {
+  width: 100%; padding: 10px 12px; border-radius: 11px; resize: vertical;
+  border: 1px solid var(--line); background: rgba(255,255,255,.03);
+  color: var(--text); font: inherit; font-size: .88rem; outline: none;
+}
+.ar-justify-input:focus { border-color: rgba(140,236,255,.4); }
 .ar-blanks { line-height: 2.6; font-size: 1rem; }
 .ar-blank { display: inline-block; width: 110px; margin: 0 6px; padding: 5px 9px; border-radius: 8px; border: 1px dashed rgba(140,236,255,.5); background: rgba(140,236,255,.06); color: var(--text); font: inherit; text-align: center; }
 .ar-match { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
@@ -2188,6 +2217,7 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 
 /* ================= Emploi du temps (ÉcoleDirecte) ================= */
 .ws-tt { display: flex; flex-direction: column; gap: 28px; padding: 8px 4px 24px; }
+.ws-tt-toolbar { display: flex; justify-content: flex-end; }
 .ws-tt-week-title {
   margin: 0 0 12px; font-size: .78rem; font-weight: 700; letter-spacing: .08em;
   text-transform: uppercase; color: var(--muted);
@@ -3153,6 +3183,7 @@ a.ws-linkchip:hover {
   background: var(--bg, #0b0e14); padding: 6px 0;
 }
 .ws-note-periods { display: flex; gap: 10px; flex-wrap: wrap; }
+.ws-notes-actions { display: flex; gap: 8px; align-items: center; flex: none; }
 .ws-note-period {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
   padding: 10px 16px; border-radius: 12px; cursor: pointer;
@@ -3321,6 +3352,22 @@ a.ws-linkchip:hover {
 .cv-modal { max-width: min(96vw, 1200px); }
 .cv-body { padding: 0; }
 .cv-scroll { max-height: 78vh; overflow: auto; padding: 18px 22px 26px; }
+
+/* Visuals gallery (list of mind maps / diagrams) */
+.cv-gallery-hint { margin: 0 0 14px; font-size: .85rem; color: var(--muted, #9a98a6); }
+.cv-gallery-list { display: flex; flex-direction: column; gap: 8px; }
+.cv-gallery-item {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 12px 14px; border-radius: 12px; text-align: left; cursor: pointer;
+  background: rgba(255,255,255,.04); border: 1px solid var(--line, rgba(255,255,255,.08));
+  color: inherit; font: inherit; transition: border-color .15s, background .15s;
+}
+.cv-gallery-item:hover { border-color: rgba(140,236,255,.4); background: rgba(140,236,255,.06); }
+.cv-gallery-icon { font-size: 1.15rem; flex: none; }
+.cv-gallery-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.cv-gallery-title { font-weight: 600; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-gallery-sub { font-size: .78rem; color: var(--muted, #9a98a6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-gallery-go { color: #8cecff; flex: none; }
 
 /* Mind map */
 .cv-mm-wrap { min-width: max-content; margin: 0 auto; }
@@ -3548,3 +3595,74 @@ a.ws-linkchip:hover {
   .ct-eval-row { grid-template-columns: 1fr auto; }
   .ct-eval-row .ct-eval-date { grid-column: 1 / -1; }
 }
+
+/* ================= Assistant IA (panneau par section) ================= */
+.ws-ai-btn {
+  cursor: pointer; font: inherit; font-size: .82rem; font-weight: 600;
+  color: var(--muted); gap: 7px; flex: none;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.ws-ai-btn:hover { color: var(--text); border-color: rgba(140,236,255,.35); }
+.ws-ai-btn.is-open { color: #8cecff; border-color: rgba(140,236,255,.45); background: rgba(140,236,255,.08); }
+
+.ws-ai-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 60;
+  width: min(420px, 94vw);
+  display: flex; flex-direction: column;
+  background: rgba(13, 16, 28, .92);
+  backdrop-filter: blur(18px);
+  border-left: 1px solid var(--line);
+  box-shadow: -18px 0 50px rgba(0,0,0,.45);
+  animation: wsAiSlide .22s ease-out;
+}
+@keyframes wsAiSlide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.ws-ai-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 18px 12px; border-bottom: 1px solid var(--line); flex: none;
+}
+.ws-ai-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.ws-ai-title h2 { font-size: 1rem; font-weight: 700; margin: 0; }
+.ws-ai-dot { width: 9px; height: 9px; border-radius: 50%; background: #8cecff; box-shadow: 0 0 10px #8cecff; flex: none; }
+.ws-ai-scope {
+  font-size: .72rem; color: var(--muted); padding: 3px 9px; border-radius: 999px;
+  border: 1px solid var(--line); background: rgba(255,255,255,.04); white-space: nowrap;
+}
+.ws-ai-log { flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.ws-ai-empty { color: var(--muted); font-size: .85rem; line-height: 1.55; margin: auto 0; text-align: center; padding: 20px 6px; }
+.ws-ai-empty b { color: var(--text); }
+.ws-ai-msg { max-width: 92%; }
+.ws-ai-msg-user { align-self: flex-end; }
+.ws-ai-msg-ai { align-self: flex-start; }
+.ws-ai-q {
+  background: rgba(140,236,255,.12); border: 1px solid rgba(140,236,255,.25);
+  border-radius: 14px 14px 4px 14px; padding: 10px 14px; font-size: .88rem; line-height: 1.5;
+}
+.ws-ai-a {
+  background: rgba(255,255,255,.05); border: 1px solid var(--line);
+  border-radius: 14px 14px 14px 4px; padding: 12px 14px; font-size: .88rem; line-height: 1.6;
+}
+.ws-ai-a p { margin: .35em 0; }
+.ws-ai-a ul, .ws-ai-a ol { margin: .4em 0; padding-left: 1.3em; }
+.ws-ai-a table { border-collapse: collapse; margin: .5em 0; font-size: .82rem; }
+.ws-ai-a th, .ws-ai-a td { border: 1px solid var(--line); padding: 4px 9px; text-align: left; }
+.ws-ai-error { color: #fb7185; border-color: rgba(251,113,133,.3); }
+.ws-ai-loading { display: inline-flex; gap: 5px; padding: 4px 2px; }
+.ws-ai-loading span {
+  width: 7px; height: 7px; border-radius: 50%; background: #8cecff;
+  animation: wsAiBlink 1.1s infinite ease-in-out;
+}
+.ws-ai-loading span:nth-child(2) { animation-delay: .15s; }
+.ws-ai-loading span:nth-child(3) { animation-delay: .3s; }
+@keyframes wsAiBlink { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+.ws-ai-form {
+  display: flex; gap: 8px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line); flex: none;
+}
+.ws-ai-form input {
+  flex: 1; min-width: 0; padding: 11px 14px; border-radius: 12px;
+  border: 1px solid var(--line); background: rgba(255,255,255,.05);
+  color: var(--text); font: inherit; font-size: .88rem; outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+.ws-ai-form input:focus { border-color: rgba(140,236,255,.4); box-shadow: 0 0 0 3px rgba(140,236,255,.1); }
+.ws-ai-form .ws-btn { flex: none; }
