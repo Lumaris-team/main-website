@@ -4,6 +4,7 @@
 
 import { lumarisDateField } from "./date-picker.js";
 import { lumarisAlert } from "/lib/dialog.js";
+import { subjectLanguageCode } from "./chapter-translations.js";
 
 const PDFJS_URL = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
 const TESSERACT_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
@@ -185,7 +186,7 @@ function quadFromNorm(corners, w, h) {
 
 // ================= Modal shell =================
 
-export function openImportModal({ onImport, initialTab = "text", initialSessionDate = "" }) {
+export function openImportModal({ onImport, initialTab = "text", initialSessionDate = "", subject = null }) {
   const root = document.createElement("div");
   root.className = "ws-modal-root il-root";
   root.innerHTML = `
@@ -291,7 +292,7 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
     activeTab = name;
     body.innerHTML = "";
     root.querySelectorAll(".il-tabs .ws-seg").forEach((b) => b.dataset.active = b.dataset.tab === name ? "true" : "false");
-    const res = tabs[name](body, makeSetText(name));
+    const res = tabs[name](body, makeSetText(name), { subject });
     // Restore this tab's previous text into its fresh preview.
     const pv = body.querySelector("[data-preview]");
     if (pv && saved.trim()) {
@@ -381,7 +382,16 @@ function blobToBase64(blob) {
 }
 
 // ---------- Voice ----------
-function renderVoice(body, setText) {
+// BCP-47 locales for the Web Speech API, keyed by ISO-639-1 code.
+const SPEECH_LOCALES = {
+  en: "en-US", es: "es-ES", de: "de-DE", it: "it-IT", pt: "pt-PT",
+  nl: "nl-NL", ru: "ru-RU", ar: "ar-SA", zh: "zh-CN", ja: "ja-JP",
+  ko: "ko-KR", sv: "sv-SE", no: "nb-NO", da: "da-DK", fi: "fi-FI",
+  pl: "pl-PL", tr: "tr-TR", el: "el-GR", he: "he-IL", hi: "hi-IN",
+  ur: "ur-PK", la: "la", eo: "eo",
+};
+
+function renderVoice(body, setText, { subject = null } = {}) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canRecord = typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
   if (!SR && !(canRecord && transcribeAudio)) {
@@ -389,10 +399,22 @@ function renderVoice(body, setText) {
     return;
   }
   const useServerSTT = !SR && canRecord && !!transcribeAudio;
+  // Foreign-language subject → the user picks the dictation language so
+  // speech recognition (browser or Whisper) works on the right language.
+  const subjIsFL = subject?.is_foreign_language === true || Number(subject?.is_foreign_language) === 1;
+  const subjLangCode = subjIsFL ? subjectLanguageCode(subject) : "";
+  const subjLangLabel = String(subject?.foreign_language || subjLangCode || "").trim();
+  const langPicker = subjLangCode ? `
+    <div class="il-langpick">
+      <span class="il-langpick-label">Dictée en :</span>
+      <button class="ws-seg" type="button" data-dlang="fr" data-active="true">Français</button>
+      <button class="ws-seg" type="button" data-dlang="${esc(subjLangCode)}">${esc(subjLangLabel)}</button>
+    </div>` : "";
   body.innerHTML = `
     <div class="il-source">
+      ${langPicker}
       <button class="ws-btn ws-btn-primary" type="button" id="ilRec">● Commencer l'enregistrement</button>
-      <span class="il-hint">La transcription vocale dépend de la prise en charge du navigateur et de l'autorisation du micro.</span>
+      <span class="il-hint">La transcription vocale dépend de la prise en charge du navigateur et de l'autorisation du micro.${subjLangCode ? " Choisis la langue dans laquelle tu dictes pour une reconnaissance optimale." : ""}</span>
     </div>
     <div class="il-preview-wrap">
       <div class="il-status" data-status>En attente.</div>
@@ -402,6 +424,12 @@ function renderVoice(body, setText) {
   const status = body.querySelector("[data-status]");
   const preview = body.querySelector("[data-preview]");
   let rec = null, listening = false, finalText = "";
+  // Dictation language: "fr" or the subject's ISO-639-1 code.
+  let dictationLang = "fr";
+  body.querySelectorAll("[data-dlang]").forEach((b) => b.addEventListener("click", () => {
+    dictationLang = b.dataset.dlang || "fr";
+    body.querySelectorAll("[data-dlang]").forEach((x) => { x.dataset.active = x === b ? "true" : "false"; });
+  }));
   preview.addEventListener("input", () => { finalText = preview.value; setText(preview.value); });
 
   // Fallback for browsers without Web Speech API (Firefox, Safari, Opera…):
@@ -440,7 +468,7 @@ function renderVoice(body, setText) {
           btn.disabled = true;
           try {
             const b64 = await blobToBase64(blob);
-            const text = await transcribeAudio(b64, blob.type || "audio/webm");
+            const text = await transcribeAudio(b64, blob.type || "audio/webm", dictationLang);
             if (text?.trim()) {
               preview.value = preview.value.trim() ? `${preview.value.replace(/\s+$/, "")}\n\n${text.trim()}` : text.trim();
               setText(preview.value);
@@ -476,7 +504,7 @@ function renderVoice(body, setText) {
   btn.addEventListener("click", () => {
     if (listening) { rec?.stop(); return; }
     rec = new SR();
-    rec.lang = "fr-FR";
+    rec.lang = dictationLang === "fr" ? "fr-FR" : (SPEECH_LOCALES[dictationLang] || dictationLang);
     rec.continuous = true;
     rec.interimResults = true;
     rec.onresult = (e) => {
