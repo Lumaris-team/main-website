@@ -250,10 +250,6 @@ class SubjectCalculator {
   }
 }
 
-export function mountSubjectCalculator(root) {
-  return new SubjectCalculator(root);
-}
-
 // ===================== CONVERTER =====================
 
 const CONVERTER_UNITS = {
