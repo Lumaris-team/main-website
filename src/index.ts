@@ -57,7 +57,18 @@ async function serveAccountPage(request, env, username, accountPath) {
   } else if (assetPath === "/settings") {
     assetPath = `/pages${assetPath}`;
   }
-  if (assetPath.startsWith("/pages/")) {
+  // Cache-bust alias: the edge cache keys on URL (query strings ignored) and
+  // can hold stale workspace assets for a long time. /pages/wsx/* serves the
+  // same files under fresh URLs → guaranteed cache MISS.
+  const WS_ALIAS = "/pages/wsx";
+  const wsAlias = assetPath === WS_ALIAS || assetPath.startsWith(`${WS_ALIAS}/`);
+  if (wsAlias) {
+    const rest = assetPath.slice(WS_ALIAS.length);
+    assetPath = `/account-pages/workspace${rest}`;
+    if (!/\.[a-z0-9]+$/i.test(assetPath)) {
+      assetPath = assetPath.replace(/\/+$/, "") + "/";
+    }
+  } else if (assetPath.startsWith("/pages/")) {
     if (/\.html$/i.test(assetPath) || !/\.[a-z0-9]+$/i.test(assetPath)) {
       // Page route: request the directory (trailing slash) so ASSETS serves
       // index.html directly with a 200 instead of redirecting to it.
@@ -77,7 +88,16 @@ async function serveAccountPage(request, env, username, accountPath) {
   if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) {
     return response;
   }
-  const html = rewriteAccountHtml(await response.text(), username);
+  let html = rewriteAccountHtml(await response.text(), username);
+  if (wsAlias) {
+    // Keep every workspace asset URL inside the alias so nothing falls back
+    // to the stale-cached /pages/workspace/* URLs.
+    const p = `/account/${username}`;
+    html = html
+      .replaceAll(`${p}/pages/workspace/`, `${p}${WS_ALIAS}/`)
+      .replaceAll(`${p}/pages/workspace"`, `${p}${WS_ALIAS}"`)
+      .replaceAll(`${p}/pages/workspace'`, `${p}${WS_ALIAS}'`);
+  }
   const headers = new Headers(response.headers);
   headers.set("Content-Type", "text/html; charset=UTF-8");
   return new Response(html, { status: response.status, headers });

@@ -29,9 +29,9 @@ window.addEventListener('site-navbar:refresh-done', () => {
   hideLoadingOverlay();
 });
 
-// Navbar logout → clear session and return to sign-in
+// Navbar logout → clear session and return to the sign-in page
 window.addEventListener('site-navbar:logout', () => {
-  logout();
+  logout({ redirectTo: "/sign-in" });
 });
 
 async function init() {

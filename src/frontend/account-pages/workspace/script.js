@@ -21,7 +21,7 @@ import {
 } from "./chapter-definitions.js";
 import { openChapterExport } from "./chapter-export.js";
 import { openChapterTranslations, chapterTranslationsData } from "./chapter-translations.js";
-import { mountSubjectCalculator, mountSubjectConverter } from "./subject-tools.js";
+import { mountSubjectCalculator, mountSubjectConverter } from "./subject-tools.js?v=20261210b";
 import { renderTimetable, edtStats, apiEd, prefetchTimetable } from "./timetable.js";
 import { renderNotes, notesStats, setKnownSubjects, prefetchNotes } from "./notes.js";
 import { initDatePicker, setDayHeat, lumarisDateField, refreshDatePickerLabels, selectDate } from "./date-picker.js";
