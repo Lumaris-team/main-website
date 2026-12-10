@@ -1,7 +1,9 @@
 // File attachments — uploads go to MEGA via /api/files/upload (the worker
 // registers each file in the storage D1 `files` table, id = MEGA node ID).
-// The field stores a JSON array of MEGA node IDs; names/sizes are resolved
-// on demand through /api/storage/files/lookup.
+// Files can also be linked from ÉcoleDirecte (cloud + workspaces): the chip
+// id is the ED UNC path and the row is registered with source="ed" so lookup,
+// download and chapter linking stay uniform. The field stores a JSON array
+// of file ids resolved through /api/storage/files/lookup.
 
 import { authedFetch } from "/lib/auth.js";
 import { lumarisAlert } from "/lib/dialog.js";
@@ -29,7 +31,7 @@ export function attFieldHTML(f, value, kind = "items") {
         <button type="button" class="ws-btn ws-btn-ghost ws-btn-sm" data-att-add>＋ Joindre un fichier</button>
         <button type="button" class="ws-btn ws-btn-ghost ws-btn-sm" data-att-link title="Lier un fichier déjà présent dans tes fichiers">🔗 Fichier existant</button>
         <input type="file" data-att-input hidden multiple>
-        <span class="ws-att-hint">Envoyés sur MEGA — les IDs sont enregistrés avec l'élément.</span>
+        <span class="ws-att-hint">MEGA ou ÉcoleDirecte — les IDs sont enregistrés avec l'élément.</span>
       </div>
       <input type="hidden" data-att-ids value='${esc(JSON.stringify(ids))}'>
     </div>`;
@@ -53,7 +55,7 @@ async function lookupFiles(ids) {
       });
       const data = await res.json().catch(() => ({}));
       for (const f of data?.resp?.files || data?.files || []) {
-        fileCache.set(String(f.id), { name: f.name, size: f.size, path: f.path });
+        fileCache.set(String(f.id), { name: f.name, size: f.size, path: f.path, source: f.source || "mega", remote: f.remote_path || f.path });
       }
     } catch { /* keep fallback labels */ }
     for (const id of missing) if (!fileCache.has(id)) fileCache.set(id, { name: id, size: 0, path: null });
@@ -80,8 +82,8 @@ async function renderAttChips(wrap) {
     const f = files[i] || {};
     const size = fmtSize(f.size);
     return `
-      <span class="ws-att-chip" data-att-id="${esc(id)}" data-att-path="${esc(f.path || "")}" title="${esc(f.path || id)}">
-        <span class="ws-att-name">${esc(f.name || id)}</span>
+      <span class="ws-att-chip" data-att-id="${esc(id)}" data-att-path="${esc(f.path || "")}" data-att-source="${esc(f.source || "mega")}" data-att-remote="${esc(f.remote || "")}" title="${esc(f.path || id)}">
+        <span class="ws-att-name">${esc(f.name || id)}${f.source === "ed" ? ' <span class="ws-att-src">ED</span>' : ""}</span>
         ${size ? `<span class="ws-att-size">${size}</span>` : ""}
         <button type="button" class="ws-att-x" data-att-del title="Détacher">✕</button>
       </span>`;
@@ -92,6 +94,31 @@ async function renderAttChips(wrap) {
 async function openAttFile(chip) {
   const path = chip.dataset.attPath;
   if (!path) return;
+  // ED files: the stored id is the UNC path; download streams through the
+  // worker (auth'd) instead of MEGA's public URL.
+  if (chip.dataset.attSource === "ed") {
+    const remote = chip.dataset.attRemote || path;
+    try {
+      const res = await authedFetch(`/api/ed/files/download/${encodeURIComponent(remote)}`);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        lumarisAlert(data?.error || `Téléchargement impossible (${res.status})`);
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = chip.querySelector(".ws-att-name")?.textContent?.replace(/\s*ED$/, "").trim() || "fichier";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (e) {
+      lumarisAlert(e.message || "Échec de l'ouverture du fichier");
+    }
+    return;
+  }
   try {
     const res = await authedFetch(`/api/files/read/${encodeURIComponent(path.replace(/^files\//, ""))}`);
     const data = await res.json().catch(() => ({}));
@@ -103,7 +130,10 @@ async function openAttFile(chip) {
   }
 }
 
-// Picker modal — link an existing MEGA/storage file instead of uploading.
+// Picker modal — link an existing file from storage (MEGA) or ÉcoleDirecte
+// (cloud élève + espaces de travail). ED picks register the UNC path in the
+// storage `files` table (source="ed") so the chip/lookup/download flow is
+// identical to MEGA.
 async function openFilePicker(wrap) {
   const list = wrap.querySelector("[data-att-list]");
   const linked = new Set([...wrap.querySelectorAll("[data-att-id]")].map((c) => c.dataset.attId));
@@ -117,9 +147,15 @@ async function openFilePicker(wrap) {
         <h2>Lier un fichier existant</h2>
         <button class="ws-icon-btn" type="button" data-close>✕</button>
       </div>
-      <div class="att-picker-search">
+      <div class="att-picker-tabs" data-tabs>
+        <button type="button" class="files-tab active" data-tab="storage">Stockage</button>
+        <button type="button" class="files-tab" data-tab="edcloud">☁️ Cloud ED</button>
+        <button type="button" class="files-tab" data-tab="edws">👥 Espaces ED</button>
+      </div>
+      <div class="att-picker-search" data-search-wrap>
         <input type="search" data-search placeholder="Rechercher par nom ou dossier…" autocomplete="off">
       </div>
+      <div class="att-picker-crumbs" data-crumbs hidden></div>
       <div class="ws-modal-body att-picker-body" data-results>
         <p class="ct-note">Chargement…</p>
       </div>
@@ -137,26 +173,96 @@ async function openFilePicker(wrap) {
 
   const results = root.querySelector("[data-results]");
   const search = root.querySelector("[data-search]");
+  const tabs = root.querySelector("[data-tabs]");
+  const crumbs = root.querySelector("[data-crumbs]");
+  const searchWrap = root.querySelector("[data-search-wrap]");
   let debounce = null;
+  let tab = "storage";
+  // ED browse state: trail = [{label, scope, idfolder}] ; mode wslist | cloud | ws
+  let edMode = "cloud";
+  let edTrail = [{ label: "Cloud", scope: "E", idfolder: "" }];
+  let edWorkspaces = [];
 
-  const renderRows = (files) => {
+  const currentEntry = () => edTrail[edTrail.length - 1] || { label: "Cloud", scope: "E", idfolder: "" };
+
+  const addChip = (id, name, size, path, source, remote) => {
+    fileCache.set(String(id), { name, size, path, source: source || "mega", remote: remote || path });
+    const c = document.createElement("span");
+    c.className = "ws-att-chip";
+    c.dataset.attId = id;
+    c.dataset.attPath = path || "";
+    c.dataset.attSource = source || "mega";
+    c.dataset.attRemote = remote || path || "";
+    list.appendChild(c);
+    linked.add(String(id));
+    attSync(wrap);
+    renderAttChips(wrap);
+  };
+
+  const onPick = (btn, meta) => {
+    if (linked.has(String(meta.id))) return;
+    addChip(meta.id, meta.name, meta.size, meta.path, meta.source, meta.remote);
+    btn.disabled = true;
+    btn.textContent = "Lié ✓";
+  };
+
+  const rowHTML = (m, pickLabel = "＋ Lier") => `
+    <div class="att-picker-row" data-kind="${m.kind || "file"}" data-meta='${esc(JSON.stringify(m))}'>
+      <div class="att-picker-info">
+        <span class="att-picker-name">${m.kind === "folder" ? "📁 " : ""}${esc(m.name || m.id)}${m.source === "ed" ? ' <span class="ws-att-src">ED</span>' : ""}${m.readonly ? ' <span class="ws-att-src">RO</span>' : ""}</span>
+        <span class="att-picker-meta">${esc(m.meta || "")}${m.size ? ` · ${fmtSize(m.size)}` : ""}</span>
+      </div>
+      ${m.kind === "file"
+        ? `<button type="button" class="ws-btn ws-btn-ghost ws-btn-sm" data-pick ${linked.has(String(m.id)) ? "disabled" : ""}>${linked.has(String(m.id)) ? "Lié ✓" : pickLabel}</button>`
+        : `<button type="button" class="ws-btn ws-btn-ghost ws-btn-sm" data-enter>Ouvrir ›</button>`}
+    </div>`;
+
+  results.addEventListener("click", (e) => {
+    const enter = e.target.closest("[data-enter]");
+    if (enter) {
+      const row = enter.closest("[data-meta]");
+      const m = JSON.parse(row.dataset.meta);
+      if (m.kind === "ws") { edMode = "ws"; edTrail = [{ label: m.name, scope: `W:${m.id}`, idfolder: "" }]; }
+      else { const cur = currentEntry(); edTrail.push({ label: m.name, scope: cur.scope, idfolder: m.id }); }
+      load();
+      return;
+    }
+    const pick = e.target.closest("[data-pick]");
+    if (!pick || pick.disabled) return;
+    const row = pick.closest("[data-meta]");
+    const m = JSON.parse(row.dataset.meta);
+    if (m.source === "ed") {
+      // Register the ED node in the storage files table (id = UNC path).
+      const remote = m.remote || m.id;
+      authedFetch("/api/storage/files/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file: { id: remote, path: remote.replace(/\\/g, "/"), name: m.name, size: m.size || 0, source: "ed", remote_path: remote } }),
+      }).catch(() => {});
+      onPick(pick, { id: remote, name: m.name, size: m.size, path: remote.replace(/\\/g, "/"), source: "ed", remote });
+    } else {
+      onPick(pick, { id: m.id, name: m.name, size: m.size, path: m.path, source: "mega", remote: m.path });
+    }
+  });
+
+  // ---------- storage tab (existing MEGA search) ----------
+  const renderStorage = (files) => {
     if (!files.length) { results.innerHTML = `<p class="ct-note">Aucun fichier${search.value.trim() ? " pour cette recherche" : ""}.</p>`; return; }
     results.innerHTML = files.map((f) => {
       const already = linked.has(String(f.id));
       const size = fmtSize(f.size);
       const dir = String(f.path || "").replace(/^files\//, "").split("/").slice(0, -1).join("/");
-      return `
-        <div class="att-picker-row" data-id="${esc(f.id)}" data-path="${esc(f.path || "")}" data-name="${esc(f.name || "")}" data-size="${f.size || 0}">
-          <div class="att-picker-info">
-            <span class="att-picker-name">${esc(f.name || f.id)}</span>
-            <span class="att-picker-meta">${esc(dir || "racine")}${size ? ` · ${size}` : ""}</span>
-          </div>
-          <button type="button" class="ws-btn ws-btn-ghost ws-btn-sm" data-pick ${already ? "disabled" : ""}>${already ? "Lié ✓" : "＋ Lier"}</button>
-        </div>`;
+      const src = f.source === "ed" ? "ed" : "mega";
+      const meta = {
+        kind: "file", id: f.id, name: f.name || f.id, size: f.size || 0,
+        path: f.path || "", source: src, remote: f.remote_path || f.path || "",
+        meta: `${dir || "racine"} · ${src === "ed" ? "ÉcoleDirecte" : "MEGA"}`,
+      };
+      return rowHTML(meta);
     }).join("");
   };
 
-  const load = async () => {
+  const loadStorage = async () => {
     results.innerHTML = `<p class="ct-note">Chargement…</p>`;
     try {
       const res = await authedFetch("/api/storage/files/list", {
@@ -165,31 +271,90 @@ async function openFilePicker(wrap) {
         body: JSON.stringify({ search: search.value.trim(), limit: 200 }),
       });
       const data = await res.json().catch(() => ({}));
-      renderRows(data?.resp?.files || data?.files || []);
+      renderStorage(data?.resp?.files || data?.files || []);
     } catch (e) {
       results.innerHTML = `<p class="ct-note">Erreur : ${esc(e.message)}</p>`;
     }
   };
 
-  search.addEventListener("input", () => { clearTimeout(debounce); debounce = setTimeout(load, 250); });
-  results.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-pick]");
-    if (!btn || btn.disabled) return;
-    const row = btn.closest("[data-id]");
-    const id = row.dataset.id;
-    if (linked.has(id)) return;
-    fileCache.set(id, { name: row.dataset.name, size: Number(row.dataset.size) || 0, path: row.dataset.path });
-    const c = document.createElement("span");
-    c.className = "ws-att-chip";
-    c.dataset.attId = id;
-    c.dataset.attPath = row.dataset.path;
-    list.appendChild(c);
-    linked.add(id);
-    attSync(wrap);
-    renderAttChips(wrap);
-    btn.disabled = true;
-    btn.textContent = "Lié ✓";
-  });
+  // ---------- ED tabs ----------
+  const edList = async (scope, idfolder = "") => {
+    const seg = idfolder ? `/${encodeURIComponent(idfolder)}` : "";
+    const res = await authedFetch(`/api/ed/files/list/${scope}${seg}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`);
+    const d = data?.resp || data || {};
+    return {
+      readonly: !!d.readonly,
+      folders: (d.folders || []).map((n) => ({ kind: "folder", id: n.id, name: n.name || n.id, readonly: !!n.readonly })),
+      files: (d.files || []).map((n) => ({ kind: "file", id: n.id, name: n.name || n.id, size: n.size || 0, readonly: !!n.readonly, link: n.link || null })),
+    };
+  };
+
+  const edWorkspacesList = async () => {
+    const res = await authedFetch("/api/ed/files/workspaces");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`);
+    return data?.resp?.workspaces || data?.workspaces || [];
+  };
+
+  const renderEdCrumbs = () => {
+    if (tab === "storage" || edMode === "wslist") { crumbs.hidden = true; crumbs.innerHTML = ""; return; }
+    crumbs.hidden = false;
+    crumbs.innerHTML = edTrail.map((t, i) =>
+      `<button type="button" class="att-crumb" data-i="${i}">${esc(t.label)}</button>`
+    ).join("");
+    crumbs.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => {
+      edTrail = edTrail.slice(0, Number(b.dataset.i) + 1);
+      load();
+    }));
+  };
+
+  const loadEd = async () => {
+    renderEdCrumbs();
+    results.innerHTML = `<p class="ct-note">Chargement…</p>`;
+    try {
+      if (edMode === "wslist") {
+        edWorkspaces = await edWorkspacesList();
+        if (!edWorkspaces.length) { results.innerHTML = `<p class="ct-note">Aucun espace de travail.</p>`; return; }
+        results.innerHTML = edWorkspaces.map((w) => rowHTML({
+          kind: "ws", id: w.id, name: w.titre || "Espace de travail",
+          meta: `${w.creePar ? `par ${w.creePar}` : ""}${w.nbMembres != null ? ` · ${w.nbMembres} membre(s)` : ""}${w.cloud ? "" : " · sans cloud"}${w.estMembre ? "" : " · accès requis"}`,
+        })).join("");
+        return;
+      }
+      const cur = currentEntry();
+      const d = await edList(cur.scope, cur.idfolder);
+      const items = [
+        ...d.folders.map((f) => ({ ...f, meta: "dossier", source: "ed", remote: f.id })),
+        ...d.files.map((f) => ({
+          ...f, source: "ed", remote: f.id,
+          meta: `${d.readonly || f.readonly ? "lecture seule · " : ""}${cur.label}`,
+        })),
+      ];
+      if (!items.length) { results.innerHTML = `<p class="ct-note">Dossier vide${d.readonly ? " (lecture seule)" : ""}.</p>`; return; }
+      results.innerHTML = items.map((m) => rowHTML(m)).join("");
+    } catch (e) {
+      results.innerHTML = `<p class="ct-note">Erreur : ${esc(e.message)}</p>`;
+    }
+  };
+
+  const load = () => {
+    if (tab === "storage") { renderEdCrumbs(); loadStorage(); }
+    else loadEd();
+  };
+
+  tabs.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+    tab = b.dataset.tab;
+    tabs.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("active", x === b));
+    searchWrap.style.display = tab === "storage" ? "" : "none";
+    if (tab === "edcloud") { edMode = "cloud"; edTrail = [{ label: "Cloud", scope: "E", idfolder: "" }]; }
+    if (tab === "edws") { edMode = "wslist"; }
+    search.value = "";
+    load();
+  }));
+
+  search.addEventListener("input", () => { clearTimeout(debounce); debounce = setTimeout(() => { if (tab === "storage") loadStorage(); }, 250); });
 
   load();
 }
@@ -223,12 +388,14 @@ export function bindAttachments(root) {
           const data = await res.json().catch(() => ({}));
           const nodeId = data?.resp?.nodeId || data?.nodeId;
           if (!res.ok || !nodeId) throw new Error(data?.error || data?.resp?.error || `HTTP ${res.status}`);
-          fileCache.set(String(nodeId), { name: file.name, size: file.size, path: `files/${rel}` });
+          fileCache.set(String(nodeId), { name: file.name, size: file.size, path: `files/${rel}`, source: "mega", remote: `files/${rel}` });
           chip.remove();
           const c = document.createElement("span");
           c.className = "ws-att-chip";
           c.dataset.attId = nodeId;
           c.dataset.attPath = `files/${rel}`;
+          c.dataset.attSource = "mega";
+          c.dataset.attRemote = `files/${rel}`;
           list.appendChild(c);
           attSync(wrap);
           renderAttChips(wrap);

@@ -535,3 +535,54 @@ a {
     padding: 20px;
   }
 }
+
+/* ===================== SOURCE TABS (MEGA / ÉCOLEDIRECTE) ===================== */
+.files-source-tabs {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.files-tab {
+  appearance: none;
+  border: 1px solid var(--border, rgba(255,255,255,0.12));
+  background: var(--card, rgba(255,255,255,0.04));
+  color: var(--text, #e8e8f0);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 7px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.files-tab:hover { border-color: var(--accent, #5ac8fa); }
+
+.files-tab.active {
+  background: var(--accent, #5ac8fa);
+  border-color: var(--accent, #5ac8fa);
+  color: #04121c;
+}
+
+.files-ed-tabs { margin-left: 0; }
+
+.file-source-badge,
+.file-ext-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(90, 200, 250, 0.15);
+  color: var(--accent, #5ac8fa);
+  border: 1px solid rgba(90, 200, 250, 0.3);
+}
+
+.file-ext-badge {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary, #9aa0b4);
+  border-color: rgba(255, 255, 255, 0.12);
+}

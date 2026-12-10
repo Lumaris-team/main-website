@@ -1,4 +1,5 @@
 import { apiEd } from "./timetable.js";
+import { authedFetch } from "/lib/auth.js";
 import { lumarisAlert } from "/lib/dialog.js";
 
 // ================= Interactions ÉcoleDirecte =================
@@ -199,6 +200,75 @@ async function fetchGrades() {
 // devoir pickers inside task forms then resolve without an ED round-trip.
 export async function prefetchHomeworks() {
   try { await fetchHomeworks(); } catch { /* best-effort */ }
+}
+
+// ---------- Devoir picker data ----------
+// Normalized devoir options for task forms: { value: idDevoir, label, done }.
+// Prefers the school_data.homeworks D1 mirror (readable without a live ED
+// session), falls back to the live/cached ED feed.
+export async function edHomeworkOptions() {
+  try {
+    const res = await authedFetch("/api/tasks/ed-homeworks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const data = await res.json().catch(() => ({}));
+    const list = Array.isArray(data?.homeworks) ? data.homeworks : [];
+    if (list.length) {
+      return list
+        .map((h) => ({
+          value: String(h.id_devoir ?? ""),
+          label: [h.date, h.title, h.subject].filter(Boolean).join(" · "),
+          done: !!h.done,
+        }))
+        .filter((o) => /^\d+$/.test(o.value))
+        .sort((a, b) => a.label.localeCompare(b.label));
+    }
+  } catch { /* mirror unavailable — try the ED feed */ }
+  try {
+    const resp = await fetchHomeworks();
+    const byDate = resp?.data && typeof resp.data === "object" ? resp.data : {};
+    const items = [];
+    for (const [date, list] of Object.entries(byDate)) {
+      if (!Array.isArray(list)) continue;
+      for (const d of list) {
+        const f = hwFields(d);
+        if (!f.id) continue;
+        items.push({
+          value: f.id,
+          label: [date, f.title, f.subject].filter(Boolean).join(" · "),
+          done: !!f.done,
+        });
+      }
+    }
+    return items.sort((a, b) => a.label.localeCompare(b.label));
+  } catch {
+    return [];
+  }
+}
+
+// ---------- Class days (emploi du temps) ----------
+// Set of getDay() values (0=dim … 6=sam) on which `subjectName` appears in
+// the current timetable week — all course days when subjectName is empty.
+export async function classDaysFor(subjectName = "") {
+  const data = await fetchTimedetable();
+  const hasA = data?.semaineA && DAY_ORDER.some((d) => (data.semaineA[d] || []).length);
+  const week = hasA ? data.semaineA : data?.semaineB;
+  if (!week) return new Set();
+  const wanted = String(subjectName || "").trim().toLowerCase();
+  const days = new Set();
+  for (const dayName of DAY_ORDER) {
+    const courses = Array.isArray(week[dayName]) ? week[dayName] : [];
+    const hit = courses.some((c) => {
+      if (c?.isAnnule === true || c?.isAnnule === 1 || c?.isAnnule === "true") return false;
+      if (!wanted) return true;
+      const label = String(c.matiereEnseignee || c.libelle || c.matiere || "").toLowerCase();
+      return !!label && (label.includes(wanted) || wanted.includes(label));
+    });
+    if (hit) days.add(DAY_FR.indexOf(dayName));
+  }
+  return days;
 }
 
 export function hwFields(devoir) {
