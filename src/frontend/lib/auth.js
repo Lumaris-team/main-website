@@ -112,33 +112,40 @@ async function renewJWT() {
 async function doRenewJWT() {
   const username = getUsername();
   const oneTimeToken = getOneTimeToken();
-  
-  if (!username || !oneTimeToken) {
-    return null;
+
+  if (username && oneTimeToken) {
+    try {
+      // Call main-client-worker to exchange one-time token for new JWT
+      const response = await fetch(`${ACCOUNT_WORKER_BASE}/api/auth/exchange`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, oneTimeToken }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.valid && data.jwt && data.oneTimeToken) {
+          storeJWT(data.jwt, data.oneTimeToken, username);
+          return data.jwt;
+        }
+      }
+    } catch (e) {
+      console.error("JWT renewal failed:", e);
+    }
   }
 
+  // Fallback: the persistent "rester connecté" cookie session can mint a
+  // fresh JWT + rotated one-time token even when the stored OTT is dead
+  // (IP change, evicted cache, consumed by another tab…).
   try {
-    // Call main-client-worker to exchange one-time token for new JWT
-    const response = await fetch(`${ACCOUNT_WORKER_BASE}/api/auth/exchange`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, oneTimeToken }),
-    });
-
-    if (!response.ok) {
-      return null;
-    }
-
-    const data = await response.json();
-    if (data.valid && data.jwt && data.oneTimeToken) {
-      storeJWT(data.jwt, data.oneTimeToken, username);
+    const res = await fetch("/auth/session", { credentials: "same-origin" });
+    const data = await res.json().catch(() => null);
+    if (data?.valid && data.jwt && data.oneTimeToken && data.username) {
+      storeJWT(data.jwt, data.oneTimeToken, data.username);
       return data.jwt;
     }
-    return null;
-  } catch (e) {
-    console.error("JWT renewal failed:", e);
-    return null;
-  }
+  } catch { /* no persistent session — caller handles the null */ }
+  return null;
 }
 
 // Returns a valid JWT, renewing it when expired. Null when unauthenticated.
@@ -486,10 +493,16 @@ export function stopJWTRenewal() {
 
 // --- Logout -----------------------------------------------------------------
 
-export async function logout() {
+export async function logout({ redirectTo = null } = {}) {
   clearAuth();
   stopJWTRenewal();
   // Revoke the persistent "rester connecté" session + expire its cookie.
   fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+  // Deliberate logout → send the user to the sign-in page; session expiry
+  // keeps the embedded overlay (redirectToAuth callers don't pass redirectTo).
+  if (redirectTo) {
+    window.location.href = redirectTo;
+    return;
+  }
   showAuthOverlay();
 }

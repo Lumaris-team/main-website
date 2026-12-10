@@ -1,4 +1,4 @@
-import { ensureSessionToken } from "/lib/auth.js";
+import { authedFetch } from "/lib/auth.js";
 import "/lib/nav-indicator.js";
 
 const STORAGE_KEY = "dashboard_settings";
@@ -124,17 +124,14 @@ export function applyThemeSettings(settings) {
 }
 
 export async function fetchRemoteSettings() {
-  const token = await ensureSessionToken();
-  if (!token) return null;
-
   try {
-    const response = await fetch("/api/settings/customization", {
+    const response = await authedFetch("/api/settings/customization", {
       method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      console.warn("Settings fetch failed:", response.status);
+      return null;
+    }
     const payload = await response.json();
     const data = payload?.resp?.settings ?? payload?.settings ?? null;
     if (!data || typeof data !== "object") return null;
@@ -161,12 +158,9 @@ export async function fetchRemoteSettings() {
 }
 
 export async function saveRemoteSettings(settings) {
-  const token = await ensureSessionToken();
-  if (!token) return null;
-
   try {
     const normalized = normalizeSettings(settings);
-    
+
     // Convert frontend format to backend format (background_ prefixed)
     const converted = {
       background_type: normalized.backgroundType,
@@ -180,16 +174,18 @@ export async function saveRemoteSettings(settings) {
       background_font_weight: normalized.fontWeight,
       background_font_size: normalized.fontSize,
     };
-    
-    const response = await fetch("/api/settings/customization", {
+
+    const response = await authedFetch("/api/settings/customization", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ settings: converted }),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      console.warn("Settings save failed:", response.status);
+      return null;
+    }
     const payload = await response.json();
     return payload?.resp?.settings ?? payload?.settings ?? null;
   } catch (error) {

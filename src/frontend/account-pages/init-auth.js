@@ -72,10 +72,14 @@ async function init() {
     }
   }
 
-  // No usable tokens in storage → try the first-party "rester connecté"
+  // JWT stocké absent ou expiré → try the first-party "rester connecté"
   // cookie: the site worker resolves it into a fresh JWT + one-time token.
-  const hasRefreshToken = !!(sessionStorage.getItem('one_time_token') || localStorage.getItem('one_time_token'));
-  if (!hasRefreshToken) {
+  // (On ne se fie PAS à la présence d'un one_time_token en storage : il est
+  // lié à l'IP et peut être mort — le cookie de session persiste 30 jours.)
+  const storedJwt = sessionStorage.getItem('jwt_token') || localStorage.getItem('jwt_token');
+  const storedExp = Number(sessionStorage.getItem('jwt_exp') || localStorage.getItem('jwt_exp') || 0);
+  const jwtStillFresh = !!storedJwt && storedExp > Math.floor(Date.now() / 1000) + 60;
+  if (!jwtStillFresh) {
     try {
       const res = await fetch('/auth/session', { credentials: 'same-origin' });
       const data = await res.json().catch(() => null);

@@ -314,16 +314,38 @@ body {
   stroke: rgba(255,255,255,0.08);
 }
 
-/* All three progress rings share the D1 look: solid dark disc + thin arc. */
+/* All three progress rings share the D1 look: glass disc + thin arc.
+   The disc itself is the .ring-glass overlay (real backdrop blur); this
+   faint SVG fill is only a fallback where backdrop-filter is unsupported. */
 .ring-files,
 .ring-ai,
 .ring-d1,
 .ring-gemini,
 .ring-groq {
-  fill: #000;
+  fill: rgba(255, 255, 255, 0.04);
   stroke-width: 1;
   stroke-linecap: butt;
   transition: stroke-dasharray 350ms ease, stroke-dashoffset 350ms ease;
+}
+
+/* Liquid-glass fill inside the stat rings: blurs whatever the page
+   background shows through, with a faint tint + rim highlight. */
+.ring-glass {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 82%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.15),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+  pointer-events: none;
 }
 
 .ring-files,
@@ -1213,3 +1235,75 @@ body {
 .wsadmin-dialog-actions { display: flex; gap: 10px; justify-content: flex-end; }
 @keyframes wsadminFade { from { opacity: 0; } }
 @keyframes wsadminPop { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+
+/* ===== Comptes externes (credentials) ===== */
+.cred-input {
+  width: 240px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: .85rem;
+}
+.cred-state {
+  margin-left: 10px;
+  font-size: .75rem;
+  white-space: nowrap;
+}
+.cred-state.is-set { color: #4ade80; }
+.cred-state.is-unset { color: var(--settings-text); opacity: .55; }
+.cred-state.is-error { color: #fb7185; }
+.set-value .button + .button { margin-left: 8px; }
+
+/* ===== Workspace — sous-sections & préférences IA ===== */
+.ws-subhead {
+  margin: 26px 0 10px;
+  font-size: .95rem;
+  font-weight: 700;
+  color: var(--settings-text);
+  letter-spacing: .02em;
+}
+.ws-subhead:first-of-type { margin-top: 8px; }
+
+.aip-card { padding: 16px 18px; margin-bottom: 14px; }
+.aip-card-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.aip-card-title { margin: 0; font-size: 1rem; font-weight: 700; }
+.aip-card-hint { font-size: .78rem; opacity: .6; }
+.aip-list { display: flex; flex-direction: column; gap: 8px; }
+.aip-row {
+  border: 1px solid var(--settings-input-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--settings-input);
+}
+.aip-row-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.aip-pos { font-weight: 700; color: var(--settings-text); opacity: .7; min-width: 22px; }
+.aip-name { font-weight: 700; font-size: .9rem; }
+.aip-nav { margin-left: auto; display: flex; gap: 4px; }
+.aip-move {
+  width: 26px; height: 26px; border-radius: 8px;
+  border: 1px solid var(--settings-input-border);
+  background: transparent; color: var(--settings-text);
+  cursor: pointer; font-size: .8rem; line-height: 1;
+}
+.aip-move:disabled { opacity: .3; cursor: default; }
+.aip-move:hover:not(:disabled) { background: rgba(140,236,255,.12); }
+.aip-row-body { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.aip-model { flex: 1 1 220px; min-width: 180px; }
+.aip-flags { display: flex; gap: 12px; flex-wrap: wrap; }
+.aip-flag { display: inline-flex; align-items: center; gap: 5px; font-size: .78rem; cursor: pointer; white-space: nowrap; }
+.aip-remove {
+  border: none; background: transparent; color: #fb7185;
+  cursor: pointer; font-size: .9rem; padding: 4px 6px; border-radius: 8px;
+}
+.aip-remove:hover { background: rgba(251,113,133,.12); }
+.aip-add { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.aip-add-btn { font-size: .78rem; padding: 6px 12px; }
+.aip-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.aip-status { font-size: .78rem; opacity: .7; }
+
+/* Tokens providers (section IA) */
+.cred-grid { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 560px; }
+.cred-field { display: flex; flex-direction: column; gap: 4px; }
+.cred-field-label { font-size: .78rem; opacity: .7; }
+.cred-field .set-value { display: flex; align-items: center; gap: 8px; }
+.cred-field .cred-input { flex: 1; min-width: 0; }

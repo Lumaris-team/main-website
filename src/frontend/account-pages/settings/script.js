@@ -448,6 +448,24 @@ function renderStats(stats) {
     }
   }
   ringFraction($("#ringD1"), d1Bytes / d1CapBytes);
+
+  // Per-database breakdown — logical names only (ÉcoleDirecte, Matières…)
+  const d1ItemsRow = $("#d1ItemsRow");
+  const d1ItemsEl = $("#d1Items");
+  if (d1ItemsEl && d1ItemsRow) {
+    const dbs = (d1.items || []).filter((i) => (i.bytes || 0) > 0);
+    if (dbs.length) {
+      d1ItemsRow.hidden = false;
+      d1ItemsEl.innerHTML = dbs.map((i) => `
+        <div class="storage-item">
+          <span class="storage-item-name">${i.label || i.key}</span>
+          <span class="storage-item-size">${formatBytes(i.bytes)}</span>
+        </div>`).join("");
+    } else {
+      d1ItemsRow.hidden = true;
+      d1ItemsEl.innerHTML = "";
+    }
+  }
 }
 
 // ================= Session =================
@@ -485,7 +503,183 @@ function wireSession() {
     setTimeout(() => { btn.disabled = false; btn.textContent = "↻ Actualiser la session"; }, 1600);
   });
 
-  $("#sessionLogout")?.addEventListener("click", () => logout());
+  $("#sessionLogout")?.addEventListener("click", () => logout({ redirectTo: "/sign-in" }));
+}
+
+// ================= Backup / restore =================
+function backupStatus(text, isError = false) {
+  const row = $("#backupStatusRow");
+  const el = $("#backupStatus");
+  if (!row || !el) return;
+  row.hidden = false;
+  el.textContent = text;
+  el.style.color = isError ? "#fb7185" : "";
+}
+
+function wireBackup() {
+  const exportBtn = $("#backupExportBtn");
+  const importBtn = $("#backupImportBtn");
+  const fileInput = $("#backupImportFile");
+  if (!exportBtn || !importBtn || !fileInput) return;
+
+  exportBtn.addEventListener("click", async () => {
+    exportBtn.disabled = true;
+    exportBtn.textContent = "Export en cours…";
+    try {
+      const res = await authedFetch("/api/settings/export", { method: "GET" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `lumaris-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      backupStatus("Export téléchargé.");
+    } catch (e) {
+      backupStatus(`Export échoué : ${e?.message || e}`, true);
+    } finally {
+      exportBtn.disabled = false;
+      exportBtn.textContent = "Télécharger le JSON";
+    }
+  });
+
+  importBtn.addEventListener("click", () => fileInput.click());
+
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = "";
+    if (!file) return;
+    importBtn.disabled = true;
+    importBtn.textContent = "Import en cours…";
+    try {
+      const parsed = JSON.parse(await file.text());
+      const res = await authedFetch("/api/settings/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed),
+      });
+      const payload = await res.json().catch(() => ({}));
+      const data = payload?.resp ?? payload;
+      if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+      const skipped = data.skipped_tables?.length ? ` — ${data.skipped_tables.length} table(s) ignorée(s)` : "";
+      const errors = data.errors?.length ? `, ${data.errors.length} erreur(s)` : "";
+      backupStatus(`Import terminé : ${data.rows} ligne(s) dans ${data.tables} table(s)${skipped}${errors}.`, !!data.errors?.length);
+    } catch (e) {
+      backupStatus(`Import échoué : ${e?.message || e}`, true);
+    } finally {
+      importBtn.disabled = false;
+      importBtn.textContent = "Choisir un fichier…";
+    }
+  });
+}
+
+// ================= External accounts (credentials) =================
+const CRED_INPUTS = [...document.querySelectorAll(".cred-input")];
+
+function credStatus(text, isError = false) {
+  const row = $("#credStatusRow");
+  const el = $("#credStatus");
+  if (!row || !el) return;
+  row.hidden = false;
+  el.textContent = text;
+  el.style.color = isError ? "#fb7185" : "";
+}
+
+function renderCredentialState(input, set) {
+  const stateEl = document.getElementById(`${input.id}-state`);
+  if (set === true) {
+    input.placeholder = "Configuré — saisir pour remplacer";
+    if (stateEl) { stateEl.textContent = "● configuré"; stateEl.className = "cred-state is-set"; }
+  } else if (set === false) {
+    input.placeholder = "Non configuré";
+    if (stateEl) { stateEl.textContent = "○ non configuré"; stateEl.className = "cred-state is-unset"; }
+  } else {
+    input.placeholder = "Statut inconnu";
+    if (stateEl) { stateEl.textContent = "?"; stateEl.className = "cred-state is-error"; }
+  }
+}
+
+async function loadCredentials() {
+  try {
+    const res = await authedFetch("/api/settings/credentials", { method: "GET" });
+    const payload = await res.json().catch(() => ({}));
+    const data = payload?.resp ?? payload;
+    const creds = data?.credentials || {};
+    for (const input of CRED_INPUTS) {
+      input.value = "";
+      renderCredentialState(input, creds?.[input.dataset.worker]?.[input.dataset.secret]?.set);
+    }
+  } catch (e) {
+    credStatus(`Statut des identifiants indisponible : ${e?.message || e}`, true);
+  }
+}
+
+async function saveCredentials(worker, btn) {
+  const inputs = CRED_INPUTS.filter((i) => i.dataset.worker === worker && i.value.trim().length > 0);
+  if (!inputs.length) { credStatus("Aucune nouvelle valeur à enregistrer."); return; }
+  btn.disabled = true;
+  try {
+    for (const input of inputs) {
+      const res = await authedFetch(`/api/settings/credentials/${input.dataset.worker}/${input.dataset.secret}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value: input.value.trim() }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      const data = payload?.resp ?? payload;
+      if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`);
+      input.value = "";
+    }
+    credStatus("Identifiants enregistrés.");
+    await loadCredentials();
+  } catch (e) {
+    credStatus(`Enregistrement échoué : ${e?.message || e}`, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function clearCredentials(worker, btn, label = null) {
+  const name = label || (worker === "mega-client-worker" ? "MEGA" : worker === "ed-client-worker" ? "ÉcoleDirecte" : worker);
+  if (!window.confirm(`Effacer les identifiants ${name} ? Les fonctions liées seront désactivées jusqu'à nouvelle saisie.`)) return;
+  btn.disabled = true;
+  try {
+    const secrets = [...new Set(CRED_INPUTS.filter((i) => i.dataset.worker === worker).map((i) => i.dataset.secret))];
+    for (const secret of secrets) {
+      const res = await authedFetch(`/api/settings/credentials/${worker}/${secret}`, { method: "DELETE" });
+      const payload = await res.json().catch(() => ({}));
+      const data = payload?.resp ?? payload;
+      if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`);
+    }
+    credStatus(`Identifiants ${name} effacés.`);
+    await loadCredentials();
+  } catch (e) {
+    credStatus(`Effacement échoué : ${e?.message || e}`, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function wireCredentials() {
+  if (!CRED_INPUTS.length) return;
+  $("#cred-mega-save")?.addEventListener("click", (e) => saveCredentials("mega-client-worker", e.currentTarget));
+  $("#cred-mega-clear")?.addEventListener("click", (e) => clearCredentials("mega-client-worker", e.currentTarget));
+  $("#cred-ed-save")?.addEventListener("click", (e) => saveCredentials("ed-client-worker", e.currentTarget));
+  $("#cred-ed-clear")?.addEventListener("click", (e) => clearCredentials("ed-client-worker", e.currentTarget));
+  // Generic credential buttons (data-cred-action / data-cred-worker)
+  document.querySelectorAll("button[data-cred-action]").forEach((btn) => {
+    const worker = btn.dataset.credWorker;
+    if (!worker) return;
+    if (btn.dataset.credAction === "save") {
+      btn.addEventListener("click", (e) => saveCredentials(worker, e.currentTarget));
+    } else if (btn.dataset.credAction === "clear") {
+      btn.addEventListener("click", (e) => clearCredentials(worker, e.currentTarget, btn.dataset.credLabel));
+    }
+  });
+  loadCredentials();
 }
 
 // ================= Sidebar anchors =================
@@ -521,6 +715,8 @@ async function initSettingsPage() {
   wireFontSelect();
   initColorPickers();
   wireSession();
+  wireBackup();
+  wireCredentials();
   wireSidebar();
   loadIcons("[data-icon]").catch(() => undefined);
   renderSession();
@@ -529,11 +725,15 @@ async function initSettingsPage() {
   const stats = await fetchStatsData();
   renderStats(stats);
 
-  // Workspace admin — lookups CRUD
+  // Workspace admin — lookups CRUD + AI provider preferences
   try {
-    const { initWorkspaceAdmin } = await import("/pages/settings/workspace-admin.js");
     const section = $("#sec-workspace");
-    if (section) initWorkspaceAdmin(section);
+    if (section) {
+      const { initWorkspaceAdmin } = await import("./workspace-admin.js");
+      initWorkspaceAdmin(section);
+      const { initAiPrefs } = await import("./ai-prefs.js");
+      initAiPrefs().catch((e) => console.warn("AI prefs failed to load:", e));
+    }
   } catch (e) {
     console.warn("Workspace admin failed to load:", e);
   }

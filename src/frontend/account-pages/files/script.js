@@ -1,20 +1,37 @@
 // ===================== FILES PAGE JAVASCRIPT =====================
+// Two sources: MEGA (read/write, existing /api/files/*) and ÉcoleDirecte
+// (Cloud élève = read/write, Espaces de travail = read-only) via /api/ed/files/*.
 
 import { authedFetch } from "/lib/auth.js";
 import { loadIcons } from "/lib/icons.js";
 import { lumarisAlert } from "/lib/dialog.js";
 
+// ---------- state ----------
+let source = "mega";            // "mega" | "ed"
+let edView = "cloud";           // "cloud" | "workspaces" | "ws"
+let edWorkspaces = [];
+let edWsId = null;              // workspace being browsed
+let edWsTitle = "";
+
+// MEGA browsing state
 let currentPath = "";
 let files = [];
 let folders = [];
 let deletingItem = null;
 let selectedFile = null;
 
-// Cache configuration
-const CACHE_PREFIX = 'files_cache_';
-const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
+// ED browsing state — trail of {label, scope, idfolder}
+let edTrail = [{ label: "Cloud", scope: "E", idfolder: "" }];
+let edFolders = [];
+let edFiles = [];
+let edReadOnly = false;
+let edSelected = null;
 
-// ===================== CACHE FUNCTIONS =====================
+// Cache configuration (MEGA only — ED calls are live)
+const CACHE_PREFIX = 'files_cache_';
+const CACHE_DURATION = 5 * 60 * 1000;
+
+// ===================== CACHE (MEGA) =====================
 
 function getCacheKey(path) {
   return `${CACHE_PREFIX}${path}`;
@@ -22,228 +39,292 @@ function getCacheKey(path) {
 
 function getCachedData(path) {
   try {
-    const key = getCacheKey(path);
-    const cached = localStorage.getItem(key);
+    const cached = localStorage.getItem(getCacheKey(path));
     if (!cached) return null;
-    
     const data = JSON.parse(cached);
-    const now = Date.now();
-    
-    // Check if cache is still valid
-    if (now - data.timestamp > CACHE_DURATION) {
-      localStorage.removeItem(key);
+    if (Date.now() - data.timestamp > CACHE_DURATION) {
+      localStorage.removeItem(getCacheKey(path));
       return null;
     }
-    
     return data.content;
-  } catch (error) {
-    console.error('Error reading cache:', error);
-    return null;
-  }
+  } catch { return null; }
 }
 
 function setCachedData(path, data) {
   try {
-    const key = getCacheKey(path);
-    const cacheData = {
-      content: data,
-      timestamp: Date.now()
-    };
-    localStorage.setItem(key, JSON.stringify(cacheData));
-  } catch (error) {
-    console.error('Error writing cache:', error);
-  }
+    localStorage.setItem(getCacheKey(path), JSON.stringify({ content: data, timestamp: Date.now() }));
+  } catch { /* quota */ }
 }
 
-function clearCache() {
-  try {
-    const keys = Object.keys(localStorage);
-    keys.forEach(key => {
-      if (key.startsWith(CACHE_PREFIX)) {
-        localStorage.removeItem(key);
-      }
-    });
-  } catch (error) {
-    console.error('Error clearing cache:', error);
-  }
-}
-
-// ===================== API FUNCTIONS =====================
+// ===================== API — MEGA =====================
 
 async function downloadFiles(path = "", useCache = true) {
-  // Try to get cached data first
   if (useCache) {
     const cached = getCachedData(path);
-    if (cached) {
-      console.log(`Using cached data for path: ${path || 'root'}`);
-      return cached;
-    }
+    if (cached) return cached;
   }
-
   try {
-    const encodedPath = encodeURIComponent(path);
-    const response = await authedFetch(`/api/files/list/${encodedPath}`, {
-      method: 'GET'
-    });
-
-    if (!response.ok) {
-      console.error(`Failed to fetch files for path ${path}: ${response.status}`);
-      // Return empty data instead of throwing error to prevent UI disruption
-      return { files: [], folders: [], path };
-    }
-
+    const response = await authedFetch(`/api/files/list/${encodeURIComponent(path)}`, { method: 'GET' });
+    if (!response.ok) return { files: [], folders: [], path };
     const data = await response.json();
     const result = data.resp || { files: [], folders: [], path };
-    
-    // Cache the result
     setCachedData(path, result);
-    
     return result;
-  } catch (error) {
-    console.error('Error downloading files:', error);
-    // Return empty data instead of throwing error to prevent UI disruption
+  } catch {
     return { files: [], folders: [], path };
   }
 }
 
 async function uploadFile(relativePath, file) {
-  try {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('relativePath', relativePath);
-
-    const response = await authedFetch('/api/files/upload', {
-      method: 'POST',
-      body: formData
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.error || 'Failed to upload file');
-    }
-
-    const data = await response.json();
-    return data.resp;
-  } catch (error) {
-    console.error('Error uploading file:', error);
-    throw error;
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('relativePath', relativePath);
+  const response = await authedFetch('/api/files/upload', { method: 'POST', body: formData });
+  if (!response.ok) {
+    const errorData = await response.json();
+    throw new Error(errorData.error || 'Failed to upload file');
   }
+  return (await response.json()).resp;
 }
 
 async function createFolder(relativePath) {
-  try {
-    const response = await authedFetch('/api/files/folder', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ relativePath })
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.error || 'Failed to create folder');
-    }
-
-    const data = await response.json();
-    return data.resp;
-  } catch (error) {
-    console.error('Error creating folder:', error);
-    throw error;
-  }
+  const response = await authedFetch('/api/files/folder', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ relativePath })
+  });
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Failed to create folder');
+  return (await response.json()).resp;
 }
 
 async function deleteFile(relativePath) {
-  try {
-    const encodedPath = encodeURIComponent(relativePath);
-    const response = await authedFetch(`/api/files/delete/${encodedPath}`, {
-      method: 'DELETE'
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.error || 'Failed to delete item');
-    }
-
-    const data = await response.json();
-    return data.resp;
-  } catch (error) {
-    console.error('Error deleting item:', error);
-    throw error;
-  }
+  const response = await authedFetch(`/api/files/delete/${encodeURIComponent(relativePath)}`, { method: 'DELETE' });
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Failed to delete item');
+  return (await response.json()).resp;
 }
 
 async function renameItem(oldPath, newName) {
-  try {
-    const response = await authedFetch('/api/files/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ oldPath, newName })
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.error || 'Failed to rename item');
-    }
-
-    const data = await response.json();
-    return data.resp;
-  } catch (error) {
-    console.error('Error renaming item:', error);
-    throw error;
-  }
+  const response = await authedFetch('/api/files/rename', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ oldPath, newName })
+  });
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Failed to rename item');
+  return (await response.json()).resp;
 }
 
-// ===================== UTILITY FUNCTIONS =====================
+// ===================== API — ÉcoleDirecte =====================
+
+const enc = encodeURIComponent;
+
+async function edWorkspacesList() {
+  const res = await authedFetch('/api/ed/files/workspaces', { method: 'GET' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`);
+  return data?.resp?.workspaces || data?.workspaces || [];
+}
+
+// scope: "E" | "W:{id}" ; idfolder: UNC path ("" = root)
+async function edList(scope, idfolder = "") {
+  const seg = idfolder ? `/${enc(idfolder)}` : "";
+  const res = await authedFetch(`/api/ed/files/list/${scope}${seg}`, { method: 'GET' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`);
+  const d = data?.resp || data || {};
+  return {
+    folders: (d.folders || []).map(normalizeEdNode),
+    files: (d.files || []).map(normalizeEdNode),
+    readonly: !!d.readonly,
+  };
+}
+
+function normalizeEdNode(n) {
+  const name = n.name || "";
+  const ext = n.folder ? "" : (name.includes(".") ? name.split(".").pop().toLowerCase() : "");
+  return {
+    id: n.id,                    // UNC path — deep reference
+    name,
+    path: n.id,                  // used as breadcrumb/dedup key
+    folder: !!n.folder,
+    size: n.size || 0,
+    modified: n.date || "",
+    extension: ext,
+    readonly: !!n.readonly,
+    link: n.link || null,
+    node: n,                     // raw node for rename/delete payloads
+  };
+}
+
+async function edMkdir(parent, name) {
+  const res = await authedFetch('/api/ed/files/mkdir', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ parent, name })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data?.error) throw new Error(data?.error || data?.resp?.error || 'Création impossible');
+}
+
+async function edRename(node, newLibelle) {
+  const res = await authedFetch('/api/ed/files/rename', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ node: node.node || { id: node.id, libelle: node.name, type: node.folder ? "folder" : "file" }, newLibelle })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data?.error) throw new Error(data?.error || data?.resp?.error || 'Renommage impossible');
+}
+
+async function edDelete(nodes) {
+  const res = await authedFetch('/api/ed/files/delete', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nodes: nodes.map((n) => n.node || { id: n.id, libelle: n.name, type: n.folder ? "folder" : "file" }) })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data?.error) throw new Error(data?.error || data?.resp?.error || 'Suppression impossible');
+}
+
+async function edUpload(file, parent) {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('parent', parent || "");
+  const res = await authedFetch('/api/ed/files/upload', { method: 'POST', body: formData });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data?.error) throw new Error(data?.error || data?.resp?.error || "Échec de l'envoi");
+}
+
+// Download → blob → object URL (the endpoint needs the Bearer token).
+async function edDownload(item) {
+  const res = await authedFetch(`/api/ed/files/download/${enc(item.id)}`, { method: 'GET' });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || `Téléchargement impossible (${res.status})`);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = item.name || 'fichier';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+// ===================== UTILITY =====================
 
 function formatFileSize(bytes) {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+  if (!bytes) return '0 o';
+  const k = 1024, sizes = ['o', 'Ko', 'Mo', 'Go', 'To'];
+  const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
+  return `${(bytes / Math.pow(k, i)).toFixed(i ? 1 : 0)} ${sizes[i]}`;
 }
 
 function getFolderIcon() {
   return `<span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/folder.svg"></span>`;
 }
-
-function getFileIcon(extension) {
-  // Generic file icon
+function getFileIcon() {
   return `<span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/file.svg"></span>`;
 }
+async function loadIconsLocal(container) { await loadIcons(container); }
 
-async function loadIconsLocal(container) {
-  await loadIcons(container);
+// ===================== TABS / NAVIGATION =====================
+
+function renderSourceTabs() {
+  let bar = document.getElementById('files-source-tabs');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'files-source-tabs';
+    bar.className = 'files-source-tabs';
+    const header = document.querySelector('.files-header');
+    header?.appendChild(bar);
+  }
+  bar.innerHTML = `
+    <button type="button" class="files-tab ${source === 'mega' ? 'active' : ''}" data-src="mega">MEGA</button>
+    <button type="button" class="files-tab ${source === 'ed' ? 'active' : ''}" data-src="ed">ÉcoleDirecte</button>`;
+  bar.querySelectorAll('[data-src]').forEach((b) => b.addEventListener('click', () => {
+    if (source === b.dataset.src) return;
+    source = b.dataset.src;
+    selectedFile = null; edSelected = null;
+    updateActionButtons();
+    renderSourceTabs();
+    if (source === 'ed') {
+      if (edView === 'workspaces') renderWorkspaces();
+      else navigateEd(edTrail.length - 1);
+    } else {
+      navigateTo(currentPath);
+    }
+  }));
+
+  // ED sub-tabs
+  if (source === 'ed') {
+    let sub = document.getElementById('files-ed-tabs');
+    if (!sub) {
+      sub = document.createElement('div');
+      sub.id = 'files-ed-tabs';
+      sub.className = 'files-source-tabs files-ed-tabs';
+      document.querySelector('.files-header')?.appendChild(sub);
+    }
+    sub.innerHTML = `
+      <button type="button" class="files-tab ${edView === 'cloud' ? 'active' : ''}" data-edv="cloud">☁️ Cloud</button>
+      <button type="button" class="files-tab ${edView === 'workspaces' ? 'active' : ''}" data-edv="workspaces">👥 Espaces de travail</button>`;
+    sub.querySelectorAll('[data-edv]').forEach((b) => b.addEventListener('click', () => {
+      edView = b.dataset.edv;
+      selectedFile = null; edSelected = null;
+      updateActionButtons();
+      renderSourceTabs();
+      if (edView === 'workspaces') { renderWorkspaces(); return; }
+      if (edView === 'cloud') edTrail = [{ label: "Cloud", scope: "E", idfolder: "" }];
+      navigateEd(edTrail.length - 1);
+    }));
+  } else {
+    document.getElementById('files-ed-tabs')?.remove();
+  }
 }
 
-// ===================== RENDER FUNCTIONS =====================
+function currentEdEntry() {
+  return edTrail[edTrail.length - 1] || { label: "Cloud", scope: "E", idfolder: "" };
+}
+
+// ===================== RENDER — shared =====================
 
 function renderBreadcrumb() {
   const breadcrumb = document.getElementById('files-path');
   if (!breadcrumb) return;
 
-  if (!currentPath) {
-    breadcrumb.innerHTML = `
-      <span class="path-segment">Racine</span>
-    `;
+  if (source === 'mega') {
+    if (!currentPath) {
+      breadcrumb.innerHTML = `<span class="path-segment">Racine</span>`;
+      return;
+    }
+    const segments = currentPath.split('/');
+    let html = '<span class="path-segment" data-path="">Racine</span>';
+    segments.forEach((segment, index) => {
+      const path = segments.slice(0, index + 1).join('/');
+      html += `<span class="path-separator">›</span>`;
+      html += `<span class="path-segment" data-path="${path}">${segment}</span>`;
+    });
+    breadcrumb.innerHTML = html;
+    breadcrumb.querySelectorAll('.path-segment').forEach((segment) => {
+      segment.addEventListener('click', () => navigateTo(segment.dataset.path));
+    });
     return;
   }
 
-  const segments = currentPath.split('/');
-  let html = '<span class="path-segment" data-path="">Racine</span>';
-
-  segments.forEach((segment, index) => {
-    const path = segments.slice(0, index + 1).join('/');
-    html += `<span class="path-separator">›</span>`;
-    html += `<span class="path-segment" data-path="${path}">${segment}</span>`;
+  // ED breadcrumb from the trail. In workspace view the trail root is the
+  // workspace itself, so a "Espaces de travail" prefix crumb leads back to
+  // the workspace list; in cloud view trail[0] already is the "Cloud" root.
+  const isWs = edView === 'ws';
+  const crumbs = isWs
+    ? [{ label: "Espaces de travail", i: -1 }, ...edTrail.slice(1).map((e, i) => ({ ...e, i: i + 1 }))]
+    : edTrail.map((e, i) => ({ ...e, i }));
+  let html = "";
+  crumbs.forEach((c, pos) => {
+    if (pos > 0) html += `<span class="path-separator">›</span>`;
+    html += `<span class="path-segment" data-ed-i="${c.i}">${c.label}</span>`;
   });
-
   breadcrumb.innerHTML = html;
-
-  // Add click handlers to segments
-  breadcrumb.querySelectorAll('.path-segment').forEach(segment => {
-    segment.addEventListener('click', () => {
-      const path = segment.dataset.path;
-      navigateTo(path);
+  breadcrumb.querySelectorAll('[data-ed-i]').forEach((seg) => {
+    seg.addEventListener('click', () => {
+      const i = Number(seg.dataset.edI);
+      if (i === -1) { edView = 'workspaces'; renderWorkspaces(); return; }
+      navigateEd(i);
     });
   });
 }
@@ -252,37 +333,29 @@ function renderFiles() {
   const filesList = document.getElementById('files-list');
   if (!filesList) return;
 
-  if (folders.length === 0 && files.length === 0) {
+  const isEd = source === 'ed';
+  const fArr = isEd ? edFiles : files;
+  const dArr = isEd ? edFolders : folders;
+
+  if (dArr.length === 0 && fArr.length === 0) {
     filesList.innerHTML = `
       <div class="empty-state">
         <div class="empty-state-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/folder.svg"></div>
-        <p class="empty-state-text">Ce dossier est vide</p>
-        <p class="empty-state-subtext">Importez des fichiers ou créez un dossier pour commencer</p>
-      </div>
-    `;
+        <p class="empty-state-text">${isEd ? 'Ce dossier est vide' : 'Ce dossier est vide'}</p>
+        <p class="empty-state-subtext">${isEd && edReadOnly ? 'Lecture seule — espace de travail ÉcoleDirecte' : 'Importez des fichiers ou créez un dossier pour commencer'}</p>
+      </div>`;
     loadIconsLocal(filesList);
     return;
   }
 
   filesList.innerHTML = '';
-
-  // Render folders first
-  folders.forEach(folder => {
-    const block = createFolderBlock(folder);
-    filesList.appendChild(block);
-  });
-
-  // Render files
-  files.forEach(file => {
-    const block = createFileBlock(file);
-    filesList.appendChild(block);
-  });
-
-  // Load icons
+  dArr.forEach((folder) => filesList.appendChild(createFolderBlock(folder)));
+  fArr.forEach((file) => filesList.appendChild(createFileBlock(file)));
   loadIconsLocal(filesList);
 }
 
 function createFolderBlock(folder) {
+  const isEd = source === 'ed';
   const block = document.createElement('div');
   block.className = 'file-block folder';
   block.dataset.path = folder.path;
@@ -293,64 +366,42 @@ function createFolderBlock(folder) {
 
   const info = document.createElement('div');
   info.className = 'file-info';
-
   const name = document.createElement('h3');
   name.className = 'file-name';
   name.textContent = folder.name;
-
   const meta = document.createElement('div');
   meta.className = 'file-meta';
-  meta.innerHTML = `
-    <span class="file-date">${folder.modified || 'Sans date'}</span>
-  `;
-
-  info.appendChild(name);
-  info.appendChild(meta);
+  meta.innerHTML = `<span class="file-date">${folder.modified || 'Sans date'}</span>${folder.readonly ? '<span class="file-ext-badge">lecture seule</span>' : ''}`;
+  info.appendChild(name); info.appendChild(meta);
 
   const actions = document.createElement('div');
   actions.className = 'file-actions';
+  const canEdit = !(isEd && edReadOnly) && !(isEd && folder.readonly);
+  if (canEdit) {
+    const editBtn = document.createElement('button');
+    editBtn.className = 'file-action-btn edit'; editBtn.type = 'button';
+    editBtn.ariaLabel = 'Renommer le dossier';
+    editBtn.innerHTML = `<span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/edit.svg"></span>`;
+    editBtn.addEventListener('click', (e) => { e.stopPropagation(); openEditModal(folder, true); });
+    const deleteBtn = document.createElement('button');
+    deleteBtn.className = 'file-action-btn delete'; deleteBtn.type = 'button';
+    deleteBtn.ariaLabel = 'Supprimer le dossier';
+    deleteBtn.innerHTML = `<span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/delete.svg"></span>`;
+    deleteBtn.addEventListener('click', (e) => { e.stopPropagation(); openDeleteModal(folder, true); });
+    actions.appendChild(editBtn); actions.appendChild(deleteBtn);
+  }
 
-  const editBtn = document.createElement('button');
-  editBtn.className = 'file-action-btn edit';
-  editBtn.type = 'button';
-  editBtn.ariaLabel = 'Renommer le dossier';
-  editBtn.innerHTML = `<span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/edit.svg"></span>`;
-  editBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openEditModal(folder, true);
-  });
-
-  const deleteBtn = document.createElement('button');
-  deleteBtn.className = 'file-action-btn delete';
-  deleteBtn.type = 'button';
-  deleteBtn.ariaLabel = 'Supprimer le dossier';
-  deleteBtn.innerHTML = `<span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/delete.svg"></span>`;
-  deleteBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openDeleteModal(folder, true);
-  });
-
-  actions.appendChild(editBtn);
-  actions.appendChild(deleteBtn);
-
-  block.appendChild(icon);
-  block.appendChild(info);
-  block.appendChild(actions);
-
-  // Click to navigate into folder
+  block.appendChild(icon); block.appendChild(info); block.appendChild(actions);
   block.addEventListener('click', () => {
-    navigateTo(folder.path);
+    if (isEd) navigateEdInto(folder); else navigateTo(folder.path);
   });
-
   return block;
 }
 
 function createFileBlock(file) {
+  const isEd = source === 'ed';
   const block = document.createElement('div');
   block.className = 'file-block';
-  if (file.uploading) {
-    block.classList.add('uploading');
-  }
   block.dataset.path = file.path;
 
   const icon = document.createElement('div');
@@ -359,57 +410,38 @@ function createFileBlock(file) {
 
   const info = document.createElement('div');
   info.className = 'file-info';
-
   const name = document.createElement('h3');
   name.className = 'file-name';
   name.textContent = file.name;
-
   const meta = document.createElement('div');
   meta.className = 'file-meta';
   meta.innerHTML = `
-    <span class="file-extension">${file.extension || 'FILE'}</span>
+    <span class="file-extension">${file.extension ? file.extension.toUpperCase() : 'FILE'}</span>
     <span class="file-size">${formatFileSize(file.size)}</span>
     <span class="file-date">${file.modified || 'Sans date'}</span>
-  `;
-
-  info.appendChild(name);
-  info.appendChild(meta);
+    ${isEd ? '<span class="file-source-badge">ED</span>' : ''}
+    ${file.readonly ? '<span class="file-ext-badge">lecture seule</span>' : ''}`;
+  info.appendChild(name); info.appendChild(meta);
 
   const actions = document.createElement('div');
   actions.className = 'file-actions';
+  const canEdit = !(isEd && edReadOnly) && !(isEd && file.readonly);
+  if (canEdit) {
+    const editBtn = document.createElement('button');
+    editBtn.className = 'file-action-btn edit'; editBtn.type = 'button';
+    editBtn.ariaLabel = 'Renommer le fichier';
+    editBtn.innerHTML = `<span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/edit.svg"></span>`;
+    editBtn.addEventListener('click', (e) => { e.stopPropagation(); openEditModal(file, false); });
+    const deleteBtn = document.createElement('button');
+    deleteBtn.className = 'file-action-btn delete'; deleteBtn.type = 'button';
+    deleteBtn.ariaLabel = 'Supprimer le fichier';
+    deleteBtn.innerHTML = `<span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/delete.svg"></span>`;
+    deleteBtn.addEventListener('click', (e) => { e.stopPropagation(); openDeleteModal(file, false); });
+    actions.appendChild(editBtn); actions.appendChild(deleteBtn);
+  }
 
-  const editBtn = document.createElement('button');
-  editBtn.className = 'file-action-btn edit';
-  editBtn.type = 'button';
-  editBtn.ariaLabel = 'Renommer le fichier';
-  editBtn.innerHTML = `<span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/edit.svg"></span>`;
-  editBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openEditModal(file, false);
-  });
-
-  const deleteBtn = document.createElement('button');
-  deleteBtn.className = 'file-action-btn delete';
-  deleteBtn.type = 'button';
-  deleteBtn.ariaLabel = 'Supprimer le fichier';
-  deleteBtn.innerHTML = `<span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/delete.svg"></span>`;
-  deleteBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openDeleteModal(file, false);
-  });
-
-  actions.appendChild(editBtn);
-  actions.appendChild(deleteBtn);
-
-  block.appendChild(icon);
-  block.appendChild(info);
-  block.appendChild(actions);
-
-  // Click to select file
-  block.addEventListener('click', () => {
-    selectFile(file, block);
-  });
-
+  block.appendChild(icon); block.appendChild(info); block.appendChild(actions);
+  block.addEventListener('click', () => selectItem(file, block));
   return block;
 }
 
@@ -418,85 +450,153 @@ function createFileBlock(file) {
 async function navigateTo(path) {
   currentPath = path;
   selectedFile = null;
-  updateUploadButton();
-  
+  updateActionButtons();
+  const cached = getCachedData(path);
+  if (cached) {
+    folders = cached.folders || [];
+    files = cached.files || [];
+    renderBreadcrumb(); renderFiles();
+  }
   try {
-    // First, try to show cached data immediately for instant display
-    const cached = getCachedData(path);
-    if (cached) {
-      console.log(`Showing cached data for path: ${path || 'root'}`);
-      folders = cached.folders || [];
-      files = cached.files || [];
-      renderBreadcrumb();
-      renderFiles();
-    }
-    
-    // Then fetch fresh data in background
-    const data = await downloadFiles(path, false); // Don't use cache for fresh fetch
+    const data = await downloadFiles(path, false);
     folders = data.folders || [];
     files = data.files || [];
-    
-    // Update display with fresh data
-    renderBreadcrumb();
-    renderFiles();
-    
-    // Invalidate cache for this path since we just refreshed
-    const cacheKey = getCacheKey(path);
-    localStorage.removeItem(cacheKey);
+    renderBreadcrumb(); renderFiles();
     setCachedData(path, data);
-    
   } catch (error) {
-    console.error('Error navigating to path:', error);
+    console.error('Error navigating:', error);
     lumarisAlert(`Échec du chargement du dossier : ${error.message}`);
   }
 }
 
-function selectFile(file, block) {
-  // Toggle selection if clicking on the same file
-  if (selectedFile && selectedFile.path === file.path) {
-    // Deselect
-    selectedFile = null;
-    block.classList.remove('selected');
-    block.style.borderColor = '';
-    updateUploadButton();
+function selectItem(item, block) {
+  const isEd = source === 'ed';
+  const prev = isEd ? edSelected : selectedFile;
+  if (prev && prev.path === item.path) {
+    if (isEd) edSelected = null; else selectedFile = null;
+    block.classList.remove('selected'); block.style.borderColor = '';
+    updateActionButtons();
     return;
   }
-
-  // Remove previous selection
-  document.querySelectorAll('.file-block.selected').forEach(b => {
-    b.classList.remove('selected');
-    b.style.borderColor = '';
+  document.querySelectorAll('.file-block.selected').forEach((b) => {
+    b.classList.remove('selected'); b.style.borderColor = '';
   });
-
-  // Select new file
-  selectedFile = file;
+  if (isEd) edSelected = item; else selectedFile = item;
   block.classList.add('selected');
   block.style.borderColor = 'var(--accent)';
-  
-  updateUploadButton();
+  updateActionButtons();
 }
 
-function updateUploadButton() {
+function updateActionButtons() {
   const uploadBtn = document.getElementById('upload-btn');
   const downloadBtn = document.getElementById('download-btn');
-  if (uploadBtn) {
-    uploadBtn.style.display = selectedFile ? 'none' : 'grid';
+  const folderBtn = document.getElementById('folder-btn');
+  const hasSelection = source === 'ed' ? !!edSelected : !!selectedFile;
+  const edWritable = source === 'ed' && edView === 'cloud' && !edReadOnly;
+  if (uploadBtn) uploadBtn.style.display = hasSelection || (source === 'ed' && !edWritable) ? 'none' : 'grid';
+  if (downloadBtn) downloadBtn.style.display = hasSelection ? 'grid' : 'none';
+  if (folderBtn) folderBtn.style.display = hasSelection || (source === 'ed' && !edWritable) ? 'none' : 'grid';
+}
+
+async function openSelected() {
+  if (source === 'ed') {
+    const item = edSelected;
+    if (!item) return;
+    try {
+      if (item.link) { window.open(item.link, '_blank', 'noopener'); return; }
+      await edDownload(item);
+    } catch (e) {
+      lumarisAlert(e.message || 'Échec du téléchargement');
+    }
+    return;
   }
-  if (downloadBtn) {
-    downloadBtn.style.display = selectedFile ? 'grid' : 'none';
+  const file = selectedFile;
+  if (!file) return;
+  try {
+    const res = await authedFetch(`/api/files/read/${encodeURIComponent(file.path.replace(/^files\//, ''))}`);
+    const data = await res.json().catch(() => ({}));
+    const url = data?.resp?.url || data?.url;
+    if (url) window.open(url, '_blank', 'noopener');
+    else lumarisAlert('Lien de téléchargement indisponible.');
+  } catch (e) {
+    lumarisAlert(e.message || 'Échec de l\'ouverture du fichier');
   }
 }
 
-async function openFile(file) {
-  // For now, we'll just alert the user since we don't have a way to preview files
-  // In a real implementation, you might want to:
-  // 1. Download the file content
-  // 2. Create a Blob URL
-  // 3. Open it in a new tab or use a file preview library
-  lumarisAlert(`Ouverture du fichier : ${file.name}\n\nL'aperçu des fichiers sera implémenté ici.\n\nLe fichier s'ouvrirait avec l'aperçu par défaut de l'appareil pour les fichiers ${file.extension}.`);
+// ---------- ED navigation ----------
+
+async function renderWorkspaces() {
+  const filesList = document.getElementById('files-list');
+  renderBreadcrumb();
+  filesList.innerHTML = `<p class="ct-note" style="padding:20px">Chargement des espaces de travail…</p>`;
+  try {
+    edWorkspaces = await edWorkspacesList();
+  } catch (e) {
+    filesList.innerHTML = `<p class="ct-note" style="padding:20px">${e.message || 'Impossible de charger les espaces de travail.'}</p>`;
+    return;
+  }
+  if (!edWorkspaces.length) {
+    filesList.innerHTML = `<div class="empty-state"><p class="empty-state-text">Aucun espace de travail</p><p class="empty-state-subtext">Ton emploi du temps et tes classes apparaîtront ici.</p></div>`;
+    return;
+  }
+  filesList.innerHTML = '';
+  edWorkspaces.forEach((w) => {
+    const block = document.createElement('div');
+    block.className = 'file-block folder';
+    block.innerHTML = `
+      <div class="file-icon folder-icon">${getFolderIcon()}</div>
+      <div class="file-info">
+        <h3 class="file-name">${w.titre || 'Espace de travail'}</h3>
+        <div class="file-meta">
+          <span class="file-date">${w.creePar ? `par ${w.creePar}` : ''}${w.nbMembres != null ? ` · ${w.nbMembres} membre(s)` : ''}</span>
+          ${w.cloud ? '' : '<span class="file-ext-badge">sans cloud</span>'}
+          ${w.estMembre ? '' : '<span class="file-ext-badge">accès requis</span>'}
+        </div>
+      </div>`;
+    block.addEventListener('click', () => {
+      if (!w.cloud) { lumarisAlert('Cet espace de travail n\'a pas de cloud de fichiers.'); return; }
+      edWsId = w.id; edWsTitle = w.titre || 'Espace de travail';
+      edView = 'ws';
+      edTrail = [{ label: edWsTitle, scope: `W:${w.id}`, idfolder: '' }];
+      renderSourceTabs();
+      navigateEd(0);
+    });
+    filesList.appendChild(block);
+  });
+  loadIconsLocal(filesList);
 }
 
-// ===================== MODAL FUNCTIONS =====================
+async function navigateEd(index) {
+  const entry = edTrail[Math.max(0, Math.min(index, edTrail.length - 1))];
+  edTrail = edTrail.slice(0, Math.max(0, Math.min(index, edTrail.length - 1)) + 1);
+  await loadEdDir(entry);
+}
+
+function navigateEdInto(folder) {
+  const cur = currentEdEntry();
+  edTrail.push({ label: folder.name, scope: cur.scope, idfolder: folder.id });
+  navigateEd(edTrail.length - 1);
+}
+
+async function loadEdDir(entry) {
+  const filesList = document.getElementById('files-list');
+  renderBreadcrumb();
+  filesList.innerHTML = `<p class="ct-note" style="padding:20px">Chargement…</p>`;
+  try {
+    const data = await edList(entry.scope, entry.idfolder);
+    edFolders = data.folders;
+    edFiles = data.files;
+    edReadOnly = data.readonly;
+    renderFiles();
+    updateActionButtons();
+  } catch (e) {
+    filesList.innerHTML = `<p class="ct-note" style="padding:20px">${e.message || 'Dossier inaccessible.'}</p>`;
+    edFolders = []; edFiles = [];
+    renderFiles();
+  }
+}
+
+// ===================== MODALS =====================
 
 const uploadModal = document.getElementById('upload-modal');
 const folderModal = document.getElementById('folder-modal');
@@ -509,63 +609,31 @@ const fileInput = document.getElementById('file-input');
 const folderNameInput = document.getElementById('folder-name');
 const editNameInput = document.getElementById('edit-name');
 
-function openUploadModal() {
-  fileInput.value = '';
-  uploadModal.setAttribute('aria-hidden', 'false');
-  fileInput.focus();
-}
-
-function closeUploadModal() {
-  uploadModal.setAttribute('aria-hidden', 'true');
-  uploadForm.reset();
-}
-
-function openFolderModal() {
-  folderNameInput.value = '';
-  folderModal.setAttribute('aria-hidden', 'false');
-  folderNameInput.focus();
-}
-
-function closeFolderModal() {
-  folderModal.setAttribute('aria-hidden', 'true');
-  folderForm.reset();
-}
+function openUploadModal() { fileInput.value = ''; uploadModal.setAttribute('aria-hidden', 'false'); fileInput.focus(); }
+function closeUploadModal() { uploadModal.setAttribute('aria-hidden', 'true'); uploadForm.reset(); }
+function openFolderModal() { folderNameInput.value = ''; folderModal.setAttribute('aria-hidden', 'false'); folderNameInput.focus(); }
+function closeFolderModal() { folderModal.setAttribute('aria-hidden', 'true'); folderForm.reset(); }
 
 let editingItem = null;
-
 function openEditModal(item, isFolder) {
   editingItem = { ...item, isFolder };
   editNameInput.value = item.name;
   editModal.setAttribute('aria-hidden', 'false');
   editNameInput.focus();
 }
-
-function closeEditModal() {
-  editModal.setAttribute('aria-hidden', 'true');
-  editForm.reset();
-  editingItem = null;
-}
+function closeEditModal() { editModal.setAttribute('aria-hidden', 'true'); editForm.reset(); editingItem = null; }
 
 function openDeleteModal(item, isFolder) {
   deletingItem = { ...item, isFolder };
   deleteModal.setAttribute('aria-hidden', 'false');
 }
+function closeDeleteModal() { deleteModal.setAttribute('aria-hidden', 'true'); deletingItem = null; }
 
-function closeDeleteModal() {
-  deleteModal.setAttribute('aria-hidden', 'true');
-  deletingItem = null;
-}
-
-// ===================== EVENT LISTENERS =====================
+// ===================== EVENTS =====================
 
 document.getElementById('upload-btn').addEventListener('click', openUploadModal);
 document.getElementById('folder-btn').addEventListener('click', openFolderModal);
-document.getElementById('download-btn').addEventListener('click', () => {
-  if (selectedFile) {
-    openFile(selectedFile);
-  }
-});
-
+document.getElementById('download-btn').addEventListener('click', openSelected);
 document.getElementById('cancel-upload-btn').addEventListener('click', closeUploadModal);
 document.getElementById('cancel-delete-btn').addEventListener('click', closeDeleteModal);
 document.getElementById('cancel-edit-btn').addEventListener('click', closeEditModal);
@@ -573,201 +641,123 @@ document.getElementById('cancel-folder-btn').addEventListener('click', closeFold
 
 editForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  
-  if (!editingItem) {
-    return;
-  }
-
+  if (!editingItem) return;
   const newName = editNameInput.value.trim();
-  if (!newName) {
-    lumarisAlert('Veuillez saisir un nouveau nom');
-    return;
-  }
-
+  if (!newName) { lumarisAlert('Veuillez saisir un nouveau nom'); return; }
   const submitBtn = editForm.querySelector('button[type="submit"]');
   submitBtn.disabled = true;
-  submitBtn.style.opacity = '0.5';
-  submitBtn.style.cursor = 'not-allowed';
-
   try {
-    await renameItem(editingItem.path, newName);
+    if (source === 'ed') await edRename(editingItem, newName);
+    else await renameItem(editingItem.path, newName);
     closeEditModal();
-    await navigateTo(currentPath);
+    if (source === 'ed') await loadEdDir(currentEdEntry()); else await navigateTo(currentPath);
   } catch (error) {
-    console.error('Error renaming item:', error);
     lumarisAlert(`Échec du renommage : ${error.message}`);
   } finally {
     submitBtn.disabled = false;
-    submitBtn.style.opacity = '1';
-    submitBtn.style.cursor = 'pointer';
   }
 });
 
 folderForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  
   const name = folderNameInput.value.trim();
-  if (!name) {
-    lumarisAlert('Veuillez saisir un nom de dossier');
-    return;
-  }
-
+  if (!name) { lumarisAlert('Veuillez saisir un nom de dossier'); return; }
   const submitBtn = folderForm.querySelector('button[type="submit"]');
   submitBtn.disabled = true;
-  submitBtn.style.opacity = '0.5';
-  submitBtn.style.cursor = 'not-allowed';
-
   try {
-    const relativePath = currentPath ? `${currentPath}/${name}` : name;
-    await createFolder(relativePath);
-    closeFolderModal();
-    await navigateTo(currentPath);
+    if (source === 'ed') {
+      const cur = currentEdEntry();
+      await edMkdir(cur.idfolder || "", name);
+      closeFolderModal();
+      await loadEdDir(cur);
+    } else {
+      const relativePath = currentPath ? `${currentPath}/${name}` : name;
+      await createFolder(relativePath);
+      closeFolderModal();
+      await navigateTo(currentPath);
+    }
   } catch (error) {
-    console.error('Error creating folder:', error);
     lumarisAlert(`Échec de la création du dossier : ${error.message}`);
   } finally {
     submitBtn.disabled = false;
-    submitBtn.style.opacity = '1';
-    submitBtn.style.cursor = 'pointer';
   }
 });
 
 document.getElementById('confirm-delete-btn').addEventListener('click', async () => {
-  if (deletingItem) {
-    const btn = document.getElementById('confirm-delete-btn');
-    btn.disabled = true;
-    btn.style.opacity = '0.5';
-    btn.style.cursor = 'not-allowed';
-    
-    try {
-      await deleteFile(deletingItem.path);
-      await navigateTo(currentPath);
-      closeDeleteModal();
-    } catch (error) {
-      console.error('Error deleting item:', error);
-      lumarisAlert(`Échec de la suppression : ${error.message}`);
-    } finally {
-      btn.disabled = false;
-      btn.style.opacity = '1';
-      btn.style.cursor = 'pointer';
-    }
+  if (!deletingItem) return;
+  const btn = document.getElementById('confirm-delete-btn');
+  btn.disabled = true;
+  try {
+    if (source === 'ed') await edDelete([deletingItem]);
+    else await deleteFile(deletingItem.path);
+    await (source === 'ed' ? loadEdDir(currentEdEntry()) : navigateTo(currentPath));
+    closeDeleteModal();
+  } catch (error) {
+    lumarisAlert(`Échec de la suppression : ${error.message}`);
+  } finally {
+    btn.disabled = false;
   }
 });
 
 uploadForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  
   const file = fileInput.files[0];
-  if (!file) {
-    lumarisAlert('Veuillez sélectionner un fichier');
-    return;
-  }
-
+  if (!file) { lumarisAlert('Veuillez sélectionner un fichier'); return; }
   const submitBtn = uploadForm.querySelector('button[type="submit"]');
   submitBtn.disabled = true;
-  submitBtn.style.opacity = '0.5';
-  submitBtn.style.cursor = 'not-allowed';
-
   try {
-    const relativePath = currentPath ? `${currentPath}/${file.name}` : file.name;
-    
-    // Create optimistic file entry
-    const optimisticFile = {
-      name: file.name,
-      path: relativePath,
-      size: file.size,
-      modified: new Date().toISOString(),
-      extension: getFileExtension(file.name),
-      uploading: true
-    };
-    
-    // Add to files array immediately
-    files.push(optimisticFile);
-    renderFiles();
-    
-    // Close modal
-    closeUploadModal();
-    
-    // Start upload
-    await uploadFile(relativePath, file);
-    
-    // Upload succeeded, refresh data
-    await navigateTo(currentPath);
-    
+    if (source === 'ed') {
+      const cur = currentEdEntry();
+      await edUpload(file, cur.idfolder || "");
+      closeUploadModal();
+      await loadEdDir(cur);
+    } else {
+      const relativePath = currentPath ? `${currentPath}/${file.name}` : file.name;
+      const optimisticFile = {
+        name: file.name, path: relativePath, size: file.size,
+        modified: new Date().toISOString(), extension: file.name.split('.').pop().toLowerCase(), uploading: true
+      };
+      files.push(optimisticFile);
+      renderFiles();
+      closeUploadModal();
+      await uploadFile(relativePath, file);
+      await navigateTo(currentPath);
+    }
   } catch (error) {
     console.error('Upload failed:', error);
-    
-    // Remove optimistic file from array
-    files = files.filter(f => !f.uploading);
-    renderFiles();
-    
-    // Show error message
-    const errorMsg = document.createElement('div');
-    errorMsg.className = 'upload-error-message';
-    errorMsg.textContent = 'Échec de l\'import';
-    errorMsg.style.cssText = `
-      position: fixed;
-      top: 20px;
-      right: 20px;
-      background: #ef4444;
-      color: white;
-      padding: 12px 24px;
-      border-radius: 8px;
-      z-index: 10000;
-      animation: slideIn 0.3s ease;
-    `;
-    document.body.appendChild(errorMsg);
-    
-    setTimeout(() => {
-      errorMsg.style.animation = 'slideOut 0.3s ease';
-      setTimeout(() => errorMsg.remove(), 300);
-    }, 2000);
-    
-    // Reopen modal to allow retry
-    openUploadModal();
+    lumarisAlert(`Échec de l'envoi : ${error.message}`);
+    if (source !== 'ed') { files = files.filter((f) => !f.uploading); renderFiles(); openUploadModal(); }
   } finally {
     submitBtn.disabled = false;
-    submitBtn.style.opacity = '1';
-    submitBtn.style.cursor = 'pointer';
     fileInput.value = '';
   }
 });
 
-// Close modals on backdrop click
 uploadModal.querySelector('.modal-backdrop').addEventListener('click', closeUploadModal);
 deleteModal.querySelector('.modal-backdrop').addEventListener('click', closeDeleteModal);
+editModal?.querySelector('.modal-backdrop')?.addEventListener('click', closeEditModal);
+folderModal.querySelector('.modal-backdrop').addEventListener('click', closeFolderModal);
 
-// Close modals on Escape key
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    closeUploadModal();
-    closeDeleteModal();
+    closeUploadModal(); closeDeleteModal(); closeEditModal(); closeFolderModal();
   }
 });
 
-// ===================== INITIALIZATION =====================
+// ===================== INIT =====================
 
 async function init() {
   try {
-    // Load root directory with cache
+    renderSourceTabs();
     const data = await downloadFiles("", true);
     folders = data.folders || [];
     files = data.files || [];
     renderBreadcrumb();
     renderFiles();
-    
-    // Preload all folders in parallel for faster navigation
+    updateActionButtons();
+
     if (folders.length > 0) {
-      console.log(`Preloading ${folders.length} folders in parallel...`);
-      const preloadPromises = folders.map(folder => 
-        downloadFiles(folder.path, true).catch(error => {
-          console.error(`Failed to preload folder ${folder.path}:`, error);
-          return null;
-        })
-      );
-      
-      await Promise.all(preloadPromises);
-      console.log('Folder preloading complete');
+      await Promise.all(folders.map((f) => downloadFiles(f.path, true).catch(() => null)));
     }
   } catch (error) {
     console.error('Error initializing files page:', error);
@@ -778,7 +768,6 @@ async function init() {
   }
 }
 
-// Initialize when DOM is ready
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', init);
 } else {

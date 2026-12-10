@@ -343,6 +343,7 @@ body {
 .ws-task.is-done { opacity: .55; }
 .ws-task.is-done .ws-task-title { text-decoration: line-through; text-decoration-color: rgba(255,255,255,.35); }
 .ws-task.is-trash { opacity: .8; }
+.ws-task-actions { flex: none; display: flex; flex-direction: column; gap: 6px; align-items: center; }
 
 .ws-task-check {
   flex: none;
@@ -3315,6 +3316,20 @@ a.ws-linkchip:hover {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ws-suggest-empty { padding: 24px; text-align: center; color: var(--muted); font-size: .85rem; }
+.ws-suggest-tabs { display: flex; gap: 6px; padding: 10px 16px 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); }
+.ws-suggest-tab {
+  appearance: none; border: none; background: none; color: var(--muted);
+  font: inherit; font-size: .85rem; padding: 8px 12px; cursor: pointer;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.ws-suggest-tab.is-active { color: var(--text); border-bottom-color: var(--accent, #7c9aff); }
+.ws-suggest-count {
+  display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px;
+  border-radius: 999px; background: var(--accent, #7c9aff); color: #fff;
+  font-size: .7rem; line-height: 18px; text-align: center;
+}
+.ws-pending-actions { display: flex; gap: 6px; align-items: center; flex: none; }
+.ws-pending-item { cursor: default; }
 
 /* ===== Bouton « Compléter avec l'IA » ===== */
 .ws-btn-ai {
@@ -3788,3 +3803,40 @@ span.ws-subject-icon-lg {
 .ws-icon-opt img { width: 100%; height: 100%; display: block; }
 .ws-icon-opt.is-sel { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(140,236,255,.25); }
 .ws-icon-none { font-size: 1.15rem; color: var(--muted); background: var(--panel-strong); }
+
+/* ===== Attachment picker — source tabs + ED crumbs ===== */
+.att-picker-tabs { display: flex; gap: 6px; padding: 10px 18px 0; flex-wrap: wrap; }
+.att-picker-tabs .files-tab { padding: 5px 12px; font-size: .75rem; }
+.att-picker-crumbs {
+  display: flex; gap: 4px; align-items: center; flex-wrap: wrap;
+  padding: 8px 18px 0; font-size: .78rem;
+}
+.att-crumb {
+  appearance: none; border: none; background: none; color: var(--accent, #8cecff);
+  font: inherit; font-size: .78rem; cursor: pointer; padding: 2px 4px;
+}
+.att-crumb:hover { text-decoration: underline; }
+.att-crumb + .att-crumb::before { content: "› "; color: var(--muted); }
+.ws-att-src {
+  font-size: .62rem; font-weight: 700; letter-spacing: .04em;
+  color: var(--accent, #8cecff); opacity: .8; margin-left: 3px;
+}
+.att-picker-tabs button {
+  appearance: none; border: 1px solid var(--ws-border, rgba(255,255,255,.12));
+  background: rgba(255,255,255,.04); color: inherit;
+  font: inherit; font-size: .75rem; font-weight: 600; letter-spacing: .04em;
+  padding: 5px 12px; border-radius: 999px; cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.att-picker-tabs button:hover { border-color: rgba(140,236,255,.5); }
+.att-picker-tabs button.active { background: rgba(140,236,255,.18); border-color: rgba(140,236,255,.55); color: #8cecff; }
+
+/* ED homework picker + subtask generator + recurrence presets */
+.ws-edhw { display: flex; flex-direction: column; gap: 8px; }
+.ws-edhw select { width: 100%; }
+.ws-edhw-sync { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--text, inherit); cursor: pointer; }
+.ws-edhw-sync input { accent-color: #8cecff; }
+.ws-rec-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.ws-rec-presets .ws-btn { padding: 4px 10px; font-size: .74rem; }
+.ws-sg-body { margin-top: 12px; }
+.ws-suggest-item input[type="checkbox"] { accent-color: #8cecff; flex: none; }

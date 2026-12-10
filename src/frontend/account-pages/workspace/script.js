@@ -28,7 +28,7 @@ import { initDatePicker, setDayHeat, lumarisDateField, refreshDatePickerLabels, 
 import { showLoadingOverlay, hideLoadingOverlay } from "/lib/loading.js";
 import { lumarisAlert, lumarisConfirm, lumarisPrompt, lumarisTypeConfirm } from "/lib/dialog.js";
 import "/lib/select.js"; // auto-enhances every native <select> into a Lumaris dropdown
-import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, prefetchHomeworks, parseEdBlocks, presetLabel } from "./ed-blocks.js";
+import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, prefetchHomeworks, parseEdBlocks, presetLabel, edHomeworkOptions, classDaysFor } from "./ed-blocks.js";
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
 import { initAssistant } from "./ai-assistant.js";
 
@@ -148,13 +148,14 @@ const TASK_VIEWS = {
   afterclass: { tables: ["tasks", "events", "repeat_tasks", "repeat_events"], title: "Après-cours", filter: (row) => Number(row.after_class), empty: ["Rien à faire après le cours", "Cochez « Après le cours » sur une tâche pour la retrouver ici."] },
   trash: { tables: ["trash_tasks", "trash_events"], title: "Corbeille", empty: ["Corbeille vide", "Les éléments supprimés arrivent ici."] },
 };
-const SUBJECT_VIEWS = ["subjects", "subject"];
+const SUBJECT_VIEWS = ["subjects", "subject", "subject-trash"];
 
 const state = {
   view: "afterclass",      // tasks section: all|repeat|events|afterclass|trash — subjects: subjects|subject
   tables: {},
   subjects: [],
   chapters: [],
+  trashChapters: [],
   meta: {},
   templates: { task: [], subject: [], chapter: [] },
   template: null,           // payload of the selected template (applied on next create)
@@ -287,6 +288,11 @@ function recurrenceHTML(entity) {
         <div class="ws-fchips ws-rec-days">${REC_WEEKDAYS.map(([l, d]) => `
           <button type="button" class="ws-fchip${days.has(d) ? " is-sel" : ""}" data-wd="${d}">${l}</button>`).join("")}
         </div>
+        <div class="ws-rec-presets">
+          <button type="button" class="ws-btn ws-btn-ghost" data-rec-preset="weekdays">Lun–Ven</button>
+          <button type="button" class="ws-btn ws-btn-ghost" data-rec-preset="weekend">Week-end</button>
+          <button type="button" class="ws-btn ws-btn-ghost" data-rec-classdays title="Coche les jours où cette matière (ou n'importe quel cours) a lieu d'après l'emploi du temps">Jours de cours</button>
+        </div>
         <p class="ws-field-hint">Un ou plusieurs jours — tous cochés = chaque jour.</p>${timeRow()}`)}
       ${cfg("monthly", `
         <div class="ws-fchips ws-rec-days">${Array.from({ length: 31 }, (_, i) => i + 1).map((n) => `
@@ -342,6 +348,11 @@ const SCOPE_OPTIONS = [
   { value: "school", label: "Scolaire" },
   { value: "extra", label: "Extrascolaire" },
 ];
+const DAYPART_OPTIONS = [
+  { value: "morning", label: "Matin" },
+  { value: "afternoon", label: "Après-midi" },
+  { value: "allday", label: "Toute la journée" },
+];
 
 const TASK_SECTIONS = [
   {
@@ -355,6 +366,7 @@ const TASK_SECTIONS = [
     title: "Organisation",
     fields: [
       { key: "scope", label: "Domaine", type: "chips", options: SCOPE_OPTIONS },
+      { key: "daypart", label: "Moment de la journée", type: "chips", options: DAYPART_OPTIONS },
       { key: "subject_id", label: "Matière", type: "chips", optionsFrom: "subject_id", scope: "school" },
       { key: "chapter_id", label: "Chapitre", type: "chips", optionsFrom: "chapter_id", scope: "school" },
       { key: "chapter_part_id", label: "Partie du chapitre", type: "number", scope: "school" },
@@ -385,7 +397,7 @@ const TASK_SECTIONS = [
     fields: [
       { key: "is_homework", label: "Devoir", type: "toggle", tables: HOMEWORK_TABLES, scope: "school" },
       { key: "after_class", label: "Après le cours", type: "toggle", scope: "school" },
-      { key: "homeworks_id", label: "Réf. devoir", type: "text", tables: HOMEWORK_TABLES, scope: "school" },
+      { key: "homeworks_id", label: "Devoir ÉcoleDirecte", type: "edhw", tables: HOMEWORK_TABLES, scope: "school" },
       { key: "urls", label: "URLs", type: "lines", links: true, placeholder: "Une URL par ligne — ex. https://…" },
       { key: "attachements_id", label: "Pièces jointes", type: "attachments", attKind: "tasks" },
     ],
@@ -1000,6 +1012,7 @@ async function loadAll() {
     state.tables = tasksResp?.tables || {};
     state.subjects = subjectsResp?.subjects || [];
     state.chapters = subjectsResp?.chapters || [];
+    state.trashChapters = subjectsResp?.trash_chapters || [];
     setKnownSubjects(state.subjects.map((s) => s.subject_name));
     state.meta = metaResp?.meta || {};
     state.templates = { task: [], subject: [], chapter: [] };
@@ -1027,6 +1040,7 @@ function renderChrome() {
     subjects: "Matières", subject: state.currentSubject?.subject_name || "Matière",
     timetable: "Emploi du temps", notes: "Notes",
     all: "Toutes", recurring: "Récurrentes", events: "Événements", afterclass: "Après-cours", trash: "Corbeille",
+    "subject-trash": "Corbeille",
   };
   $("#pageTitle").textContent = titles[state.view] || "Workspace";
 
@@ -1041,7 +1055,7 @@ function renderChrome() {
   // Templates / search / new button are task-subject only
   const isTimetable = section() === "timetable";
   const isNotes = section() === "notes";
-  $("#templateMenu").style.display = isTimetable || isNotes ? "none" : "";
+  $("#templateMenu").style.display = isTimetable || isNotes || state.view === "subject-trash" ? "none" : "";
   $(".ws-search").style.display = isTimetable ? "none" : "";
   const dayBtn = document.querySelector(".ws-dayfilter");
   // « Après-cours » est déjà filtré par after_class — le filtre jour n'a pas de sens.
@@ -1096,7 +1110,7 @@ function renderChrome() {
 
   // Contextual primary actions visibility
   $("#newBtn").textContent = state.view === "subject" ? "＋ Chapitre" : state.view === "subjects" ? "＋ Matière" : "＋ Nouveau";
-  const newHidden = ["trash", "timetable", "notes"].includes(state.view);
+  const newHidden = ["trash", "subject-trash", "timetable", "notes"].includes(state.view);
   $("#newBtn").style.display = newHidden ? "none" : "";
   const ng = $("#newGroup");
   if (ng) ng.style.display = newHidden ? "none" : "";
@@ -1121,6 +1135,8 @@ function renderStats() {
   } else if (state.view === "subject" && state.currentSubject) {
     const chs = chaptersOf(state.currentSubject.subject_id);
     html = [[chs.length, "chapitres"], [chs.filter((c) => c.body).length, "avec cours"]];
+  } else if (state.view === "subject-trash") {
+    html = [[state.trashChapters.length, "chapitres à la corbeille"]];
   } else {
     const repeatRows = [...(state.tables.repeat_tasks || []), ...(state.tables.repeat_events || [])];
     const todayKey = dayKeyOf(new Date());
@@ -1148,6 +1164,7 @@ function renderContent() {
   }
   if (state.view === "subjects") return renderSubjects();
   if (state.view === "subject") return renderSubjectDetail();
+  if (state.view === "subject-trash") return renderSubjectTrash();
   return renderTaskGroups();
 }
 
@@ -1191,7 +1208,20 @@ function renderSubjects() {
       <div class="ws-subject-ed">${desc}</div>
       <div class="ws-subject-foot"><span class="ws-chip">Toutes matières</span><span class="ws-chip">Clique pour ouvrir</span></div>
     </button>`;
-  grid.innerHTML = synthesisCard
+  const trashCount = state.trashChapters.length;
+  const trashCard = `
+    <button class="ws-subject-card ws-synthesis-card" type="button" data-subject-trash>
+      <div class="ws-subject-top">
+        <span class="ws-subject-initial">🗑</span>
+        <div class="ws-subject-head">
+          <span class="ws-subject-name">Corbeille</span>
+          <span class="ws-chip ws-chip-subject">${trashCount}</span>
+        </div>
+      </div>
+      <div class="ws-subject-ed">Chapitres supprimés — restaurables pendant 30 jours.</div>
+      <div class="ws-subject-foot"><span class="ws-chip">Récupération</span><span class="ws-chip">Purge auto 30 j</span></div>
+    </button>`;
+  grid.innerHTML = synthesisCard + trashCard
     + visualCard("mindmap", "🧠", "Cartes mentales", mindMaps, "Toutes les cartes mentales générées, avec leurs titres.")
     + visualCard("diagram", "◇", "Schémas animés", diagrams, "Tous les schémas générés, avec leurs titres.")
     + list.map((s) => {
@@ -1224,6 +1254,13 @@ function renderSubjects() {
   }).join("");
 
   grid.querySelector("[data-global-synthesis]")?.addEventListener("click", () => openGlobalSynthesis());
+  grid.querySelector("[data-subject-trash]")?.addEventListener("click", () => {
+    state.view = "subject-trash";
+    state.currentSubject = null;
+    state.template = null;
+    closeDetail();
+    renderAll();
+  });
   grid.querySelectorAll("[data-visuals]").forEach((el) => {
     el.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -1374,7 +1411,7 @@ function renderSubjectDetail() {
         const confirmed = await confirmDeleteChapter(c || { lesson_name: "cette lecture" });
         if (confirmed === false || confirmed === null) return;
         await apiSubjects("delete-chapter", { lesson_id: Number(el.dataset.id) });
-        toast("Lecture supprimée");
+        toast("Lecture déplacée à la corbeille");
         await loadAll();
       } catch (err) { toast(err.message); }
     });
@@ -1392,7 +1429,7 @@ function renderSubjectDetail() {
         const confirmed = await confirmDeleteChapter(c || { lesson_name: "ce chapitre" });
         if (confirmed === false || confirmed === null) return;
         await apiSubjects("delete-chapter", { lesson_id: Number(el.dataset.id) });
-        toast("Chapitre supprimé");
+        toast("Chapitre déplacé à la corbeille");
         await loadAll();
       } catch (err) { toast(err.message); }
     });
@@ -1402,16 +1439,84 @@ function renderSubjectDetail() {
   bindTaskRowEvents(host);
 }
 
+// Chapters trash — soft-deleted lessons restorable for 30 days (then the
+// midnight cron purges them). Rows mirror the task trash: restore + purge.
+function renderSubjectTrash() {
+  const host = $("#taskGroups");
+  const list = (state.trashChapters || [])
+    .filter((c) => matchesQText(c.lesson_name, c.lesson_description))
+    .slice()
+    .sort((a, b) => String(b.trashed_at || "").localeCompare(String(a.trashed_at || "")));
+
+  if (!list.length) {
+    host.innerHTML = "";
+    return showEmpty("Corbeille vide", "Les chapitres supprimés arrivent ici et restent restaurables 30 jours.");
+  }
+
+  const subjectName = (id) => state.subjects.find((x) => String(x.subject_id) === String(id))?.subject_name || "";
+  host.innerHTML = `
+    <div class="ws-group">
+      <div class="ws-group-head"><span>Chapitres supprimés</span><span class="ws-group-count">${list.length}</span></div>
+      <p class="ws-tools-hint">Suppressions définitives automatiques après 30 jours dans la corbeille.</p>
+      <div class="ws-group-items">
+        ${list.map((c) => {
+          const sName = subjectName(c.subject_id);
+          const when = c.trashed_at ? fmtDate(c.trashed_at) : "";
+          return `
+          <div class="ws-task is-trash" data-lesson="${c.lesson_id}">
+            <div class="ws-task-main">
+              <div class="ws-task-title">${esc(c.lesson_name || "Sans titre")}</div>
+              ${c.lesson_description ? `<div class="ws-task-sub">${esc(String(c.lesson_description).slice(0, 90))}${String(c.lesson_description).length > 90 ? "…" : ""}</div>` : ""}
+              <div class="ws-task-meta">
+                ${sName ? `<span class="ws-chip ws-chip-subject">${esc(sName)}</span>` : ""}
+                ${when ? `<span class="ws-chip ws-chip-due">🗑 ${esc(when)}</span>` : ""}
+                ${c.body ? `<span class="ws-chip">cours ✓</span>` : ""}
+                ${c.flashcards && c.flashcards !== "[]" ? `<span class="ws-chip">flashcards</span>` : ""}
+              </div>
+            </div>
+            <div class="ws-task-actions">
+              <button class="ws-icon-btn ws-trash-restore" type="button" title="Restaurer">↩</button>
+              <button class="ws-icon-btn ws-task-del" type="button" title="Supprimer définitivement">🗑</button>
+            </div>
+          </div>`;
+        }).join("")}
+      </div>
+    </div>`;
+
+  host.querySelectorAll(".ws-task.is-trash").forEach((el) => {
+    const id = Number(el.dataset.lesson);
+    el.querySelector(".ws-trash-restore")?.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      try {
+        await apiSubjects("restore-chapter", { lesson_id: id });
+        toast("Chapitre restauré");
+        await loadAll();
+      } catch (err) { toast(err.message); }
+    });
+    el.querySelector(".ws-task-del")?.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const c = state.trashChapters.find((x) => Number(x.lesson_id) === id);
+      try {
+        const ok = await lumarisConfirm(`Supprimer définitivement le chapitre « ${c?.lesson_name || ""} » ? Cette action est irréversible.`);
+        if (ok === false || ok === null) return;
+        await apiSubjects("purge-chapter", { lesson_id: id });
+        toast("Supprimé définitivement");
+        await loadAll();
+      } catch (err) { toast(err.message); }
+    });
+  });
+}
+
 // Type-to-confirm gate for chapter deletion — the name must be typed exactly.
 async function confirmDeleteChapter(chapter) {
   const name = String(chapter?.lesson_name || "").trim();
   if (name) {
     return await lumarisTypeConfirm(
-      `Supprimer définitivement le chapitre « ${name} » ?\nLe cours, les flashcards, les activités et les séances liés seront perdus — cette action est irréversible.\n\nTape le nom exact du chapitre pour confirmer :`,
+      `Déplacer le chapitre « ${name} » à la corbeille ?\nLe cours, les flashcards et les activités seront conservés dans la corbeille pendant 30 jours.\n\nTape le nom exact du chapitre pour confirmer :`,
       name,
     );
   }
-  return await lumarisConfirm("Supprimer définitivement ce chapitre ? Le cours, les flashcards et les activités liés seront perdus.");
+  return await lumarisConfirm("Déplacer ce chapitre à la corbeille ? Il reste restaurable pendant 30 jours.");
 }
 
 function chapterRowHTML(c) {
@@ -1902,7 +2007,7 @@ function detailConfig() {
     isDone: false,
     isTrash: false,
     showDoneToggle: false,
-    deleteLabel: "Supprimer le chapitre",
+    deleteLabel: "Mettre à la corbeille",
     badges,
     tools: true,
   };
@@ -1993,6 +2098,13 @@ function detailValueHTML(field, row) {
   if (field.type === "edblocks") {
     const blocks = parseEdBlocks(row);
     return `<ul class="ws-detail-list">${blocks.map((block) => `<li>${esc(block.title || presetLabel(block.preset))}<span class="ws-detail-muted"> · ${esc(presetLabel(block.preset))} · ${block.mode === "check" ? "sous-cocher" : "lister"}</span></li>`).join("")}</ul>`;
+  }
+  if (field.type === "edhw") {
+    if (!value) return `<div class="ws-detail-value ws-detail-muted">—</div>`;
+    const ad = parseMaybeJSON(row.additional_data) || {};
+    const label = edHwLabelCache.get(String(value)) || `Devoir ${value}`;
+    const sync = ad.ed_sync === true ? ` <span class="ws-detail-muted">· synchronisé sur ÉcoleDirecte</span>` : "";
+    return `<div class="ws-detail-value">${esc(label)}${sync}</div>`;
   }
   if (field.type === "attachments") {
     const ids = attIds(value);
@@ -2505,8 +2617,7 @@ function renderDetail() {
     }
 
     const children = subtasksOf(row);
-    if (children.length) {
-      const childRows = children.map(({ table, row: child }) => {
+    const childRows = children.map(({ table, row: child }) => {
         const isRepeat = table.includes("repeat");
         const done = isRepeat ? !child.next_date : Number(child.is_done) === 1;
         const date = child.next_date || child.remind_date;
@@ -2526,17 +2637,17 @@ function renderDetail() {
             ${canUnlink ? `<button class="ws-icon-btn ws-subtask-unlink" type="button" data-subtask-unlink data-table="${esc(table)}" data-id="${Number(child.task_id)}" title="Détacher de cette tâche" aria-label="Détacher la sous-tâche">↗</button>` : ""}
           </div>`;
       }).join("");
-      html += `
+    html += `
       <div class="ws-dsec">
         <h3>Sous-tâches · ${children.length}</h3>
         <div class="ws-dsec-body"><div class="ws-dsec-in">
           <div class="ws-subtask-list">${childRows}</div>
           <div class="ws-subtask-actions">
             <button class="ws-btn ws-btn-ghost" type="button" data-subtask-add>＋ Ajouter une sous-tâche</button>
+            <button class="ws-btn ws-btn-ghost" type="button" data-subtask-gen>✦ Générer des sous-tâches…</button>
           </div>
         </div></div>
       </div>`;
-    }
   }
   wrap.innerHTML = html;
   wrap.querySelector("[data-subtask-add]")?.addEventListener("click", () => {
@@ -2545,6 +2656,9 @@ function renderDetail() {
       useTemplate: false,
       hiddenFields: { parenttasks_id: Number(row.task_id) },
     });
+  });
+  wrap.querySelector("[data-subtask-gen]")?.addEventListener("click", () => {
+    openSubtaskGenerator(row);
   });
   wrap.querySelectorAll("[data-subtask-open],[data-parent-open]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -2785,6 +2899,19 @@ function fieldHTML(f, value, ctx = {}) {
   } else if (f.type === "lines") {
     const raw = toLines(value);
     input = `${f.links ? linkChipsHTML(raw) : ""}<textarea id="${id}" rows="3" placeholder="${esc(f.placeholder || "")}">${esc(raw)}</textarea>`;
+  } else if (f.type === "edhw") {
+    const ad = parseMaybeJSON(ctx.entity?.additional_data);
+    const adObj = ad && typeof ad === "object" && !Array.isArray(ad) ? ad : {};
+    const syncOn = adObj.ed_sync === true;
+    return `
+      <div class="ws-field ws-field-wide">
+        <span class="ws-field-label">${esc(f.label)}</span>
+        <div class="ws-edhw" data-edhw data-current="${esc(value ?? "")}">
+          <select data-edhw-select><option value="">Chargement des devoirs…</option></select>
+          <label class="ws-edhw-sync"><input type="checkbox" data-edhw-sync ${syncOn ? "checked" : ""}> Synchroniser sur ÉcoleDirecte</label>
+          <span class="ws-field-hint">Cocher la tâche coche/décoche le devoir sur ÉcoleDirecte — uniquement si la synchronisation est activée ici.</span>
+        </div>
+      </div>`;
   } else {
     input = `<input type="${f.type === "number" ? "number" : "text"}" id="${id}" value="${esc(value ?? "")}" placeholder="${esc(f.placeholder || "")}" ${f.type === "number" ? 'step="any"' : ""}>`;
   }
@@ -2915,6 +3042,18 @@ function collectFields(sections, titleKey, titleEl, root = document, prev = {}) 
         const prevAd = parseMaybeJSON(fields.additional_data ?? prev.additional_data);
         const ad = prevAd && typeof prevAd === "object" && !Array.isArray(prevAd) ? { ...prevAd } : {};
         if (blocks.length) ad.ed_blocks = blocks; else delete ad.ed_blocks;
+        fields.additional_data = Object.keys(ad).length ? JSON.stringify(ad) : "";
+        continue;
+      }
+      if (f.type === "edhw") {
+        const wrap = root.querySelector("[data-edhw]");
+        if (!wrap) continue; // filtered out — keep stored value
+        fields.homeworks_id = wrap.querySelector("[data-edhw-select]")?.value || null;
+        const sync = wrap.querySelector("[data-edhw-sync]")?.checked === true;
+        // Merge onto additional_data written by earlier fields (reminder…).
+        const prevAd = parseMaybeJSON(fields.additional_data ?? prev.additional_data);
+        const ad = prevAd && typeof prevAd === "object" && !Array.isArray(prevAd) ? { ...prevAd } : {};
+        if (sync) ad.ed_sync = true; else delete ad.ed_sync;
         fields.additional_data = Object.keys(ad).length ? JSON.stringify(ad) : "";
         continue;
       }
@@ -3128,6 +3267,34 @@ function bindFieldInteractions() {
     const wd = e.target.closest("[data-wd],[data-dom]");
     if (wd) { wd.classList.toggle("is-sel"); return; }
 
+    const recPreset = e.target.closest("[data-rec-preset]");
+    if (recPreset) {
+      const wrap = recPreset.closest("[data-recurrence]");
+      const days = recPreset.dataset.recPreset === "weekend" ? [0, 6] : [1, 2, 3, 4, 5];
+      wrap?.querySelectorAll("[data-wd]").forEach((c) => c.classList.toggle("is-sel", days.includes(Number(c.dataset.wd))));
+      return;
+    }
+
+    const recClass = e.target.closest("[data-rec-classdays]");
+    if (recClass) {
+      const wrap = recClass.closest("[data-recurrence]");
+      const container = recClass.closest(".ws-modal") || recClass.closest("#detailPanel") || document;
+      const sid = container.querySelector('[data-chips="subject_id"] .ws-fchip.is-sel')?.dataset.value;
+      const subj = sid ? state.subjects.find((s) => String(s.subject_id) === String(sid)) : null;
+      recClass.disabled = true;
+      const old = recClass.textContent;
+      recClass.textContent = "Chargement…";
+      classDaysFor(subj?.subject_name || "")
+        .then((days) => {
+          if (!days.size) { toast("Aucun jour de cours trouvé dans l'emploi du temps"); return; }
+          wrap?.querySelectorAll("[data-wd]").forEach((c) => c.classList.toggle("is-sel", days.has(Number(c.dataset.wd))));
+          toast(`${days.size} jour${days.size > 1 ? "s" : ""} de cours coché${days.size > 1 ? "s" : ""}${subj ? ` — ${subj.subject_name}` : ""}`);
+        })
+        .catch((err) => toast(err?.message || "Emploi du temps indisponible"))
+        .finally(() => { recClass.disabled = false; recClass.textContent = old; });
+      return;
+    }
+
     const seg = e.target.closest("[data-remseg] .ws-seg");
     if (seg) {
       const segWrap = seg.closest("[data-remseg]");
@@ -3195,6 +3362,33 @@ function bindFieldInteractions() {
   document.addEventListener("change", onEdEdit);
 }
 
+// idDevoir → human label, filled by hydrateEdhw for the detail panel.
+const edHwLabelCache = new Map();
+
+// Populate every ED devoir picker ([data-edhw]) inside a rendered form.
+// Options come from edHomeworkOptions() (D1 mirror first, ED feed fallback).
+async function hydrateEdhw(root) {
+  const wraps = [...(root.querySelectorAll?.("[data-edhw]") || [])];
+  if (!wraps.length) return;
+  let opts = [];
+  try { opts = await edHomeworkOptions(); } catch { opts = []; }
+  for (const o of opts || []) edHwLabelCache.set(String(o.value), o.label);
+  for (const wrap of wraps) {
+    const sel = wrap.querySelector("[data-edhw-select]");
+    if (!sel) continue;
+    const cur = String(wrap.dataset.current || "");
+    const options = (opts || []).map((o) => ({
+      value: String(o.value),
+      label: `${o.label}${o.done ? " (fait)" : ""}`,
+    }));
+    if (cur && !options.some((o) => o.value === cur)) {
+      options.unshift({ value: cur, label: `Devoir ${cur} (hors liste)` });
+    }
+    sel.innerHTML = `<option value="">${options.length ? "— Aucun devoir —" : "Aucun devoir ED connu —"}</option>` +
+      options.map((o) => `<option value="${esc(o.value)}"${o.value === cur ? " selected" : ""}>${esc(o.label)}</option>`).join("");
+  }
+}
+
 // ================= Creation / edit modal =================
 // opts: { fullscreen, table (task), template }
 // ================= ED homework suggestions =================
@@ -3218,7 +3412,7 @@ function matchSubjectForDevoir(devoir, subjectName) {
   return s || null;
 }
 
-function applyHomeworkSuggestion(it) {
+function applyHomeworkSuggestion(it, syncEd = false) {
   const d = it.devoir || {};
   const matiere = d?.matiere ?? {};
   const matched = matchSubjectForDevoir(d, it.subject);
@@ -3232,16 +3426,16 @@ function applyHomeworkSuggestion(it) {
     remind_date: `${it.date}T12:00:00`,
   };
   if (matched) values.subject_id = String(matched.subject_id);
-  const hiddenFields = {
-    additional_data: JSON.stringify({
-      ed_homework_id: it.id,
-      ed_homework_date: it.date,
-      ed_subject_id: matiere?.id ?? matiere?.idMatiere ?? d?.idMatiere ?? d?.matiereId ?? null,
-      ed_subject_code: matiere?.code ?? d?.codeMatiere ?? null,
-      ed_subject_name: it.subject ?? matiere?.libelle ?? matiere?.nom ?? null,
-      suggested_from: "ed",
-    }),
+  const ad = {
+    ed_homework_id: it.id,
+    ed_homework_date: it.date,
+    ed_subject_id: matiere?.id ?? matiere?.idMatiere ?? d?.idMatiere ?? d?.matiereId ?? null,
+    ed_subject_code: matiere?.code ?? d?.codeMatiere ?? null,
+    ed_subject_name: it.subject ?? matiere?.libelle ?? matiere?.nom ?? null,
+    suggested_from: "ed",
   };
+  if (syncEd) ad.ed_sync = true;
+  const hiddenFields = { additional_data: JSON.stringify(ad) };
   const root = $("#modalRoot");
   root.hidden = true;
   root.innerHTML = "";
@@ -3254,70 +3448,383 @@ async function openHomeworkSuggestions() {
   root.innerHTML = `
     <div class="ws-modal-backdrop">
       <div class="ws-modal ws-modal-form" role="dialog" aria-modal="true">
-        <div class="ws-modal-head"><h2>Devoirs ÉcoleDirecte</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
-        <div class="ws-modal-body"><div class="ws-suggest-empty">Chargement des devoirs…</div></div>
+        <div class="ws-modal-head"><h2>Devoirs</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
+        <div class="ws-suggest-tabs">
+          <button class="ws-suggest-tab is-active" type="button" data-tab="suggest">Suggestions ÉcoleDirecte</button>
+          <button class="ws-suggest-tab" type="button" data-tab="pending">À valider <span class="ws-suggest-count" data-pending-count hidden></span></button>
+        </div>
+        <div class="ws-modal-body"><div class="ws-suggest-empty">Chargement…</div></div>
+        <div class="ws-modal-foot" data-foot-suggest><label class="ws-edhw-sync"><input type="checkbox" data-suggest-edsync> Synchroniser les devoirs sur ÉcoleDirecte</label></div>
       </div>
     </div>`;
   const close = () => { root.hidden = true; root.innerHTML = ""; };
   root.querySelector("[data-close]").addEventListener("click", close);
   root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(); });
   const body = root.querySelector(".ws-modal-body");
-  let resp;
-  try {
-    resp = await apiEd("homeworks", { headers: { filter: "true" } });
-  } catch (e) {
-    body.innerHTML = `<div class="ws-suggest-empty">Impossible de charger les devoirs (${esc(e.message || "Erreur")}).</div>`;
-    return;
-  }
-  let byDate = resp?.data && typeof resp.data === "object" ? resp.data : {};
-  let staleNote = "";
-  if (resp?.ed_session_cold) {
-    // Session froide : reconstruire la liste depuis le dernier snapshot D1
-    // (payload brut de la dernière importation navigateur, sinon la table
-    // homeworks remplie par le cron).
-    const cached = resp?.cached;
-    const rawHw = cached?.payloads?.homeworks?.data;
-    if (rawHw && typeof rawHw === "object") {
-      byDate = rawHw;
-    } else if (Array.isArray(cached?.homeworks) && cached.homeworks.length) {
-      byDate = {};
-      for (const row of cached.homeworks) {
-        if (row.deleted) continue;
-        let devoir = null;
-        try { devoir = row.raw ? JSON.parse(row.raw) : { titre: row.title, matiere: { libelle: row.subject }, fait: row.done }; } catch { devoir = { titre: row.title }; }
-        const day = String(row.date || "").slice(0, 10);
-        if (!day) continue;
-        (byDate[day] ||= []).push(devoir);
+  const foot = root.querySelector("[data-foot-suggest]");
+  const countBadge = root.querySelector("[data-pending-count]");
+  let tab = "suggest";
+
+  const setTab = (t) => {
+    tab = t;
+    root.querySelectorAll(".ws-suggest-tab").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === t));
+    foot.hidden = t !== "suggest";
+    if (t === "suggest") renderSuggestions();
+    else renderPending();
+  };
+  root.querySelectorAll(".ws-suggest-tab").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+
+  // --- Tab 1: ED devoir feed (unchanged behaviour) ---
+  async function renderSuggestions() {
+    body.innerHTML = `<div class="ws-suggest-empty">Chargement des devoirs…</div>`;
+    let resp;
+    try {
+      resp = await apiEd("homeworks", { headers: { filter: "true" } });
+    } catch (e) {
+      body.innerHTML = `<div class="ws-suggest-empty">Impossible de charger les devoirs (${esc(e.message || "Erreur")}).</div>`;
+      return;
+    }
+    let byDate = resp?.data && typeof resp.data === "object" ? resp.data : {};
+    let staleNote = "";
+    if (resp?.ed_session_cold) {
+      const cached = resp?.cached;
+      const rawHw = cached?.payloads?.homeworks?.data;
+      if (rawHw && typeof rawHw === "object") {
+        byDate = rawHw;
+      } else if (Array.isArray(cached?.homeworks) && cached.homeworks.length) {
+        byDate = {};
+        for (const row of cached.homeworks) {
+          if (row.deleted) continue;
+          let devoir = null;
+          try { devoir = row.raw ? JSON.parse(row.raw) : { titre: row.title, matiere: { libelle: row.subject }, fait: row.done }; } catch { devoir = { titre: row.title }; }
+          const day = String(row.date || "").slice(0, 10);
+          if (!day) continue;
+          (byDate[day] ||= []).push(devoir);
+        }
+      }
+      const when = cached?.snapshot_at ? new Date(cached.snapshot_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "";
+      staleNote = `<p class="edc-note" style="margin:0 0 10px">ÉcoleDirecte hors ligne — devoirs du ${esc(when || "dernier import")}. Reconnecte-toi pour actualiser.</p>`;
+    }
+    const items = [];
+    for (const [date, list] of Object.entries(byDate)) {
+      if (!Array.isArray(list)) continue;
+      for (const d of list) {
+        const f = hwFields(d);
+        if (f.done || !f.id) continue;
+        items.push({ date, devoir: d, ...f });
       }
     }
-    const when = cached?.snapshot_at ? new Date(cached.snapshot_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "";
-    staleNote = `<p class="edc-note" style="margin:0 0 10px">ÉcoleDirecte hors ligne — devoirs du ${esc(when || "dernier import")}. Reconnecte-toi pour actualiser.</p>`;
-  }
-  const items = [];
-  for (const [date, list] of Object.entries(byDate)) {
-    if (!Array.isArray(list)) continue;
-    for (const d of list) {
-      const f = hwFields(d);
-      if (f.done || !f.id) continue;
-      items.push({ date, devoir: d, ...f });
+    items.sort((a, b) => a.date.localeCompare(b.date));
+    if (!items.length) {
+      body.innerHTML = `${staleNote}<div class="ws-suggest-empty">Aucun devoir en attente.</div>`;
+      return;
     }
+    body.innerHTML = `${staleNote}<div class="ws-suggest-list">${items.map((it, i) => `
+      <button class="ws-suggest-item" type="button" data-i="${i}">
+        <span class="ws-suggest-date">${esc(fmtFilterDay(it.date))}</span>
+        <span class="ws-suggest-body">
+          <span class="ws-suggest-title">${esc(it.title)}</span>
+          <span class="ws-suggest-sub">${esc([it.subject, "ÉcoleDirecte"].filter(Boolean).join(" · "))}</span>
+        </span>
+        <span class="ws-btn ws-btn-ghost">Utiliser</span>
+      </button>`).join("")}</div>`;
+    body.querySelectorAll(".ws-suggest-item").forEach((btn) => {
+      btn.addEventListener("click", () => applyHomeworkSuggestion(
+        items[Number(btn.dataset.i)],
+        root.querySelector("[data-suggest-edsync]")?.checked === true,
+      ));
+    });
   }
-  items.sort((a, b) => a.date.localeCompare(b.date));
-  if (!items.length) {
-    body.innerHTML = `${staleNote}<div class="ws-suggest-empty">Aucun devoir en attente.</div>`;
-    return;
+
+  // --- Tab 2: AI-enriched ED devoirs awaiting review (validated = 0) ---
+  async function renderPending() {
+    body.innerHTML = `<div class="ws-suggest-empty">Chargement des devoirs à valider…</div>`;
+    let rows = [];
+    try {
+      const resp = await apiTasks("list", { tables: ["tasks"], unvalidated: true });
+      rows = resp?.tables?.tasks || [];
+    } catch (e) {
+      body.innerHTML = `<div class="ws-suggest-empty">Impossible de charger (${esc(e.message || "Erreur")}).</div>`;
+      return;
+    }
+    countBadge.hidden = !rows.length;
+    countBadge.textContent = rows.length;
+    if (!rows.length) {
+      body.innerHTML = `<div class="ws-suggest-empty">Aucun devoir à valider — les nouveaux devoirs ÉcoleDirecte apparaîtront ici.</div>`;
+      return;
+    }
+    const subjectName = (id) => {
+      const s = state.subjects.find((x) => Number(x.subject_id) === Number(id));
+      return s?.subject_name || s?.ed_subject_name || "";
+    };
+    body.innerHTML = `<div class="ws-suggest-list">${rows.map((t, i) => {
+      const ad = (() => { try { return JSON.parse(t.additional_data || "{}"); } catch { return {}; } })();
+      const date = String(t.remind_date || "").slice(0, 10);
+      const sub = [subjectName(t.subject_id), ad.ed_homework_id ? "ÉcoleDirecte" : null, ad.ed_evaluation ? "Évaluation" : null].filter(Boolean).join(" · ");
+      const snippet = String(t.text_body || "").replace(/\s+/g, " ").trim();
+      return `
+      <div class="ws-suggest-item ws-pending-item" data-i="${i}">
+        <span class="ws-suggest-date">${esc(date ? fmtFilterDay(date) : "—")}</span>
+        <span class="ws-suggest-body">
+          <span class="ws-suggest-title">${esc(t.title || "Devoir")}</span>
+          <span class="ws-suggest-sub">${esc(sub || "—")}${snippet ? ` — ${esc(snippet.slice(0, 80))}${snippet.length > 80 ? "…" : ""}` : ""}</span>
+        </span>
+        <span class="ws-pending-actions">
+          <button class="ws-btn ws-btn-primary" type="button" data-act="validate" title="Valider et ajouter aux tâches">✓ Valider</button>
+          <button class="ws-btn ws-btn-ghost" type="button" data-act="edit" title="Modifier">✎</button>
+          <button class="ws-btn ws-btn-ghost" type="button" data-act="delete" title="Supprimer">🗑</button>
+        </span>
+      </div>`;
+    }).join("")}</div>`;
+    body.querySelectorAll(".ws-pending-item").forEach((el) => {
+      const t = rows[Number(el.dataset.i)];
+      el.querySelector('[data-act="validate"]').addEventListener("click", async () => {
+        try {
+          await apiTasks("update", { table: "tasks", task_id: Number(t.task_id), fields: { validated: 1 } });
+          toast("✓ Devoir validé");
+          await loadAll();
+          renderPending();
+        } catch (e) { toast(e?.message || "Erreur"); }
+      });
+      el.querySelector('[data-act="edit"]').addEventListener("click", () => {
+        close();
+        openEntityModal("task", t.task_id, t, { table: "tasks" });
+      });
+      el.querySelector('[data-act="delete"]').addEventListener("click", async () => {
+        if (!confirm(`Supprimer « ${t.title || "ce devoir"} » ?`)) return;
+        try {
+          await apiTasks("delete", { table: "tasks", task_id: Number(t.task_id) });
+          toast("Devoir supprimé");
+          await loadAll();
+          renderPending();
+        } catch (e) { toast(e?.message || "Erreur"); }
+      });
+    });
   }
-  body.innerHTML = `${staleNote}<div class="ws-suggest-list">${items.map((it, i) => `
-    <button class="ws-suggest-item" type="button" data-i="${i}">
-      <span class="ws-suggest-date">${esc(fmtFilterDay(it.date))}</span>
-      <span class="ws-suggest-body">
-        <span class="ws-suggest-title">${esc(it.title)}</span>
-        <span class="ws-suggest-sub">${esc([it.subject, "ÉcoleDirecte"].filter(Boolean).join(" · "))}</span>
-      </span>
-      <span class="ws-btn ws-btn-ghost">Utiliser</span>
-    </button>`).join("")}</div>`;
-  body.querySelectorAll(".ws-suggest-item").forEach((btn) => {
-    btn.addEventListener("click", () => applyHomeworkSuggestion(items[Number(btn.dataset.i)]));
+
+  renderSuggestions();
+}
+
+// ================= Subtask generator =================
+// Creates child tasks (parenttasks_id = parent) from ED devoirs over a
+// period, the subjects of a timetable day, a subject pick, or a recurring
+// weekend task. Devoir children can opt in to remote ÉcoleDirecte sync.
+
+function matchSubjectByName(name) {
+  const n = String(name || "").trim().toLowerCase();
+  if (!n) return null;
+  const exact = (v) => String(v ?? "").trim().toLowerCase() === n;
+  return state.subjects.find((x) => exact(x.subject_name) || exact(x.ed_subject_name))
+    || state.subjects.find((x) => {
+      const s = String(x.subject_name ?? "").toLowerCase();
+      return s && (s.includes(n) || n.includes(s));
+    })
+    || null;
+}
+
+const SUBTASK_SOURCES = [
+  { value: "ed7", label: "Devoirs ED — 7 prochains jours" },
+  { value: "ed30", label: "Devoirs ED — 30 prochains jours" },
+  { value: "edt", label: "Matières d'une journée (emploi du temps)" },
+  { value: "subjects", label: "Matières au choix" },
+  { value: "weekend", label: "Récurrente week-end (sam + dim)" },
+];
+
+async function openSubtaskGenerator(parent) {
+  const root = $("#modalRoot");
+  root.hidden = false;
+  root.innerHTML = `
+    <div class="ws-modal-backdrop">
+      <div class="ws-modal ws-modal-form" role="dialog" aria-modal="true">
+        <div class="ws-modal-head"><h2>Sous-tâches de « ${esc(parent.title || "tâche")} »</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
+        <div class="ws-modal-body">
+          <div class="ws-field"><span class="ws-field-label">Source</span>
+            <select id="sg_source">${SUBTASK_SOURCES.map((s) => `<option value="${s.value}">${esc(s.label)}</option>`).join("")}</select>
+          </div>
+          <div class="ws-sg-body" data-sg-body></div>
+        </div>
+        <div class="ws-modal-foot">
+          <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
+          <button class="ws-btn ws-btn-primary" type="button" data-sg-create>Créer les sous-tâches</button>
+        </div>
+      </div>
+    </div>`;
+  const close = () => { root.hidden = true; root.innerHTML = ""; };
+  root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
+  root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(); });
+  const body = root.querySelector("[data-sg-body]");
+  const sourceSel = root.querySelector("#sg_source");
+  let hwItems = null;
+  let edtItems = null;
+
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+  async function loadEdDevoirs(days) {
+    body.innerHTML = `<div class="ws-suggest-empty">Chargement des devoirs…</div>`;
+    if (!hwItems) {
+      try { hwItems = await edHomeworkOptions(); } catch { hwItems = []; }
+    }
+    const limit = new Date(); limit.setDate(limit.getDate() + days);
+    const limitKey = ymd(limit);
+    const items = (hwItems || []).filter((o) => {
+      if (o.done) return false;
+      const day = String(o.label.split(" · ")[0] || "").slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= limitKey;
+    });
+    if (!items.length) { body.innerHTML = `<div class="ws-suggest-empty">Aucun devoir en attente sur cette période.</div>`; return; }
+    body.innerHTML = `
+      <label class="ws-edhw-sync" style="margin-bottom:8px"><input type="checkbox" data-sg-edsync> Synchroniser les devoirs sur ÉcoleDirecte</label>
+      <div class="ws-suggest-list">${items.slice(0, 60).map((o, i) => `
+        <label class="ws-suggest-item" style="cursor:pointer">
+          <input type="checkbox" data-sg-item value="${esc(o.value)}" data-label="${esc(o.label)}" checked>
+          <span class="ws-suggest-body"><span class="ws-suggest-title">${esc(o.label)}</span></span>
+        </label>`).join("")}</div>`;
+  }
+
+  async function loadEdtDay() {
+    body.innerHTML = `
+      <div class="ws-field"><span class="ws-field-label">Date</span>
+        <input type="date" data-sg-date value="${ymd(new Date())}">
+      </div>
+      <button class="ws-btn ws-btn-ghost" type="button" data-sg-load>Charger les matières</button>
+      <div data-sg-results></div>`;
+    const results = body.querySelector("[data-sg-results]");
+    body.querySelector("[data-sg-load]").addEventListener("click", async () => {
+      const date = body.querySelector("[data-sg-date]")?.value || ymd(new Date());
+      results.innerHTML = `<div class="ws-suggest-empty">Chargement de l'emploi du temps…</div>`;
+      try {
+        const resp = await apiEd("timetable", { headers: { filter: "true" } });
+        const diffDays = (new Date(`${date}T12:00:00`) - new Date(`${ymd(new Date())}T12:00:00`)) / 86400000;
+        const week = diffDays > 6 ? resp?.semaineB : (resp?.semaineA || resp?.semaineB);
+        const dayName = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"][new Date(`${date}T12:00:00`).getDay()];
+        const courses = Array.isArray(week?.[dayName]) ? week[dayName] : [];
+        const seen = new Map();
+        for (const c of courses) {
+          if (c?.isAnnule === true || c?.isAnnule === 1 || c?.isAnnule === "true") continue;
+          const name = String(c.matiereEnseignee || c.libelle || c.matiere || "").trim();
+          if (!name || seen.has(name.toLowerCase())) continue;
+          seen.set(name.toLowerCase(), {
+            name,
+            time: String(c.horaireDebut || "").slice(0, 5),
+            teacher: c.enseignant || c.professeur || "",
+          });
+        }
+        const items = [...seen.values()];
+        if (!items.length) { results.innerHTML = `<div class="ws-suggest-empty">Aucun cours ce jour-là.</div>`; return; }
+        results.innerHTML = `<div class="ws-suggest-list">${items.map((it, i) => `
+          <label class="ws-suggest-item" style="cursor:pointer">
+            <input type="checkbox" data-sg-item value="${esc(it.name)}" data-time="${esc(it.time)}" checked>
+            <span class="ws-suggest-body">
+              <span class="ws-suggest-title">${esc(it.name)}</span>
+              <span class="ws-suggest-sub">${esc([it.time, it.teacher].filter(Boolean).join(" · "))}</span>
+            </span>
+          </label>`).join("")}</div>`;
+      } catch (e) {
+        results.innerHTML = `<div class="ws-suggest-empty">${esc(e?.message || "Emploi du temps indisponible")}</div>`;
+      }
+    });
+  }
+
+  function loadSubjects() {
+    if (!state.subjects.length) { body.innerHTML = `<div class="ws-suggest-empty">Aucune matière.</div>`; return; }
+    body.innerHTML = `<div class="ws-fchips" data-sg-chips data-multi="1">${state.subjects.map((s) => `
+      <button type="button" class="ws-fchip is-sel" data-value="${s.subject_id}" data-name="${esc(s.subject_name || "")}">${esc(s.subject_name || `Matière ${s.subject_id}`)}</button>`).join("")}</div>
+      <p class="ws-field-hint">Une sous-tâche par matière cochée.</p>`;
+  }
+
+  function loadWeekend() {
+    body.innerHTML = `<p class="ws-field-hint">Crée une sous-tâche récurrente chaque samedi et dimanche, rattachée à cette tâche.</p>`;
+  }
+
+  async function renderSource() {
+    const v = sourceSel.value;
+    if (v === "ed7") return loadEdDevoirs(7);
+    if (v === "ed30") return loadEdDevoirs(30);
+    if (v === "edt") return loadEdtDay();
+    if (v === "subjects") return loadSubjects();
+    if (v === "weekend") return loadWeekend();
+  }
+  sourceSel.addEventListener("change", renderSource);
+  renderSource();
+
+  root.querySelector("[data-sg-create]").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const v = sourceSel.value;
+    btn.disabled = true; btn.textContent = "Création…";
+    try {
+      let created = 0;
+      if (v === "weekend") {
+        // Next Saturday as the recurrence anchor.
+        const d = new Date();
+        d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
+        const anchor = `${ymd(d)}T09:00:00`;
+        await apiTasks("create", {
+          table: "repeat_tasks",
+          fields: {
+            title: `${parent.title || "Tâche"} — week-end`,
+            scope: "school",
+            parenttasks_id: Number(parent.task_id),
+            frequency: "weekly",
+            remind_date: anchor,
+            additional_data: JSON.stringify({ recurrence: { freq: "weekly", days: [0, 6] } }),
+          },
+        });
+        created = 1;
+      } else if (v === "subjects") {
+        const sel = [...body.querySelectorAll("[data-sg-chips] .ws-fchip.is-sel")];
+        for (const chip of sel) {
+          const sid = Number(chip.dataset.value);
+          const subj = state.subjects.find((s) => Number(s.subject_id) === sid);
+          await apiTasks("create", {
+            table: "tasks",
+            fields: {
+              title: subj?.subject_name || "Sous-tâche",
+              scope: "school",
+              subject_id: sid || null,
+              parenttasks_id: Number(parent.task_id),
+            },
+          });
+          created++;
+        }
+      } else {
+        const edSync = v.startsWith("ed") && body.querySelector("[data-sg-edsync]")?.checked === true;
+        const items = [...body.querySelectorAll("[data-sg-item]:checked")];
+        const edtDate = body.querySelector("[data-sg-date]")?.value || "";
+        for (const it of items) {
+          const label = it.dataset.label || it.value;
+          const fields = {
+            title: v === "edt" ? `${label}` : label.split(" · ")[0] || label,
+            scope: "school",
+            parenttasks_id: Number(parent.task_id),
+          };
+          if (v === "edt") {
+            fields.subject_id = matchSubjectByName(it.value)?.subject_id ?? null;
+            const t = String(it.dataset.time || "").slice(0, 5);
+            fields.remind_date = `${edtDate}T${/^\d{2}:\d{2}$/.test(t) ? t : "09:00"}:00`;
+          } else {
+            // Devoir ED
+            const day = String(label.split(" · ")[0] || "").slice(0, 10);
+            if (/^\d{4}-\d{2}-\d{2}$/.test(day)) fields.remind_date = `${day}T12:00:00`;
+            fields.is_homework = 1;
+            fields.homeworks_id = it.value;
+            const subj = matchSubjectByName(label.split(" · ").slice(1).join(" · "));
+            if (subj) fields.subject_id = subj.subject_id;
+            const ad = { ed_homework_id: it.value, suggested_from: "ed-gen" };
+            if (edSync) ad.ed_sync = true;
+            fields.additional_data = JSON.stringify(ad);
+          }
+          await apiTasks("create", { table: "tasks", fields });
+          created++;
+        }
+      }
+      if (!created) { toast("Aucune sous-tâche à créer"); btn.disabled = false; btn.textContent = "Créer les sous-tâches"; return; }
+      toast(`${created} sous-tâche${created > 1 ? "s" : ""} créée${created > 1 ? "s" : ""}`);
+      close();
+      await loadAll();
+    } catch (err) {
+      toast(err?.message || "Erreur lors de la création");
+      btn.disabled = false; btn.textContent = "Créer les sous-tâches";
+    }
   });
 }
 
@@ -3511,6 +4018,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   root.dataset.taskTable = initialTable;
   applyFieldVisibility(root);
   hydrateEdBlocks(root);
+  hydrateEdhw(root);
   bindAttachments(root);
 
   let importedCourseSource = false;
@@ -4394,7 +4902,7 @@ function bindUI() {
         const confirmed = await confirmDeleteChapter(sel.row);
         if (confirmed === false || confirmed === null) return;
         await apiSubjects("delete-chapter", { lesson_id: sel.row.lesson_id });
-        toast("Chapitre supprimé");
+        toast("Chapitre déplacé à la corbeille");
       } else {
         const isTrash = sel.table.startsWith("trash_");
         if (isTrash) await apiTasks("purge", { table: sel.table, task_id: sel.row.task_id });

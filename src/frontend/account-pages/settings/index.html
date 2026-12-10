@@ -37,14 +37,14 @@
         <button class="settings-nav" type="button" data-target="sec-ai" aria-label="Intelligence artificielle">
           <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/sparkles.svg"></span>
         </button>
-        <button class="settings-nav" type="button" data-target="sec-database" aria-label="Base de données">
-          <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/database.svg"></span>
-        </button>
         <button class="settings-nav" type="button" data-target="sec-workspace" aria-label="Workspace">
           <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/grid.svg"></span>
         </button>
         <button class="settings-nav" type="button" data-target="sec-security" aria-label="Sécurité">
           <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/user.svg"></span>
+        </button>
+        <button class="settings-nav" type="button" data-target="sec-backup" aria-label="Données & sauvegarde">
+          <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/download.svg"></span>
         </button>
       </aside>
 
@@ -206,6 +206,7 @@
                     <circle class="ring-bg" cx="60" cy="60" r="54" />
                     <circle class="ring-files" cx="60" cy="60" r="54" id="ringFiles" />
                   </svg>
+                  <div class="ring-glass" aria-hidden="true"></div>
                   <div class="storage-center">
                     <span class="storage-percentage" id="storagePct">0%</span>
                     <small class="storage-capacity" id="storageCap">sur 20 Go</small>
@@ -220,6 +221,29 @@
             <div class="set-row set-row-col" id="storageItemsRow" hidden>
               <span class="set-label">Détail du stockage</span>
               <div class="storage-items" id="storageItems"></div>
+            </div>
+            <div class="set-row set-row-stat">
+              <div class="stat-cell">
+                <div class="d1-chart" aria-hidden="true">
+                  <svg viewBox="0 0 120 120" class="d1-ring">
+                    <circle class="ring-bg" cx="60" cy="60" r="54" />
+                    <circle class="ring-d1" cx="60" cy="60" r="54" id="ringD1" />
+                  </svg>
+                  <div class="ring-glass" aria-hidden="true"></div>
+                  <div class="d1-center">
+                    <span class="d1-percentage" id="d1Pct">0%</span>
+                    <small class="d1-capacity" id="d1Cap">sur 5 Go</small>
+                  </div>
+                </div>
+                <div class="stat-text">
+                  <span class="stat-title">Bases de données</span>
+                  <span class="legend-text" id="d1Legend">—</span>
+                </div>
+              </div>
+            </div>
+            <div class="set-row set-row-col" id="d1ItemsRow" hidden>
+              <span class="set-label">Répartition par base</span>
+              <div class="storage-items" id="d1Items"></div>
             </div>
           </div>
         </section>
@@ -243,6 +267,7 @@
                     <circle class="ring-bg" cx="60" cy="60" r="54" />
                     <circle class="ring-ai" cx="60" cy="60" r="54" id="ringAi" />
                   </svg>
+                  <div class="ring-glass" aria-hidden="true"></div>
                   <div class="ai-center">
                     <span class="ai-percentage" id="aiPct">0%</span>
                     <small class="ai-capacity" id="aiCap">sur 10000 neurones</small>
@@ -259,6 +284,7 @@
                     <circle class="ring-bg" cx="60" cy="60" r="54" />
                     <circle class="ring-gemini" cx="60" cy="60" r="54" id="ringGemini" />
                   </svg>
+                  <div class="ring-glass" aria-hidden="true"></div>
                   <div class="ai-center">
                     <span class="ai-percentage" id="geminiPct">0%</span>
                     <small class="ai-capacity" id="geminiCap">0 token</small>
@@ -275,6 +301,7 @@
                     <circle class="ring-bg" cx="60" cy="60" r="54" />
                     <circle class="ring-groq" cx="60" cy="60" r="54" id="ringGroq" />
                   </svg>
+                  <div class="ring-glass" aria-hidden="true"></div>
                   <div class="ai-center">
                     <span class="ai-percentage" id="groqPct">0%</span>
                     <small class="ai-capacity" id="groqCap">0 token</small>
@@ -286,38 +313,31 @@
                 </div>
               </div>
             </div>
-          </div>
-        </section>
-
-        <!-- ===== Catégorie : Base de données ===== -->
-        <section class="settings-theme" id="sec-database">
-          <div class="settings-theme-head">
-            <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/database.svg"></span>
-            <div>
-              <span class="block-eyebrow">Utilisation</span>
-              <h2>Base de données</h2>
-            </div>
-          </div>
-          <p class="settings-theme-desc">Espace utilisé par les bases D1 (tâches, matières, apprentissage…).</p>
-
-          <div class="settings-list bento-block">
-            <div class="set-row set-row-stat">
-              <div class="stat-cell">
-                <div class="d1-chart" aria-hidden="true">
-                  <svg viewBox="0 0 120 120" class="d1-ring">
-                    <circle class="ring-bg" cx="60" cy="60" r="54" />
-                    <circle class="ring-d1" cx="60" cy="60" r="54" id="ringD1" />
-                  </svg>
-                  <div class="d1-center">
-                    <span class="d1-percentage" id="d1Pct">0%</span>
-                    <small class="d1-capacity" id="d1Cap">sur 5 Go</small>
-                  </div>
+            <div class="set-row set-row-col">
+              <span class="set-label">Tokens des providers</span>
+              <div class="cred-grid">
+                <div class="cred-field">
+                  <label class="cred-field-label" for="cred-gemini-token">Gemini API token</label>
+                  <span class="set-value">
+                    <input class="field-input cred-input" type="password" id="cred-gemini-token" placeholder="Non configuré" autocomplete="new-password" data-worker="ai-client-worker" data-secret="GEMINI_API_TOKEN">
+                    <span class="cred-state" id="cred-gemini-token-state"></span>
+                  </span>
                 </div>
-                <div class="stat-text">
-                  <span class="stat-title">Base de données</span>
-                  <span class="legend-text" id="d1Legend">Tasks — 0 Ko</span>
+                <div class="cred-field">
+                  <label class="cred-field-label" for="cred-groq-token">Groq API token</label>
+                  <span class="set-value">
+                    <input class="field-input cred-input" type="password" id="cred-groq-token" placeholder="Non configuré" autocomplete="new-password" data-worker="ai-client-worker" data-secret="GROQ_API_TOKEN">
+                    <span class="cred-state" id="cred-groq-token-state"></span>
+                  </span>
                 </div>
               </div>
+            </div>
+            <div class="set-row">
+              <span class="set-label"></span>
+              <span class="set-value">
+                <button class="button primary" type="button" id="cred-ai-save" data-cred-action="save" data-cred-worker="ai-client-worker">Enregistrer les tokens</button>
+                <button class="button secondary" type="button" id="cred-ai-clear" data-cred-action="clear" data-cred-worker="ai-client-worker" data-cred-label="les tokens IA">Tout effacer</button>
+              </span>
             </div>
           </div>
         </section>
@@ -328,16 +348,105 @@
             <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/grid.svg"></span>
             <div>
               <span class="block-eyebrow">Workspace</span>
-              <h2>Tasks &amp; lookups</h2>
+              <h2>Workspace</h2>
             </div>
           </div>
-          <p class="settings-theme-desc">Gérez les labels, flags, types, méthodes, priorités, niveaux d'attention, dossiers et templates utilisés dans le Workspace.</p>
+          <p class="settings-theme-desc">Drapeaux et lookups des tâches, comptes externes et priorités des intelligences artificielles.</p>
+
+          <h3 class="ws-subhead">Drapeaux &amp; lookups</h3>
           <div class="wsadmin-tabs" id="wsadminTabs"></div>
           <article class="settings-panel bento-block wsadmin-panel" id="wsadminPanel">
             <div class="wsadmin-body" id="wsadminBody">
               <p class="state-msg">Chargement…</p>
             </div>
           </article>
+
+          <h3 class="ws-subhead">Comptes externes</h3>
+          <p class="settings-theme-desc">Identifiants des services externes. Ils sont stockés en secrets Cloudflare (jamais lisibles une fois enregistrés) — les champs restent vides : saisissez une valeur pour la remplacer, ou effacez-la complètement.</p>
+          <div class="settings-list bento-block">
+            <div class="set-row">
+              <span class="set-label">E-mail MEGA</span>
+              <span class="set-value">
+                <input class="field-input cred-input" type="text" id="cred-mega-email" placeholder="Non configuré" autocomplete="off" data-worker="mega-client-worker" data-secret="MEGA_EMAIL">
+                <span class="cred-state" id="cred-mega-email-state"></span>
+              </span>
+            </div>
+            <div class="set-row">
+              <span class="set-label">Mot de passe MEGA</span>
+              <span class="set-value">
+                <input class="field-input cred-input" type="password" id="cred-mega-password" placeholder="Non configuré" autocomplete="new-password" data-worker="mega-client-worker" data-secret="MEGA_PASSWORD">
+                <span class="cred-state" id="cred-mega-password-state"></span>
+              </span>
+            </div>
+            <div class="set-row">
+              <span class="set-label"></span>
+              <span class="set-value">
+                <button class="button primary" type="button" id="cred-mega-save">Enregistrer MEGA</button>
+                <button class="button secondary" type="button" id="cred-mega-clear">Tout effacer</button>
+              </span>
+            </div>
+            <div class="set-row">
+              <span class="set-label">Identifiant ÉcoleDirecte</span>
+              <span class="set-value">
+                <input class="field-input cred-input" type="text" id="cred-ed-user" placeholder="Non configuré" autocomplete="off" data-worker="ed-client-worker" data-secret="ED_USERNAME">
+                <span class="cred-state" id="cred-ed-user-state"></span>
+              </span>
+            </div>
+            <div class="set-row">
+              <span class="set-label">Mot de passe ÉcoleDirecte</span>
+              <span class="set-value">
+                <input class="field-input cred-input" type="password" id="cred-ed-password" placeholder="Non configuré" autocomplete="new-password" data-worker="ed-client-worker" data-secret="ED_PASSWORD">
+                <span class="cred-state" id="cred-ed-password-state"></span>
+              </span>
+            </div>
+            <div class="set-row">
+              <span class="set-label"></span>
+              <span class="set-value">
+                <button class="button primary" type="button" id="cred-ed-save">Enregistrer ÉcoleDirecte</button>
+                <button class="button secondary" type="button" id="cred-ed-clear">Tout effacer</button>
+              </span>
+            </div>
+            <div class="set-row" id="credStatusRow" hidden>
+              <span class="set-label">État</span>
+              <span class="set-value" id="credStatus">—</span>
+            </div>
+          </div>
+
+          <h3 class="ws-subhead">Intelligence artificielle — providers &amp; priorités</h3>
+          <p class="settings-theme-desc">Pour chaque type de tâche IA, ordonnez les providers (Gemini, Groq, Workers AI), choisissez le modèle, et ajustez AI Search et le blocage sur échec. Laisser un contexte sans configuration utilise la chaîne par défaut.</p>
+          <div id="aiPrefsRoot"><p class="state-msg">Chargement des modèles…</p></div>
+        </section>
+
+        <!-- ===== Catégorie : Données & sauvegarde ===== -->
+        <section class="settings-theme" id="sec-backup">
+          <div class="settings-theme-head">
+            <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/download.svg"></span>
+            <div>
+              <span class="block-eyebrow">Données</span>
+              <h2>Sauvegarde &amp; restauration</h2>
+            </div>
+          </div>
+          <p class="settings-theme-desc">Exportez toutes vos données (tâches, matières, chapitres, notes, paramètres…) dans un fichier JSON ordonné, puis réimportez-le pour restaurer ou fusionner — la réimportation est sûre : seules les données connues sont fusionnées par clé primaire, le reste est ignoré.</p>
+
+          <div class="settings-list bento-block">
+            <div class="set-row">
+              <span class="set-label">Exporter les données</span>
+              <span class="set-value">
+                <button class="button primary" type="button" id="backupExportBtn">Télécharger le JSON</button>
+              </span>
+            </div>
+            <div class="set-row">
+              <span class="set-label">Importer un fichier</span>
+              <span class="set-value">
+                <input type="file" id="backupImportFile" accept=".json,application/json" hidden>
+                <button class="button secondary" type="button" id="backupImportBtn">Choisir un fichier…</button>
+              </span>
+            </div>
+            <div class="set-row" id="backupStatusRow" hidden>
+              <span class="set-label">État</span>
+              <span class="set-value" id="backupStatus">—</span>
+            </div>
+          </div>
         </section>
 
         <!-- ===== Catégorie : Sécurité ===== -->
