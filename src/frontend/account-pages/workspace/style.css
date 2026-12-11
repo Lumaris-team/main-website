@@ -3777,7 +3777,10 @@ a.ws-linkchip:hover {
 
 /* ===================== SUBJECT ICONS ===================== */
 
-.ws-subject-icon-img { object-fit: cover; display: block; padding: 0; }
+.ws-subject-icon-img {
+  object-fit: contain; display: block; padding: 0;
+  background: none; box-shadow: none;
+}
 .ws-subject-icon-lg {
   width: 40px; height: 40px; border-radius: 12px; object-fit: cover; flex: none;
 }

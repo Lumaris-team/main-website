@@ -31,6 +31,7 @@ import "/lib/select.js"; // auto-enhances every native <select> into a Lumaris d
 import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, prefetchHomeworks, parseEdBlocks, presetLabel, edHomeworkOptions, classDaysFor } from "./ed-blocks.js";
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
 import { initAssistant } from "./ai-assistant.js";
+import { SUBJECT_ICON_CANON, SUBJECT_ICON_PICKER, SUBJECT_ICON_MAX } from "./subject-icon-map.js";
 
 // On an explicit page reload, keep the overlay until the initial data settles.
 const showBootLoading = window.__lumarisPageReload === true;
@@ -422,9 +423,7 @@ const SUBJECT_SECTIONS = [
     title: "Matière",
     fields: [
       { key: "subject_name", label: "Nom", type: "text", placeholder: "ex. Mathématiques" },
-      { key: "ed_subject_id", label: "ID matière ED", type: "number" },
-      { key: "ed_subject_code", label: "Code ED", type: "text", placeholder: "ex. MATH" },
-      { key: "ed_subject_name", label: "Nom ED", type: "text" },
+      { key: "ed_subject_link", label: "Matière ÉcoleDirecte", type: "edsubject" },
       { key: "is_foreign_language", label: "Matière de langue étrangère", type: "toggle" },
       { key: "foreign_language", label: "Langue de la matière", type: "text", placeholder: "ex. anglais, espagnol, allemand… (nom ou code)" },
       { key: "icon_id", label: "Icône de la matière", type: "icon-picker" },
@@ -866,12 +865,14 @@ function subjectOfChapter(chapter) {
 }
 
 // ---- Subject icon library (account-assets/subject-icons/NNN.svg) ----
-const SUBJECT_ICON_COUNT = 348;
+// Transparent-bg glyphs: 58 deduplicated icons + school-subject icons.
+// Old duplicate icon_ids (59-348) resolve through SUBJECT_ICON_CANON.
 function subjectIconId(raw) {
   const digits = String(raw ?? "").replace(/\D/g, "");
   if (!digits) return "";
   const n = Number(digits);
-  return n >= 1 && n <= SUBJECT_ICON_COUNT ? String(n).padStart(3, "0") : "";
+  if (n < 1 || n > SUBJECT_ICON_MAX) return "";
+  return SUBJECT_ICON_CANON[n] || String(n).padStart(3, "0");
 }
 function subjectIconURL(id) {
   return `${window.__ACCOUNT_BASE_PATH__ || ""}/assets/subject-icons/${id}.svg`;
@@ -1240,6 +1241,7 @@ function renderSubjects() {
             ${s.ed_subject_code ? `<span class="ws-chip ws-chip-subject">${esc(s.ed_subject_code)}</span>` : ""}
           </div>
           <span class="ws-icon-btn ws-subject-edit" title="Modifier la matière">✎</span>
+          <span class="ws-icon-btn ws-subject-del" title="Supprimer la matière">🗑</span>
         </div>
         ${s.ed_subject_name ? `<div class="ws-subject-ed">ED · ${esc(s.ed_subject_name)}</div>` : ""}
         <div class="ws-subject-foot">
@@ -1270,6 +1272,29 @@ function renderSubjects() {
   if (!list.length) showEmpty("Aucune matière", "Créez votre première matière avec « + Matière ».");
   grid.querySelectorAll(".ws-subject-card").forEach((el) => {
     el.addEventListener("click", (e) => {
+      if (e.target.closest(".ws-subject-del")) {
+        e.stopPropagation();
+        const s = state.subjects.find((x) => String(x.subject_id) === el.dataset.id);
+        if (!s) return;
+        const chCount = chaptersOf(s.subject_id).length;
+        lumarisConfirm(
+          `Supprimer la matière « ${s.subject_name || "Sans titre"} » ?` +
+          (chCount ? ` Ses ${chCount} chapitre${chCount > 1 ? "s" : ""} seront déplacés à la corbeille.` : "")
+        ).then(async (ok) => {
+          if (!ok) return;
+          try {
+            await apiSubjects("delete-subject", { subject_id: Number(s.subject_id) });
+            toast("Matière supprimée");
+            if (state.currentSubject && String(state.currentSubject.subject_id) === String(s.subject_id)) {
+              state.currentSubject = null;
+              state.view = "subjects";
+            }
+            await loadAll();
+            renderAll();
+          } catch (err) { toast(err.message); }
+        });
+        return;
+      }
       if (e.target.closest(".ws-subject-edit")) {
         e.stopPropagation();
         const s = state.subjects.find((x) => String(x.subject_id) === el.dataset.id);
@@ -1869,10 +1894,12 @@ function taskRowHTML({ table, row, occKey }) {
   const showKind = ["all", "recurring", "trash"].includes(state.view);
   // A recurring row can only be checked on its nearest pending occurrence
   // (next_date) — occurrences must be validated in order — and unchecked on
-  // any already-done occurrence. A next_date already in the past (stale UTC
-  // pointer) means nothing is pending until the cron refreshes it.
+  // any already-done occurrence. next_date is maintained >= UTC-yesterday by
+  // the backend, so it can legitimately be "yesterday" for the client's local
+  // day — that still means a pending (overdue) occurrence, not a stale one.
+  // Only an empty next_date means the schedule has nothing left to check.
   const nextDate = String(row.next_date || "");
-  const hasPending = nextDate >= dayKeyOf(new Date());
+  const hasPending = !!nextDate;
   const recCheckable = !isRepeat || (occKey
     ? (doneSet.has(occKey) || (hasPending && occKey === nextDate))
     : hasPending);
@@ -2774,11 +2801,8 @@ function fieldHTML(f, value, ctx = {}) {
     input = `<textarea id="${id}" rows="${f.rows || 3}" placeholder="${esc(f.placeholder || "")}">${esc(value ?? "")}</textarea>`;
   } else if (f.type === "icon-picker") {
     const sel = subjectIconId(value);
-    const cells = [];
-    for (let i = 1; i <= SUBJECT_ICON_COUNT; i++) {
-      const id = String(i).padStart(3, "0");
-      cells.push(`<button type="button" class="ws-icon-opt${sel === id ? " is-sel" : ""}" data-icon="${id}" title="Icône ${id}"><img src="${subjectIconURL(id)}" alt="" loading="lazy"></button>`);
-    }
+    const cells = SUBJECT_ICON_PICKER.map((id) =>
+      `<button type="button" class="ws-icon-opt${sel === id ? " is-sel" : ""}" data-icon="${id}" title="Icône ${id}"><img src="${subjectIconURL(id)}" alt="" loading="lazy"></button>`).join("");
     return `
       <div class="ws-field ws-field-wide">
         <span class="ws-field-label">${esc(f.label)}</span>
@@ -2899,6 +2923,19 @@ function fieldHTML(f, value, ctx = {}) {
   } else if (f.type === "lines") {
     const raw = toLines(value);
     input = `${f.links ? linkChipsHTML(raw) : ""}<textarea id="${id}" rows="3" placeholder="${esc(f.placeholder || "")}">${esc(raw)}</textarea>`;
+  } else if (f.type === "edsubject") {
+    const ent = ctx.entity || {};
+    return `
+      <div class="ws-field ws-field-wide">
+        <span class="ws-field-label">${esc(f.label)}</span>
+        <div class="ws-edsubj" data-edsubj
+          data-id="${esc(ent.ed_subject_id ?? "")}"
+          data-code="${esc(ent.ed_subject_code ?? "")}"
+          data-name="${esc(ent.ed_subject_name ?? "")}">
+          <select data-edsubj-select><option value="">Chargement des matières…</option></select>
+        </div>
+        <span class="ws-field-hint">Choisissez la matière ÉcoleDirecte correspondante — l'identifiant, le code et le nom ED sont renseignés automatiquement.</span>
+      </div>`;
   } else if (f.type === "edhw") {
     const ad = parseMaybeJSON(ctx.entity?.additional_data);
     const adObj = ad && typeof ad === "object" && !Array.isArray(ad) ? ad : {};
@@ -3043,6 +3080,19 @@ function collectFields(sections, titleKey, titleEl, root = document, prev = {}) 
         const ad = prevAd && typeof prevAd === "object" && !Array.isArray(prevAd) ? { ...prevAd } : {};
         if (blocks.length) ad.ed_blocks = blocks; else delete ad.ed_blocks;
         fields.additional_data = Object.keys(ad).length ? JSON.stringify(ad) : "";
+        continue;
+      }
+      if (f.type === "edsubject") {
+        const wrap = root.querySelector("[data-edsubj]");
+        const sel = wrap?.querySelector("[data-edsubj-select]");
+        // Only write when the ED list actually loaded — a failed fetch must
+        // never wipe the stored ed_subject_* values on save.
+        if (!wrap || !sel || wrap.dataset.loaded !== "1") continue;
+        let entry = null;
+        try { entry = sel.value ? JSON.parse(sel.value) : null; } catch { entry = null; }
+        fields.ed_subject_id = entry?.id ?? null;
+        fields.ed_subject_code = entry?.code ?? null;
+        fields.ed_subject_name = entry?.name ?? null;
         continue;
       }
       if (f.type === "edhw") {
@@ -3386,6 +3436,57 @@ async function hydrateEdhw(root) {
     }
     sel.innerHTML = `<option value="">${options.length ? "— Aucun devoir —" : "Aucun devoir ED connu —"}</option>` +
       options.map((o) => `<option value="${esc(o.value)}"${o.value === cur ? " selected" : ""}>${esc(o.label)}</option>`).join("");
+  }
+}
+
+// Populate every ED subject picker ([data-edsubj]) inside a rendered form.
+// Options are the live ÉcoleDirecte matières ({id, code, name}); selecting one
+// writes ed_subject_id/code/name invisibly on collect. dataset.loaded marks a
+// successful fetch so collectFields never wipes stored values on failure.
+async function hydrateEdsubj(root) {
+  const wraps = [...(root.querySelectorAll?.("[data-edsubj]") || [])];
+  if (!wraps.length) return;
+  let entries = [];
+  try {
+    const data = await apiEd("subjects");
+    entries = data?.subjects || data?.resp?.subjects || (Array.isArray(data) ? data : []);
+  } catch { entries = null; }
+  if (!Array.isArray(entries)) return; // fetch failed — leave selects untouched
+  const list = entries
+    .map((e) => ({
+      id: e?.id ?? e?.idMatiere ?? null,
+      code: e?.code ?? e?.codeMatiere ?? null,
+      name: String(e?.name ?? e?.libelle ?? "").trim(),
+    }))
+    .filter((e) => e.name)
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  for (const wrap of wraps) {
+    const sel = wrap.querySelector("[data-edsubj-select]");
+    if (!sel) continue;
+    const curId = String(wrap.dataset.id || "");
+    const curCode = String(wrap.dataset.code || "");
+    const curName = String(wrap.dataset.name || "");
+    const options = list.map((e) => ({
+      ...e,
+      value: JSON.stringify({ id: e.id, code: e.code, name: e.name }),
+    }));
+    let selIdx = -1;
+    if (curId) selIdx = options.findIndex((o) => String(o.id) === curId);
+    if (selIdx < 0 && curCode) selIdx = options.findIndex((o) => String(o.code) === curCode);
+    if (selIdx < 0 && curName) selIdx = options.findIndex((o) => o.name.toLowerCase() === curName.toLowerCase());
+    if ((curId || curCode || curName) && selIdx < 0) {
+      // Stored ED link doesn't match the live list — keep it selectable so
+      // saving the form doesn't silently drop it.
+      options.unshift({
+        id: curId || null, code: curCode || null, name: curName || "Matière ED actuelle",
+        value: JSON.stringify({ id: curId || null, code: curCode || null, name: curName || null }),
+        current: true,
+      });
+      selIdx = 0;
+    }
+    sel.innerHTML = `<option value="">${list.length ? "— Aucune matière ED —" : "Aucune matière ED connue —"}</option>` +
+      options.map((o, i) => `<option value="${esc(o.value)}"${i === selIdx ? " selected" : ""}>${esc(o.name)}${o.current ? " (actuelle)" : ""}</option>`).join("");
+    wrap.dataset.loaded = "1";
   }
 }
 
@@ -3830,9 +3931,9 @@ async function openSubtaskGenerator(parent) {
 
 function openEntityModal(kind, id = null, existing = null, opts = {}) {
   const defs = {
-    task: { title: id ? "Modifier la tâche" : "Nouvelle tâche", sections: TASK_SECTIONS, titleKey: "title", submit: "Créer la tâche" },
-    subject: { title: id ? "Modifier la matière" : "Nouvelle matière", sections: SUBJECT_SECTIONS, titleKey: null, submit: "Créer la matière" },
-    chapter: { title: id ? "Modifier le chapitre" : "Nouveau chapitre", sections: CHAPTER_SECTIONS, titleKey: null, submit: "Créer le chapitre" },
+    task: { title: id ? "Modifier la tâche" : "Nouvelle tâche", sections: TASK_SECTIONS, titleKey: "title", submit: id ? "Enregistrer" : "Créer la tâche" },
+    subject: { title: id ? "Modifier la matière" : "Nouvelle matière", sections: SUBJECT_SECTIONS, titleKey: null, submit: id ? "Enregistrer" : "Créer la matière" },
+    chapter: { title: id ? "Modifier le chapitre" : "Nouveau chapitre", sections: CHAPTER_SECTIONS, titleKey: null, submit: id ? "Enregistrer" : "Créer le chapitre" },
   }[kind];
   if (!defs) return;
 
@@ -4019,6 +4120,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   applyFieldVisibility(root);
   hydrateEdBlocks(root);
   hydrateEdhw(root);
+  hydrateEdsubj(root);
   bindAttachments(root);
 
   let importedCourseSource = false;
