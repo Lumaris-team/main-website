@@ -7,6 +7,7 @@
 
 import { authedFetch } from "/lib/auth.js";
 import { lumarisAlert } from "/lib/dialog.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -28,8 +29,8 @@ export function attFieldHTML(f, value, kind = "items") {
     <div class="ws-att" data-att-field="${esc(f.key)}" data-att-kind="${esc(kind)}">
       <div class="ws-att-list" data-att-list>${ids.map((id) => `<span class="ws-att-chip" data-att-id="${esc(id)}">…</span>`).join("")}</div>
       <div class="ws-att-bar">
-        <button type="button" class="ws-btn ws-btn-ghost ws-btn-sm" data-att-add>＋ Joindre un fichier</button>
-        <button type="button" class="ws-btn ws-btn-ghost ws-btn-sm" data-att-link title="Lier un fichier déjà présent dans tes fichiers">🔗 Fichier existant</button>
+        <button type="button" class="ws-btn ws-btn-ghost ws-btn-sm" data-att-add>+ Joindre un fichier</button>
+        <button type="button" class="ws-btn ws-btn-ghost ws-btn-sm" data-att-link title="Lier un fichier déjà présent dans tes fichiers">${uiIcon("link", 13)} Fichier existant</button>
         <input type="file" data-att-input hidden multiple>
         <span class="ws-att-hint">MEGA ou ÉcoleDirecte — les IDs sont enregistrés avec l'élément.</span>
       </div>
@@ -85,7 +86,7 @@ async function renderAttChips(wrap) {
       <span class="ws-att-chip" data-att-id="${esc(id)}" data-att-path="${esc(f.path || "")}" data-att-source="${esc(f.source || "mega")}" data-att-remote="${esc(f.remote || "")}" title="${esc(f.path || id)}">
         <span class="ws-att-name">${esc(f.name || id)}${f.source === "ed" ? ' <span class="ws-att-src">ED</span>' : ""}</span>
         ${size ? `<span class="ws-att-size">${size}</span>` : ""}
-        <button type="button" class="ws-att-x" data-att-del title="Détacher">✕</button>
+        <button type="button" class="ws-att-x" data-att-del title="Détacher">${uiIcon("x", 13)}</button>
       </span>`;
   }).join("");
   for (const p of pending) list.appendChild(p);
@@ -145,12 +146,12 @@ async function openFilePicker(wrap) {
     <div class="ws-modal att-picker" role="dialog" aria-modal="true">
       <div class="ws-modal-head">
         <h2>Lier un fichier existant</h2>
-        <button class="ws-icon-btn" type="button" data-close>✕</button>
+        <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
       </div>
       <div class="att-picker-tabs" data-tabs>
         <button type="button" class="files-tab active" data-tab="storage">Stockage</button>
-        <button type="button" class="files-tab" data-tab="edcloud">☁️ Cloud ED</button>
-        <button type="button" class="files-tab" data-tab="edws">👥 Espaces ED</button>
+        <button type="button" class="files-tab" data-tab="edcloud">${uiIcon("cloud", 13)} Cloud ED</button>
+        <button type="button" class="files-tab" data-tab="edws">${uiIcon("users", 13)} Espaces ED</button>
       </div>
       <div class="att-picker-search" data-search-wrap>
         <input type="search" data-search placeholder="Rechercher par nom ou dossier…" autocomplete="off">
@@ -203,17 +204,17 @@ async function openFilePicker(wrap) {
     if (linked.has(String(meta.id))) return;
     addChip(meta.id, meta.name, meta.size, meta.path, meta.source, meta.remote);
     btn.disabled = true;
-    btn.textContent = "Lié ✓";
+    btn.textContent = "Lié";
   };
 
-  const rowHTML = (m, pickLabel = "＋ Lier") => `
+  const rowHTML = (m, pickLabel = "+ Lier") => `
     <div class="att-picker-row" data-kind="${m.kind || "file"}" data-meta='${esc(JSON.stringify(m))}'>
       <div class="att-picker-info">
-        <span class="att-picker-name">${m.kind === "folder" ? "📁 " : ""}${esc(m.name || m.id)}${m.source === "ed" ? ' <span class="ws-att-src">ED</span>' : ""}${m.readonly ? ' <span class="ws-att-src">RO</span>' : ""}</span>
+        <span class="att-picker-name">${m.kind === "folder" ? `${uiIcon("folder", 13)} ` : ""}${esc(m.name || m.id)}${m.source === "ed" ? ' <span class="ws-att-src">ED</span>' : ""}${m.readonly ? ' <span class="ws-att-src">RO</span>' : ""}</span>
         <span class="att-picker-meta">${esc(m.meta || "")}${m.size ? ` · ${fmtSize(m.size)}` : ""}</span>
       </div>
       ${m.kind === "file"
-        ? `<button type="button" class="ws-btn ws-btn-ghost ws-btn-sm" data-pick ${linked.has(String(m.id)) ? "disabled" : ""}>${linked.has(String(m.id)) ? "Lié ✓" : pickLabel}</button>`
+        ? `<button type="button" class="ws-btn ws-btn-ghost ws-btn-sm" data-pick ${linked.has(String(m.id)) ? "disabled" : ""}>${linked.has(String(m.id)) ? `${uiIcon("check", 11)} Lié` : pickLabel}</button>`
         : `<button type="button" class="ws-btn ws-btn-ghost ws-btn-sm" data-enter>Ouvrir ›</button>`}
     </div>`;
 

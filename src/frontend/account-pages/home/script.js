@@ -1,5 +1,6 @@
 import { createMesh3D } from "./mesh3d.js";
 import { navigateWithAuth, authedFetch } from "/lib/auth.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 const syncLabel = document.getElementById("syncLabel");
 const clockLabel = document.getElementById("clockLabel");
@@ -332,7 +333,7 @@ function renderHomeworks(d) {
     return;
   }
   el.innerHTML = open.slice(0, 6).map((h) => `<li class="hw-item">
-    <span class="hw-check">✓</span>
+    <span class="hw-check">${uiIcon("square", 11)}</span>
     <span class="dl-body">
       <span class="dl-title">${esc(h.title)}</span>
       <span class="dl-sub">${esc([h.subject, relDay(h.due)].filter(Boolean).join(" · "))}</span>

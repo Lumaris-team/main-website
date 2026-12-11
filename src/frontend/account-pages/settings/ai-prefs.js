@@ -5,6 +5,7 @@
 // Model catalogs are fetched live from /api/settings/ai-models?provider=…
 
 import { authedFetch } from "/lib/auth.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 const CONTEXTS = [
   { key: "lesson", label: "Création de leçon", hint: "Plans de cours, sections, édition, définitions" },
@@ -99,8 +100,8 @@ function providerRow(ctxKey, entry, index, plan) {
   head.append(pos, name);
 
   const nav = el("span", "aip-nav");
-  const up = el("button", "aip-move", "↑"); up.type = "button"; up.title = "Monter";
-  const down = el("button", "aip-move", "↓"); down.type = "button"; down.title = "Descendre";
+  const up = el("button", "aip-move", ""); up.type = "button"; up.title = "Monter"; up.innerHTML = uiIcon("chevron-up", 13);
+  const down = el("button", "aip-move", ""); down.type = "button"; down.title = "Descendre"; down.innerHTML = uiIcon("chevron-down", 13);
   up.disabled = index === 0;
   down.disabled = index === plan.providers.length - 1;
   up.addEventListener("click", () => { moveProvider(ctxKey, index, -1); });
@@ -156,7 +157,8 @@ function providerRow(ctxKey, entry, index, plan) {
   enabledFlag.checked = entry.enabled === false;
   body.append(flags);
 
-  const remove = el("button", "aip-remove", "✕");
+  const remove = el("button", "aip-remove", "");
+  remove.innerHTML = uiIcon("x", 12);
   remove.type = "button";
   remove.title = "Retirer ce provider";
   remove.addEventListener("click", () => {
@@ -231,7 +233,7 @@ function renderAll() {
           body: JSON.stringify({ setting: `ai.${ctx.key}`, value: plan }),
         });
         savedPlans[ctx.key] = plan;
-        saveBtn.textContent = "Enregistré ✓";
+        saveBtn.textContent = "Enregistré";
       } catch (e) {
         saveBtn.textContent = `Échec : ${e?.message || e}`;
       }

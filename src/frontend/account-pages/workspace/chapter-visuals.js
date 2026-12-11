@@ -4,6 +4,7 @@
 // contract via renderAiMarkup (markdown, ::: encadrés, LaTeX).
 
 import { renderAiMarkup } from "./ai-markup.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 let api = null;
 export function setVisualsApi(apis) { api = apis; }
@@ -46,7 +47,7 @@ function openVisualModal({ title, body, wide = true }) {
   root.innerHTML = `
     <div class="ws-modal-backdrop">
       <div class="ws-modal ws-modal-full cv-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-        <div class="ws-modal-head"><h2>${esc(title)}</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
+        <div class="ws-modal-head"><h2>${esc(title)}</h2><button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button></div>
         <div class="ws-modal-body cv-body">${body}</div>
       </div>
     </div>`;
@@ -258,9 +259,12 @@ const KIND_SHAPE = {
 };
 
 const KIND_ICON = {
-  book: "📖", bolt: "⚡", target: "🎯", clock: "⏱", users: "👥",
-  warning: "⚠️", check: "✓", star: "★", brain: "🧠", link: "🔗",
-  flask: "🧪", microscope: "🔬", dna: "🧬", magnet: "🧲", atom: "⚛️",
+  book: () => uiIcon("book", 18), bolt: () => uiIcon("zap", 18), target: () => uiIcon("target", 18),
+  clock: () => uiIcon("timer", 18), users: () => uiIcon("users", 18),
+  warning: () => uiIcon("warning", 18), check: () => uiIcon("check", 18), star: () => uiIcon("star", 18),
+  brain: () => uiIcon("brain", 18), link: () => uiIcon("link", 18),
+  flask: () => uiIcon("flask", 18), microscope: () => uiIcon("microscope", 18), dna: () => uiIcon("dna", 18),
+  magnet: () => uiIcon("magnet", 18), atom: () => uiIcon("atom", 18),
 };
 
 export function diagramHTML(spec) {
@@ -296,7 +300,7 @@ export function diagramHTML(spec) {
     const kind = KIND_SHAPE[n.kind] ? n.kind : "box";
     const x = pxn(n.x, W), y = pxn(n.y, H), w = pxn(n.w, W), h = pxn(n.h, H);
     const shape = (KIND_SHAPE[kind] || KIND_SHAPE.box)(x, y, w, h);
-    const icon = n.icon && KIND_ICON[n.icon] ? KIND_ICON[n.icon] : "";
+    const icon = n.icon && KIND_ICON[n.icon] ? KIND_ICON[n.icon]() : "";
     const tag = n.tag ? `<span class="cv-diag-tag">${esc(n.tag)}</span>` : "";
     return `
       <g class="cv-diag-node" style="animation-delay:${i * 120}ms">
@@ -431,7 +435,7 @@ export function openVisualsGallery(kind /* "mindmap" | "diagram" */) {
     const sub = [subject, c.lesson_name && c.lesson_name !== title ? c.lesson_name : ""].filter(Boolean).join(" · ");
     return `
       <button class="cv-gallery-item" type="button" data-lesson="${esc(c.lesson_id)}">
-        <span class="cv-gallery-icon">${isMap ? "🧠" : "◇"}</span>
+        <span class="cv-gallery-icon">${isMap ? uiIcon("brain", 18) : uiIcon("sparkles", 18)}</span>
         <span class="cv-gallery-text">
           <span class="cv-gallery-title">${esc(title)}</span>
           ${sub ? `<span class="cv-gallery-sub">${esc(sub)}</span>` : ""}

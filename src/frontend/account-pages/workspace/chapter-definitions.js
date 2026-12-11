@@ -4,6 +4,7 @@
 // hidden entirely (no useless buttons for empty D1 columns).
 
 import { renderAiMarkup } from "./ai-markup.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 let api = null;
 export function setDefinitionsApi(apis) { api = apis; }
@@ -129,7 +130,7 @@ function openLexiconModal(chapter) {
           <div><h2>${esc(title)}</h2><p class="cd-count">${total} élément${total > 1 ? "s" : ""}</p></div>
           <div class="cd-head-actions">
             <button class="ws-btn ws-btn-ghost" type="button" data-regen>Régénérer</button>
-            <button class="ws-icon-btn" type="button" data-close aria-label="Fermer">✕</button>
+            <button class="ws-icon-btn" type="button" data-close aria-label="Fermer">${uiIcon("x", 13)}</button>
           </div>
         </div>
         <div class="ws-modal-body cd-body">
@@ -173,7 +174,7 @@ function openLexiconModal(chapter) {
     btn.textContent = "Génération…";
     try {
       await api?.apiLearning?.("chapter-definitions", { lesson_id: chapter.lesson_id });
-      api?.toast?.("✓ Lexique régénéré");
+      api?.toast?.("Lexique régénéré");
       await api?.reload?.();
       close();
       const fresh = api?.getChapter?.(chapter.lesson_id) || chapter;

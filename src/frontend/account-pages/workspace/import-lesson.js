@@ -5,6 +5,7 @@
 import { lumarisDateField } from "./date-picker.js";
 import { lumarisAlert } from "/lib/dialog.js";
 import { subjectLanguageCode } from "./chapter-translations.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 const PDFJS_URL = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
 const TESSERACT_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
@@ -194,7 +195,7 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
     <div class="ws-modal il-modal" role="dialog" aria-modal="true">
       <div class="ws-modal-head">
         <h2>Importer le contenu d'une leçon</h2>
-        <button class="ws-icon-btn" type="button" data-close>✕</button>
+        <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
       </div>
       <div class="il-tabs">
         <button class="ws-seg" type="button" data-tab="text" data-active="true">Texte</button>
@@ -533,7 +534,7 @@ function renderText(body, setText) {
   const { status, preview } = previewArea(body);
   body.insertAdjacentHTML("afterbegin", `
     <div class="il-source">
-      <button class="ws-btn ws-btn-ghost" type="button" id="ilPaste">📋 Coller depuis le presse-papiers</button>
+      <button class="ws-btn ws-btn-ghost" type="button" id="ilPaste">${uiIcon("clipboard", 14)} Coller depuis le presse-papiers</button>
       <span class="il-hint">Tapez ou collez directement le contenu de la leçon — il reste sur votre appareil jusqu'à l'import.</span>
     </div>`);
   preview.placeholder = "Écrivez ou collez le texte de la leçon ici…";
@@ -678,7 +679,7 @@ function renderCamera(body, setText) {
       </div>
       <div class="il-cam-controls">
         <button class="ws-btn ws-btn-primary" type="button" data-act="capture" hidden>Capturer</button>
-        <button class="ws-btn ws-btn-ghost" type="button" data-act="apply" hidden>✓ Appliquer le recadrage</button>
+        <button class="ws-btn ws-btn-ghost" type="button" data-act="apply" hidden>Appliquer le recadrage</button>
         <button class="ws-btn ws-btn-ghost" type="button" data-act="retake" hidden>↺ Reprendre</button>
         <button class="ws-btn ws-btn-primary" type="button" data-act="ocr" hidden>OCR</button>
         <button class="ws-btn ws-btn-ghost" type="button" data-act="stop" hidden>Arrêter</button>

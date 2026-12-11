@@ -4,6 +4,7 @@
 // the course markup renderer. The backend picks the right D1 per scope.
 
 import { renderAiMarkup } from "./ai-markup.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 let deps = null;
 
@@ -33,7 +34,7 @@ export function initAssistant({ apiLearning, getScope }) {
     <aside class="ws-ai-panel" id="aiPanel" hidden aria-label="Assistant IA">
       <header class="ws-ai-head">
         <div class="ws-ai-title"><span class="ws-ai-dot"></span><h2>Assistant</h2><span class="ws-ai-scope" id="aiScopeLabel"></span></div>
-        <button class="ws-icon-btn" type="button" id="aiPanelClose" title="Replier">✕</button>
+        <button class="ws-icon-btn" type="button" id="aiPanelClose" title="Replier">${uiIcon("x", 13)}</button>
       </header>
       <div class="ws-ai-log" id="aiLog">
         <div class="ws-ai-empty" id="aiEmpty">
@@ -42,7 +43,7 @@ export function initAssistant({ apiLearning, getScope }) {
       </div>
       <form class="ws-ai-form" id="aiForm">
         <input type="text" id="aiInput" placeholder="Ta question…" autocomplete="off" maxlength="2000">
-        <button class="ws-btn ws-btn-primary" type="submit" id="aiSend" title="Envoyer">➤</button>
+        <button class="ws-btn ws-btn-primary" type="submit" id="aiSend" title="Envoyer">${uiIcon("send", 14)}</button>
       </form>
     </aside>`);
   document.querySelector(".ws-app").appendChild(panel);
@@ -98,7 +99,7 @@ export function initAssistant({ apiLearning, getScope }) {
       const answer = String(res?.answer || "").trim() || "(réponse vide)";
       pending.innerHTML = `<div class="ws-ai-a">${renderAiMarkup(answer)}</div>`;
     } catch (err) {
-      pending.innerHTML = `<div class="ws-ai-a ws-ai-error">✗ ${escapeHtml(err?.message || "Erreur")}</div>`;
+      pending.innerHTML = `<div class="ws-ai-a ws-ai-error">${escapeHtml(err?.message || "Erreur")}</div>`;
     } finally {
       busy = false;
       send.disabled = false;

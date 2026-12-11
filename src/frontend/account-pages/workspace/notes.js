@@ -1,5 +1,6 @@
 import { authedFetch } from "/lib/auth.js";
 import { apiEd } from "./timetable.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 // ================= Notes (ÉcoleDirecte + saisie manuelle) =================
 // All grades live in two places: the live ED feed (/api/ed/grades, filtered
@@ -308,8 +309,8 @@ function noteRowHTML(n, matiere) {
         </div>
       </div>
       ${n.manual ? `<div class="ws-note-actions">
-        <button class="ws-icon-btn" type="button" data-note-edit="${n.mark_id}" title="Modifier">✎</button>
-        <button class="ws-icon-btn" type="button" data-note-del="${n.mark_id}" title="Supprimer">🗑</button>
+        <button class="ws-icon-btn" type="button" data-note-edit="${n.mark_id}" title="Modifier">${uiIcon("edit", 13)}</button>
+        <button class="ws-icon-btn" type="button" data-note-del="${n.mark_id}" title="Supprimer">${uiIcon("trash", 13)}</button>
       </div>` : ""}
     </div>`;
 }
@@ -405,17 +406,17 @@ export async function renderNotes(query = "") {
           <div class="ws-note-periods">${cards || `<span class="ws-note-empty-hint">Aucune note pour l'instant</span>`}</div>
           <div class="ws-notes-actions">
             <button class="ws-btn ws-btn-ghost" type="button" data-ed-refresh title="Actualiser les données ÉcoleDirecte (identifiant + mot de passe)">⟳ Actualiser</button>
-            <button class="ws-btn ws-btn-primary" type="button" id="noteAdd">＋ Ajouter une note</button>
+            <button class="ws-btn ws-btn-primary" type="button" id="noteAdd">+ Ajouter une note</button>
           </div>
         </div>
         ${warnings}
-        ${sections || `<div class="ws-empty"><div class="ws-empty-icon">✦</div><p class="ws-empty-title">Aucune note</p><p class="ws-empty-sub">Les notes ÉcoleDirecte apparaîtront ici, ou ajoutez-en une manuellement.</p></div>`}
+        ${sections || `<div class="ws-empty"><div class="ws-empty-icon">${uiIcon("sparkles", 30)}</div><p class="ws-empty-title">Aucune note</p><p class="ws-empty-sub">Les notes ÉcoleDirecte apparaîtront ici, ou ajoutez-en une manuellement.</p></div>`}
       </div>`;
 
     bindNotesView(view, data);
     refreshStatsBar();
   } catch (e) {
-    view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">✦</div><p class="ws-empty-title">Notes indisponibles</p><p class="ws-empty-sub">${esc(e.message || "Erreur de chargissement")}</p><button class="ws-btn ws-btn-ghost" type="button" id="notesRetry">Réessayer</button></div>`;
+    view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">${uiIcon("sparkles", 30)}</div><p class="ws-empty-title">Notes indisponibles</p><p class="ws-empty-sub">${esc(e.message || "Erreur de chargissement")}</p><button class="ws-btn ws-btn-ghost" type="button" id="notesRetry">Réessayer</button></div>`;
     view.querySelector("#notesRetry")?.addEventListener("click", () => { cache = null; renderNotes(query); });
   } finally {
     loading = false;
@@ -507,7 +508,7 @@ function openMarkModal(mark, data) {
       <div class="ws-modal ws-modal-form" role="dialog" aria-modal="true">
         <div class="ws-modal-head">
           <h2>${editing ? "Modifier la note" : "Nouvelle note"}</h2>
-          <button class="ws-icon-btn" type="button" data-close>✕</button>
+          <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
         </div>
         <div class="ws-modal-body">
           <div class="ws-dgrid">

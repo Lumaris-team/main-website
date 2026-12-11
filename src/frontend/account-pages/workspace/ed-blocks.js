@@ -1,6 +1,7 @@
 import { apiEd } from "./timetable.js";
 import { authedFetch } from "/lib/auth.js";
 import { lumarisAlert } from "/lib/dialog.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 // ================= Interactions ÉcoleDirecte =================
 // A task can embed titled "ED blocks": each block picks a preset (what to
@@ -112,7 +113,7 @@ export function edBlockRowHTML(block) {
             <option value="list" ${b.mode === "list" ? "selected" : ""}>Lister</option>
             <option value="check" ${b.mode === "check" ? "selected" : ""}>Sous-cocher</option>
           </select>
-          <button type="button" class="ws-icon-btn" data-ed-del title="Retirer ce bloc">✕</button>
+          <button type="button" class="ws-icon-btn" data-ed-del title="Retirer ce bloc">${uiIcon("x", 13)}</button>
         </div>
       </div>
       <input type="hidden" data-ed-state value="${esc(JSON.stringify(b.state || {}))}">
@@ -125,7 +126,7 @@ export function edBlocksFieldHTML(entity) {
   return `
     <div class="ws-edblocks" data-edblocks>
       <div class="ed-rows">${blocks.map(edBlockRowHTML).join("")}</div>
-      <button type="button" class="ws-btn ws-btn-ghost ed-add" data-ed-add>＋ Ajouter une interaction ÉcoleDirecte</button>
+      <button type="button" class="ws-btn ws-btn-ghost ed-add" data-ed-add>+ Ajouter une interaction ÉcoleDirecte</button>
       <input type="hidden" data-ed-json value="${esc(JSON.stringify(blocks))}">
     </div>`;
 }
