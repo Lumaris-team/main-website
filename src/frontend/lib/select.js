@@ -44,7 +44,7 @@ const CSS = `
 }
 .lum-select-option:hover { background: rgba(140,236,255,.1); }
 .lum-select-option.is-selected { background: rgba(140,236,255,.15); color: var(--accent, #8cecff); }
-.lum-select-option.is-selected::after { content: "✓"; float: right; font-size: .8rem; }
+.lum-select-option.is-selected::after { content: ""; float: right; width: .8rem; height: .8rem; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat; }
 .lum-select-option[disabled] { opacity: .4; cursor: default; }
 `;
 if (typeof document !== "undefined" && !document.getElementById("lum-select-css")) {

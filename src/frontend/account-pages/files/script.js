@@ -5,6 +5,7 @@
 import { authedFetch } from "/lib/auth.js";
 import { loadIcons } from "/lib/icons.js";
 import { lumarisAlert } from "/lib/dialog.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 // ---------- state ----------
 let source = "mega";            // "mega" | "ed"
@@ -262,8 +263,8 @@ function renderSourceTabs() {
       document.querySelector('.files-header')?.appendChild(sub);
     }
     sub.innerHTML = `
-      <button type="button" class="files-tab ${edView === 'cloud' ? 'active' : ''}" data-edv="cloud">☁️ Cloud</button>
-      <button type="button" class="files-tab ${edView === 'workspaces' ? 'active' : ''}" data-edv="workspaces">👥 Espaces de travail</button>`;
+      <button type="button" class="files-tab ${edView === 'cloud' ? 'active' : ''}" data-edv="cloud">${uiIcon("cloud", 13)} Cloud</button>
+      <button type="button" class="files-tab ${edView === 'workspaces' ? 'active' : ''}" data-edv="workspaces">${uiIcon("users", 13)} Espaces de travail</button>`;
     sub.querySelectorAll('[data-edv]').forEach((b) => b.addEventListener('click', () => {
       edView = b.dataset.edv;
       selectedFile = null; edSelected = null;

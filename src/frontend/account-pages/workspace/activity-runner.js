@@ -3,6 +3,7 @@
 
 import { lumarisAlert } from "/lib/dialog.js";
 import { renderAiMarkup } from "./ai-markup.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -62,8 +63,8 @@ const RENDERERS = {
     const askWhy = a.payload?.justification === true || a.payload?.justification === "true";
     const node = el(`<div>
       <div class="ar-choices ar-tf">
-        <button class="ar-choice ar-tf-true" type="button">✓ Vrai</button>
-        <button class="ar-choice ar-tf-false" type="button">✗ Faux</button>
+        <button class="ar-choice ar-tf-true" type="button">${uiIcon("check", 14)} Vrai</button>
+        <button class="ar-choice ar-tf-false" type="button">${uiIcon("x", 14)} Faux</button>
       </div>
       ${askWhy ? `<div class="ar-justify">
         <label class="ar-justify-label" for="arJustify">Justification</label>
@@ -168,7 +169,7 @@ const RENDERERS = {
   ImageLabeling(a) {
     const labels = a.payload?.labels || [];
     const img = a.payload?.image;
-    const node = el(`<div class="ar-imglabel"><div class="ar-imglabel-img">${img ? `<img src="${esc(img)}" alt="">` : `<div class="ar-img-ph">🖼 image</div>`}</div>
+    const node = el(`<div class="ar-imglabel"><div class="ar-imglabel-img">${img ? `<img src="${esc(img)}" alt="">` : `<div class="ar-img-ph">${uiIcon("image", 18)} image</div>`}</div>
       <div class="ar-imglabel-list"></div></div>`);
     const list = node.querySelector(".ar-imglabel-list");
     const regions = labels.map(() => "");
@@ -182,7 +183,7 @@ const RENDERERS = {
   HotspotSelection(a) {
     const pts = a.payload?.points || [];
     const img = a.payload?.image;
-    const node = el(`<div class="ar-hotspot"><div class="ar-hotspot-img">${img ? `<img src="${esc(img)}" alt="">` : `<div class="ar-img-ph">🖼 image</div>`}</div>
+    const node = el(`<div class="ar-hotspot"><div class="ar-hotspot-img">${img ? `<img src="${esc(img)}" alt="">` : `<div class="ar-img-ph">${uiIcon("image", 18)} image</div>`}</div>
       <div class="ar-hotspot-pts"></div></div>`);
     const wrap = node.querySelector(".ar-hotspot-img");
     const picked = new Set();
@@ -230,7 +231,7 @@ const RENDERERS = {
     function addRow(f = 0, t = 1) {
       const row = el(`<div class="ar-cat-row"><select class="ar-e-from">${nodes.map((n, i) => `<option value="${i}">${esc(n)}</option>`).join("")}</select>
         <span>→</span><select class="ar-e-to">${nodes.map((n, i) => `<option value="${i}">${esc(n)}</option>`).join("")}</select>
-        <button class="ws-icon-btn" type="button" data-rm>✕</button></div>`);
+        <button class="ws-icon-btn" type="button" data-rm>${uiIcon("x", 13)}</button></div>`);
       row.querySelector("[data-rm]").addEventListener("click", () => { edges.splice(edges.indexOf(rec), 1); row.remove(); });
       const rec = { row };
       edges.push(rec);
@@ -299,7 +300,7 @@ const RENDERERS = {
   AudioPlayer(a) {
     const src = a.payload?.audio;
     const node = el(`<div class="ar-audio"><p class="ar-hint-sm">${esc(a.payload?.question || a.instruction || "Écoutez puis répondez.")}</p>
-      ${src ? `<audio controls src="${esc(src)}"></audio>` : `<div class="ar-img-ph">🔊 audio</div>`}
+      ${src ? `<audio controls src="${esc(src)}"></audio>` : `<div class="ar-img-ph">${uiIcon("volume", 18)} audio</div>`}
       <input type="text" placeholder="Votre réponse…"></div>`);
     return { node, getAnswer: () => ({ text: node.querySelector("input").value }) };
   },
@@ -321,7 +322,7 @@ const RENDERERS = {
   Flashcard(a) {
     const node = el(`<div class="ar-flash"><div class="ar-flash-card" data-card><div class="ar-flash-face ar-flash-front">${esc(a.payload?.front || "?")}</div><div class="ar-flash-face ar-flash-back" hidden>${esc(a.payload?.back || "")}</div></div>
       <div class="ar-audio-btns"><button class="ws-btn ws-btn-ghost" type="button" data-flip>Retourner</button>
-      <button class="ar-choice ar-tf-true" type="button">✓ Je savais</button><button class="ar-choice ar-tf-false" type="button">✗ À revoir</button></div></div>`);
+      <button class="ar-choice ar-tf-true" type="button">${uiIcon("check", 14)} Je savais</button><button class="ar-choice ar-tf-false" type="button">${uiIcon("x", 14)} À revoir</button></div></div>`);
     let grade = null;
     node.querySelector("[data-flip]").addEventListener("click", () => {
       const f = node.querySelector(".ar-flash-front"), b = node.querySelector(".ar-flash-back");
@@ -369,7 +370,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
         <div class="ar-progress"><div class="ar-progress-bar" data-bar></div></div>
         <span class="ar-timer" data-timer hidden>--:--</span>
         <span class="ar-count" data-count></span>
-        <button class="ws-icon-btn" type="button" data-close>✕</button>
+        <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
       </div>
       <div class="ar-body">
         <div class="ar-meta"><span class="ws-badge" data-comp></span><span class="ar-title" data-title></span></div>
@@ -445,7 +446,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
     const r = (RENDERERS[a.component] || fallbackRenderer)(a);
     current = r;
     stage.appendChild(r.node);
-    root.querySelector("[data-next]").textContent = idx === activities.length - 1 ? "Terminer ✓" : "Valider et continuer →";
+    root.querySelector("[data-next]").textContent = idx === activities.length - 1 ? "Terminer" : "Valider et continuer";
   }
 
   root.querySelector("[data-prev]").addEventListener("click", () => { if (idx > 0) { idx--; render(); } });
@@ -488,17 +489,17 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
       if (test) {
         // Simulation: never reveal correctness mid-test.
         feedbackEl.className = "ar-feedback";
-        feedbackEl.innerHTML = `<div class="ar-fb-head">Réponse enregistrée ✓</div><div class="ar-fb-comment">Les résultats sont révélés à la fin du test.</div>`;
+        feedbackEl.innerHTML = `<div class="ar-fb-head">${uiIcon("check", 13)} Réponse enregistrée</div><div class="ar-fb-comment">Les résultats sont révélés à la fin du test.</div>`;
       } else {
         feedbackEl.className = `ar-feedback ${fb.correct ? "ok" : "ko"}`;
         feedbackEl.innerHTML = `
-          <div class="ar-fb-head">${fb.correct ? "✓ Correct" : "✗ Pas tout à fait"} ${fb.score != null ? `· ${fb.score}/100` : ""}</div>
+          <div class="ar-fb-head">${fb.correct ? `${uiIcon("check", 13)} Correct` : `${uiIcon("x", 13)} Pas tout à fait`} ${fb.score != null ? `· ${fb.score}/100` : ""}</div>
           <div class="ar-fb-comment">${renderAiMarkup(fb.comment || "")}</div>
-          ${fb.hint ? `<div class="ar-fb-hint">💡 ${renderAiMarkup(fb.hint)}</div>` : ""}
+          ${fb.hint ? `<div class="ar-fb-hint">${uiIcon("bulb", 13)} ${renderAiMarkup(fb.hint)}</div>` : ""}
           ${a.explanation ? `<div class="ar-fb-expl">${renderAiMarkup(a.explanation)}</div>` : ""}`;
       }
       phase = "next";
-      btn.textContent = idx === activities.length - 1 ? "Terminer ✓" : "Continuer →";
+      btn.textContent = idx === activities.length - 1 ? "Terminer" : "Continuer";
       btn.disabled = false;
     } catch (e) {
       btn.disabled = false;

@@ -1,4 +1,5 @@
 import { authedFetch } from "/lib/auth.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 // ================= Emploi du temps (ÉcoleDirecte) =================
 // The worker owns the whole ED session (login, cookies, and the 2FA QCM —
@@ -189,7 +190,7 @@ export async function renderTimetable() {
     const hasA = DAY_ORDER.some((d) => (data.semaineA?.[d] || []).length);
     const hasB = DAY_ORDER.some((d) => (data.semaineB?.[d] || []).length);
     if (!hasA && !hasB) {
-      view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">✦</div><p class="ws-empty-title">Aucun cours</p><p class="ws-empty-sub">ÉcoleDirecte n'a renvoyé aucun créneau pour les deux prochaines semaines.</p></div>`;
+      view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">${uiIcon("sparkles", 30)}</div><p class="ws-empty-title">Aucun cours</p><p class="ws-empty-sub">ÉcoleDirecte n'a renvoyé aucun créneau pour les deux prochaines semaines.</p></div>`;
       return;
     }
     const staleNote = data._cached_at
@@ -211,7 +212,7 @@ export async function renderTimetable() {
     view.querySelectorAll("[data-ed-reconnect]").forEach((b) => b.addEventListener("click", () => openEdReconnect()));
     view.querySelectorAll("[data-ed-refresh]").forEach((b) => b.addEventListener("click", () => openEdRefresh()));
   } catch (err) {
-    view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">✦</div><p class="ws-empty-title">ÉcoleDirecte indisponible</p><p class="ws-empty-sub">${esc(err.message || "Erreur de synchronisation")}</p><button class="ws-btn ws-btn-ghost" type="button" id="ttRetry">Réessayer</button> <button class="ws-btn ws-btn-primary" type="button" data-ed-reconnect>Reconnecter ÉcoleDirecte</button> <button class="ws-btn ws-btn-ghost" type="button" data-ed-refresh>Actualiser</button></div>`;
+    view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">${uiIcon("sparkles", 30)}</div><p class="ws-empty-title">ÉcoleDirecte indisponible</p><p class="ws-empty-sub">${esc(err.message || "Erreur de synchronisation")}</p><button class="ws-btn ws-btn-ghost" type="button" id="ttRetry">Réessayer</button> <button class="ws-btn ws-btn-primary" type="button" data-ed-reconnect>Reconnecter ÉcoleDirecte</button> <button class="ws-btn ws-btn-ghost" type="button" data-ed-refresh>Actualiser</button></div>`;
     view.querySelector("#ttRetry")?.addEventListener("click", () => { lastData = null; renderTimetable(); });
     view.querySelectorAll("[data-ed-reconnect]").forEach((b) => b.addEventListener("click", () => openEdReconnect()));
     view.querySelectorAll("[data-ed-refresh]").forEach((b) => b.addEventListener("click", () => openEdRefresh()));

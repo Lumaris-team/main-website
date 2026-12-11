@@ -5,6 +5,7 @@
 
 import { renderAiMarkup } from "./ai-markup.js";
 import { chapterLexicon } from "./chapter-definitions.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const parseJSON = (v) => {
@@ -359,7 +360,7 @@ async function buildExportDOM(chapter, sel) {
     const cards = sel.flashcardsList || [];
     const body = cards.length
       ? `<table class="ex-table ex-cards"><tbody>${cards.map((c, i) => `
-        <tr><td class="ex-card-num">${i + 1}</td><td><strong>${renderAiMarkup(String(c.front || c.question || ""))}</strong>${c.hint ? `<div class="ex-hint">💡 ${renderAiMarkup(String(c.hint))}</div>` : ""}</td><td class="ex-card-back">${renderAiMarkup(String(c.back || c.answer || ""))}</td></tr>`).join("")}</tbody></table>`
+        <tr><td class="ex-card-num">${i + 1}</td><td><strong>${renderAiMarkup(String(c.front || c.question || ""))}</strong>${c.hint ? `<div class="ex-hint">${uiIcon("bulb", 12)} ${renderAiMarkup(String(c.hint))}</div>` : ""}</td><td class="ex-card-back">${renderAiMarkup(String(c.back || c.answer || ""))}</td></tr>`).join("")}</tbody></table>`
       : `<p class="ex-empty">Aucune flashcard.</p>`;
     parts.push(sectionHTML("Flashcards", body));
   }
@@ -514,7 +515,7 @@ function inlineToDocxRuns(node, D) {
       }
       return;
     }
-    if (tag === "input") { runs.push(new D.TextRun({ text: n.checked ? "☑ " : "☐ ", bold, italics: italic })); return; }
+    if (tag === "input") { runs.push(new D.TextRun({ text: n.checked ? "[x] " : "[ ] ", bold, italics: italic })); return; }
     if (tag === "math" || (n.getAttribute?.("encoding") === "application/x-tex")) return; // handled via katex wrapper
     if (tag === "annotation") return;
     if (n.classList?.contains("katex") || n.classList?.contains("ws-ai-math") || n.classList?.contains("ws-ai-math-block")) {
@@ -666,7 +667,7 @@ export function openChapterExport(chapter, ctx = {}) {
   root.innerHTML = `
     <div class="ws-modal-backdrop">
       <div class="ws-modal ce-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-        <div class="ws-modal-head"><h2>${esc(title)}</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
+        <div class="ws-modal-head"><h2>${esc(title)}</h2><button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button></div>
         <div class="ws-modal-body">
           <div class="ce-group-label">Contenu à exporter</div>
           <div class="ce-options">
@@ -691,7 +692,7 @@ export function openChapterExport(chapter, ctx = {}) {
         </div>
         <div class="ws-modal-foot">
           <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
-          <button class="ws-btn ws-btn-primary" type="button" data-go>⬇ Télécharger</button>
+          <button class="ws-btn ws-btn-primary" type="button" data-go>${uiIcon("download", 14)} Télécharger</button>
         </div>
       </div>
     </div>`;
@@ -738,7 +739,7 @@ export function openChapterExport(chapter, ctx = {}) {
       if (format === "docx") await exportDOCX(el, filename);
       else if (format === "pdf") await exportPDF(canvas, filename);
       else await exportPNGJPG(canvas, format, filename);
-      ctx.toast?.(`✓ Export ${format.toUpperCase()} téléchargé`);
+      ctx.toast?.(`Export ${format.toUpperCase()} téléchargé`);
       close();
     } catch (err) {
       ctx.toast?.(`Export impossible : ${err.message || err}`);

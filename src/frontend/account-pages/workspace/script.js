@@ -32,6 +32,7 @@ import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateE
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
 import { initAssistant } from "./ai-assistant.js";
 import { SUBJECT_ICON_CANON, SUBJECT_ICON_PICKER, SUBJECT_ICON_MAX } from "./subject-icon-map.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 // On an explicit page reload, keep the overlay until the initial data settles.
 const showBootLoading = window.__lumarisPageReload === true;
@@ -189,7 +190,7 @@ function linkChipsHTML(text) {
     let label = u.replace(/^https?:\/\//i, "");
     try { const p = new URL(href); label = p.hostname + (p.pathname !== "/" ? p.pathname : ""); } catch { /* keep raw */ }
     if (label.length > 42) label = `${label.slice(0, 40)}…`;
-    return `<a class="ws-linkchip" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(href)}">🔗 ${esc(label)}</a>`;
+    return `<a class="ws-linkchip" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(href)}">${uiIcon("link", 12)} ${esc(label)}</a>`;
   }).join("");
   return `<div class="ws-links">${chips}</div>`;
 }
@@ -1110,7 +1111,7 @@ function renderChrome() {
   }
 
   // Contextual primary actions visibility
-  $("#newBtn").textContent = state.view === "subject" ? "＋ Chapitre" : state.view === "subjects" ? "＋ Matière" : "＋ Nouveau";
+  $("#newBtn").textContent = state.view === "subject" ? "+ Chapitre" : state.view === "subjects" ? "+ Matière" : "+ Nouveau";
   const newHidden = ["trash", "subject-trash", "timetable", "notes"].includes(state.view);
   $("#newBtn").style.display = newHidden ? "none" : "";
   const ng = $("#newGroup");
@@ -1186,7 +1187,7 @@ function renderSubjects() {
   const synthesisCard = `
     <button class="ws-subject-card ws-synthesis-card" type="button" data-global-synthesis>
       <div class="ws-subject-top">
-        <span class="ws-subject-initial">↻</span>
+        <span class="ws-subject-initial">${uiIcon("refresh", 18)}</span>
         <div class="ws-subject-head">
           <span class="ws-subject-name">Révision globale</span>
           <span class="ws-chip ws-chip-subject">Synthèse</span>
@@ -1213,7 +1214,7 @@ function renderSubjects() {
   const trashCard = `
     <button class="ws-subject-card ws-synthesis-card" type="button" data-subject-trash>
       <div class="ws-subject-top">
-        <span class="ws-subject-initial">🗑</span>
+        <span class="ws-subject-initial">${uiIcon("trash", 18)}</span>
         <div class="ws-subject-head">
           <span class="ws-subject-name">Corbeille</span>
           <span class="ws-chip ws-chip-subject">${trashCount}</span>
@@ -1223,7 +1224,7 @@ function renderSubjects() {
       <div class="ws-subject-foot"><span class="ws-chip">Récupération</span><span class="ws-chip">Purge auto 30 j</span></div>
     </button>`;
   grid.innerHTML = synthesisCard + trashCard
-    + visualCard("mindmap", "🧠", "Cartes mentales", mindMaps, "Toutes les cartes mentales générées, avec leurs titres.")
+    + visualCard("mindmap", uiIcon("brain", 18), "Cartes mentales", mindMaps, "Toutes les cartes mentales générées, avec leurs titres.")
     + visualCard("diagram", "◇", "Schémas animés", diagrams, "Tous les schémas générés, avec leurs titres.")
     + list.map((s) => {
     const chs = chaptersOf(s.subject_id);
@@ -1240,17 +1241,16 @@ function renderSubjects() {
             <span class="ws-subject-name">${esc(s.subject_name || "Sans titre")}</span>
             ${s.ed_subject_code ? `<span class="ws-chip ws-chip-subject">${esc(s.ed_subject_code)}</span>` : ""}
           </div>
-          <span class="ws-icon-btn ws-subject-edit" title="Modifier la matière">✎</span>
-          <span class="ws-icon-btn ws-subject-del" title="Supprimer la matière">🗑</span>
+          <span class="ws-icon-btn ws-subject-edit" title="Modifier la matière">${uiIcon("edit", 14)}</span>
         </div>
         ${s.ed_subject_name ? `<div class="ws-subject-ed">ED · ${esc(s.ed_subject_name)}</div>` : ""}
         <div class="ws-subject-foot">
           <span class="ws-chip">${chs.length} chapitre${chs.length > 1 ? "s" : ""}</span>
           <span class="ws-chip">${withBody} cours${withBody > 1 ? "s" : ""}</span>
           ${avgMastery != null ? `<span class="ws-chip ws-chip-mastery ${avgMastery < 40 ? "lo" : avgMastery < 65 ? "mid" : "hi"}" title="Maîtrise moyenne sur les chapitres">${avgMastery} %</span>` : ""}
-          ${methodsCount ? `<span class="ws-chip" title="${methodsCount} méthode${methodsCount > 1 ? "s" : ""}">🧠 ${methodsCount}</span>` : ""}
-          ${attCount ? `<span class="ws-chip" title="${attCount} pièce${attCount > 1 ? "s" : ""} jointe${attCount > 1 ? "s" : ""}">📎 ${attCount}</span>` : ""}
-          ${s.teacher_notes ? `<span class="ws-chip" title="Attentes de la prof renseignées">👩‍🏫</span>` : ""}
+          ${methodsCount ? `<span class="ws-chip" title="${methodsCount} méthode${methodsCount > 1 ? "s" : ""}">${uiIcon("brain", 11)} ${methodsCount}</span>` : ""}
+          ${attCount ? `<span class="ws-chip" title="${attCount} pièce${attCount > 1 ? "s" : ""} jointe${attCount > 1 ? "s" : ""}">${uiIcon("paperclip", 11)} ${attCount}</span>` : ""}
+          ${s.teacher_notes ? `<span class="ws-chip" title="Attentes de la prof renseignées">${uiIcon("graduation", 11)}</span>` : ""}
         </div>
       </button>`;
   }).join("");
@@ -1272,29 +1272,6 @@ function renderSubjects() {
   if (!list.length) showEmpty("Aucune matière", "Créez votre première matière avec « + Matière ».");
   grid.querySelectorAll(".ws-subject-card").forEach((el) => {
     el.addEventListener("click", (e) => {
-      if (e.target.closest(".ws-subject-del")) {
-        e.stopPropagation();
-        const s = state.subjects.find((x) => String(x.subject_id) === el.dataset.id);
-        if (!s) return;
-        const chCount = chaptersOf(s.subject_id).length;
-        lumarisConfirm(
-          `Supprimer la matière « ${s.subject_name || "Sans titre"} » ?` +
-          (chCount ? ` Ses ${chCount} chapitre${chCount > 1 ? "s" : ""} seront déplacés à la corbeille.` : "")
-        ).then(async (ok) => {
-          if (!ok) return;
-          try {
-            await apiSubjects("delete-subject", { subject_id: Number(s.subject_id) });
-            toast("Matière supprimée");
-            if (state.currentSubject && String(state.currentSubject.subject_id) === String(s.subject_id)) {
-              state.currentSubject = null;
-              state.view = "subjects";
-            }
-            await loadAll();
-            renderAll();
-          } catch (err) { toast(err.message); }
-        });
-        return;
-      }
       if (e.target.closest(".ws-subject-edit")) {
         e.stopPropagation();
         const s = state.subjects.find((x) => String(x.subject_id) === el.dataset.id);
@@ -1361,15 +1338,15 @@ function renderSubjectDetail() {
   const sChips = [
     s.ed_subject_code ? `<span class="ws-chip ws-chip-subject">${esc(s.ed_subject_code)}</span>` : "",
     s.ed_subject_name ? `<span class="ws-chip">ED · ${esc(s.ed_subject_name)}</span>` : "",
-    sMethods ? `<span class="ws-chip" title="${sMethods} méthode${sMethods > 1 ? "s" : ""} associée${sMethods > 1 ? "s" : ""}">🧠 ${sMethods}</span>` : "",
-    sAtt ? `<span class="ws-chip" title="${sAtt} pièce${sAtt > 1 ? "s" : ""} jointe${sAtt > 1 ? "s" : ""}">📎 ${sAtt}</span>` : "",
-    s.teacher_notes ? `<span class="ws-chip" title="Attentes de la prof : ${esc(String(s.teacher_notes).slice(0, 120))}">👩‍🏫 attentes prof</span>` : "",
+    sMethods ? `<span class="ws-chip" title="${sMethods} méthode${sMethods > 1 ? "s" : ""} associée${sMethods > 1 ? "s" : ""}">${uiIcon("brain", 11)} ${sMethods}</span>` : "",
+    sAtt ? `<span class="ws-chip" title="${sAtt} pièce${sAtt > 1 ? "s" : ""} jointe${sAtt > 1 ? "s" : ""}">${uiIcon("paperclip", 11)} ${sAtt}</span>` : "",
+    s.teacher_notes ? `<span class="ws-chip" title="Attentes de la prof : ${esc(String(s.teacher_notes).slice(0, 120))}">${uiIcon("graduation", 11)} attentes prof</span>` : "",
   ].join("");
 
   const contentHTML = `
     <div class="ws-group ws-global-synthesis-block">
       <div class="ws-tools">
-        <button class="ws-btn ws-btn-primary" type="button" data-global-synthesis>↻ Synthèse de cette matière</button>
+        <button class="ws-btn ws-btn-primary" type="button" data-global-synthesis>${uiIcon("refresh", 13)} Synthèse de cette matière</button>
       </div>
       <p class="ws-tools-hint">Révision globale des cours datés, avec exercices rapides ou flashcards.</p>
     </div>
@@ -1494,14 +1471,14 @@ function renderSubjectTrash() {
               ${c.lesson_description ? `<div class="ws-task-sub">${esc(String(c.lesson_description).slice(0, 90))}${String(c.lesson_description).length > 90 ? "…" : ""}</div>` : ""}
               <div class="ws-task-meta">
                 ${sName ? `<span class="ws-chip ws-chip-subject">${esc(sName)}</span>` : ""}
-                ${when ? `<span class="ws-chip ws-chip-due">🗑 ${esc(when)}</span>` : ""}
-                ${c.body ? `<span class="ws-chip">cours ✓</span>` : ""}
+                ${when ? `<span class="ws-chip ws-chip-due">${uiIcon("trash", 11)} ${esc(when)}</span>` : ""}
+                ${c.body ? `<span class="ws-chip">cours ${uiIcon("check", 11)}</span>` : ""}
                 ${c.flashcards && c.flashcards !== "[]" ? `<span class="ws-chip">flashcards</span>` : ""}
               </div>
             </div>
             <div class="ws-task-actions">
-              <button class="ws-icon-btn ws-trash-restore" type="button" title="Restaurer">↩</button>
-              <button class="ws-icon-btn ws-task-del" type="button" title="Supprimer définitivement">🗑</button>
+              <button class="ws-icon-btn ws-trash-restore" type="button" title="Restaurer">${uiIcon("undo", 14)}</button>
+              <button class="ws-icon-btn ws-task-del" type="button" title="Supprimer définitivement">${uiIcon("trash", 14)}</button>
             </div>
           </div>`;
         }).join("")}
@@ -1576,16 +1553,16 @@ function chapterRowHTML(c) {
     c.awaiting_evaluation ? `<span class="ws-chip ws-chip-evalwait">éval en attente</span>` : "",
     c.tests_date ? `<span class="ws-chip ws-chip-due">test ${esc(String(c.tests_date).slice(0, 10))}</span>` : "",
     c.session_date ? `<span class="ws-chip">séance ${esc(String(c.session_date).slice(0, 10))}</span>` : "",
-    hasBody ? `<span class="ws-chip ws-chip-course">cours ✓</span>` : `<span class="ws-chip">pas de cours</span>`,
+    hasBody ? `<span class="ws-chip ws-chip-course">cours ${uiIcon("check", 11)}</span>` : `<span class="ws-chip">pas de cours</span>`,
     hasFlash ? `<span class="ws-chip ws-chip-flash">flashcards</span>` : "",
-    fcDue ? `<span class="ws-chip ws-chip-due" title="${fcDue} flashcard${fcDue > 1 ? "s" : ""} à réviser (répétition espacée)">⚡ ${fcDue}</span>` : "",
+    fcDue ? `<span class="ws-chip ws-chip-due" title="${fcDue} flashcard${fcDue > 1 ? "s" : ""} à réviser (répétition espacée)">${uiIcon("zap", 11)} ${fcDue}</span>` : "",
     masteryPct != null ? `<span class="ws-chip ws-chip-mastery ${masteryPct < 40 ? "lo" : masteryPct < 65 ? "mid" : "hi"}" title="Maîtrise moyenne des notions">${masteryPct} %</span>` : "",
-    gapsList.length ? `<span class="ws-chip ws-chip-gap" title="Lacunes : ${esc(gapsList.slice(0, 6).join(" · "))}${gapsList.length > 6 ? " …" : ""}">⚠ ${gapsList.length} lacune${gapsList.length > 1 ? "s" : ""}</span>` : "",
-    sessPlan ? `<span class="ws-chip" title="${sessPlan} séance${sessPlan > 1 ? "s" : ""} de révision planifiée${sessPlan > 1 ? "s" : ""}">↻ ${sessPlan}</span>` : "",
-    testsDone ? `<span class="ws-chip" title="${testsDone} test${testsDone > 1 ? "s" : ""} passé${testsDone > 1 ? "s" : ""}">✎ ${testsDone}</span>` : "",
-    attCount ? `<span class="ws-chip" title="${attCount} pièce${attCount > 1 ? "s" : ""} jointe${attCount > 1 ? "s" : ""}">📎 ${attCount}</span>` : "",
-    methodsCount ? `<span class="ws-chip" title="${methodsCount} méthode${methodsCount > 1 ? "s" : ""} associée${methodsCount > 1 ? "s" : ""}">🧠 ${methodsCount}</span>` : "",
-    c.teacher_notes ? `<span class="ws-chip" title="Attentes de la prof renseignées">👩‍🏫</span>` : "",
+    gapsList.length ? `<span class="ws-chip ws-chip-gap" title="Lacunes : ${esc(gapsList.slice(0, 6).join(" · "))}${gapsList.length > 6 ? " …" : ""}">${uiIcon("warning", 11)} ${gapsList.length} lacune${gapsList.length > 1 ? "s" : ""}</span>` : "",
+    sessPlan ? `<span class="ws-chip" title="${sessPlan} séance${sessPlan > 1 ? "s" : ""} de révision planifiée${sessPlan > 1 ? "s" : ""}">${uiIcon("refresh", 11)} ${sessPlan}</span>` : "",
+    testsDone ? `<span class="ws-chip" title="${testsDone} test${testsDone > 1 ? "s" : ""} passé${testsDone > 1 ? "s" : ""}">${uiIcon("edit", 11)} ${testsDone}</span>` : "",
+    attCount ? `<span class="ws-chip" title="${attCount} pièce${attCount > 1 ? "s" : ""} jointe${attCount > 1 ? "s" : ""}">${uiIcon("paperclip", 11)} ${attCount}</span>` : "",
+    methodsCount ? `<span class="ws-chip" title="${methodsCount} méthode${methodsCount > 1 ? "s" : ""} associée${methodsCount > 1 ? "s" : ""}">${uiIcon("brain", 11)} ${methodsCount}</span>` : "",
+    c.teacher_notes ? `<span class="ws-chip" title="Attentes de la prof renseignées">${uiIcon("graduation", 11)}</span>` : "",
   ].join("");
   return `
     <div class="ws-task ws-chapter" data-id="${c.lesson_id}">
@@ -1594,7 +1571,7 @@ function chapterRowHTML(c) {
         ${c.lesson_description ? `<div class="ws-task-sub">${esc(String(c.lesson_description).slice(0, 110))}${String(c.lesson_description).length > 110 ? "…" : ""}</div>` : ""}
         <div class="ws-task-meta">${chips}</div>
       </div>
-      <button class="ws-icon-btn ws-task-del" type="button" title="Supprimer le chapitre">🗑</button>
+      <button class="ws-icon-btn ws-task-del" type="button" title="Supprimer le chapitre">${uiIcon("trash", 14)}</button>
     </div>`;
 }
 
@@ -1608,10 +1585,10 @@ function bookRowHTML(c) {
         ${c.lesson_description ? `<div class="ws-task-sub">${esc(String(c.lesson_description).slice(0, 110))}${String(c.lesson_description).length > 110 ? "…" : ""}</div>` : ""}
         <div class="ws-task-meta">
           <span class="ws-chip ws-chip-book">lecture</span>
-          ${hasBody ? `<span class="ws-chip ws-chip-course">contenu ✓</span>` : `<span class="ws-chip">vide</span>`}
+          ${hasBody ? `<span class="ws-chip ws-chip-course">contenu ${uiIcon("check", 11)}</span>` : `<span class="ws-chip">vide</span>`}
         </div>
       </div>
-      <button class="ws-icon-btn ws-task-del" type="button" title="Supprimer la lecture">🗑</button>
+      <button class="ws-icon-btn ws-task-del" type="button" title="Supprimer la lecture">${uiIcon("trash", 14)}</button>
     </div>`;
 }
 
@@ -1928,39 +1905,39 @@ function taskRowHTML({ table, row, occKey }) {
 
   const attrs = [
     labelRow ? go("filter:labels_id", esc(labelRow.name), { value: row.labels_id, style: `--chip:${esc(labelRow.color || "")}`, title: "Filtrer par cette étiquette" }) : "",
-    flagRow ? go("filter:flags_id", `🚩 ${esc(flagRow.name)}`, { value: row.flags_id, style: `--chip:${esc(flagRow.color || "")}`, title: "Filtrer par ce drapeau" }) : "",
-    methodRow ? go("filter:methods_id", `🧠 ${esc(methodRow.name)}`, { value: row.methods_id, style: `--chip:${esc(methodRow.color || "")}`, title: "Filtrer par cette méthode" }) : "",
+    flagRow ? go("filter:flags_id", `${uiIcon("flag", 11)} ${esc(flagRow.name)}`, { value: row.flags_id, style: `--chip:${esc(flagRow.color || "")}`, title: "Filtrer par ce drapeau" }) : "",
+    methodRow ? go("filter:methods_id", `${uiIcon("brain", 11)} ${esc(methodRow.name)}`, { value: row.methods_id, style: `--chip:${esc(methodRow.color || "")}`, title: "Filtrer par cette méthode" }) : "",
     typeRow ? go("filter:type_id", esc(typeRow.name), { value: row.type_id, style: `--chip:${esc(typeRow.color || "")}`, title: "Filtrer par ce type" }) : "",
-    attRow ? go("filter:attention_level_id", `⚠ ${esc(attRow.name)}`, { value: row.attention_level_id, style: `--chip:${esc(attRow.color || "")}`, title: "Filtrer par ce niveau d'attention" }) : "",
+    attRow ? go("filter:attention_level_id", `${uiIcon("warning", 11)} ${esc(attRow.name)}`, { value: row.attention_level_id, style: `--chip:${esc(attRow.color || "")}`, title: "Filtrer par ce niveau d'attention" }) : "",
     priRow?.name ? go("filter:priority_id", esc(priRow.name), { value: row.priority_id, style: `--chip:${esc(priRow.color || priColor || "")}`, title: "Filtrer par cette priorité" }) : "",
     folderRow ? go("filter:path", esc(folderRow.name || row.path), { value: row.path, style: `--chip:${esc(folderRow.color || "")}`, title: `Filtrer le dossier ${esc(row.path)}` }) : "",
   ].join("");
 
   const counters = [
-    stepsCount ? go("detail", `☰ ${stepsCount}`, { cls: "ws-chip-count", title: `${stepsCount} étape${stepsCount > 1 ? "s" : ""} — ouvrir le détail` }) : "",
-    attCount ? go("detail", `📎 ${attCount}`, { cls: "ws-chip-count", title: `${attCount} pièce${attCount > 1 ? "s" : ""} jointe${attCount > 1 ? "s" : ""} — ouvrir le détail` }) : "",
-    urlCount ? go("links", `🔗 ${urlCount}`, { cls: "ws-chip-link", title: `${urlCount} lien${urlCount > 1 ? "s" : ""} — ouvrir${urlCount > 1 ? "s" : ""}` }) : "",
+    stepsCount ? go("detail", `${uiIcon("list", 11)} ${stepsCount}`, { cls: "ws-chip-count", title: `${stepsCount} étape${stepsCount > 1 ? "s" : ""} — ouvrir le détail` }) : "",
+    attCount ? go("detail", `${uiIcon("paperclip", 11)} ${attCount}`, { cls: "ws-chip-count", title: `${attCount} pièce${attCount > 1 ? "s" : ""} jointe${attCount > 1 ? "s" : ""} — ouvrir le détail` }) : "",
+    urlCount ? go("links", `${uiIcon("link", 11)} ${urlCount}`, { cls: "ws-chip-link", title: `${urlCount} lien${urlCount > 1 ? "s" : ""} — ouvrir${urlCount > 1 ? "s" : ""}` }) : "",
     edCount ? go("detail", `ED ${edCount}`, { cls: "ws-chip-ed", title: `${edCount} interaction${edCount > 1 ? "s" : ""} ÉcoleDirecte — ouvrir le détail` }) : "",
-    row.remind ? go("detail", "🔔", { cls: "ws-chip-remind", title: "Rappel actif — ouvrir le détail" }) : "",
-    row.push_tasks ? go("detail", "📲", { cls: "ws-chip-push", title: "Notification push — ouvrir le détail" }) : "",
-    row.duration ? go("detail", `⏱ ${fmtDur(row.duration)}`, { cls: "ws-chip-dur", title: `Durée estimée ${fmtDur(row.duration)} — ouvrir le détail` }) : "",
+    row.remind ? go("detail", uiIcon("bell", 12), { cls: "ws-chip-remind", title: "Rappel actif — ouvrir le détail" }) : "",
+    row.push_tasks ? go("detail", uiIcon("smartphone", 12), { cls: "ws-chip-push", title: "Notification push — ouvrir le détail" }) : "",
+    row.duration ? go("detail", `${uiIcon("timer", 11)} ${fmtDur(row.duration)}`, { cls: "ws-chip-dur", title: `Durée estimée ${fmtDur(row.duration)} — ouvrir le détail` }) : "",
   ].join("");
 
   return `
     <div class="ws-task ${done ? "is-done" : ""} ${isTrash ? "is-trash" : ""}" data-table="${table}" data-id="${row.task_id}" data-occ="${occKey || ""}" ${priColor ? `style="--pri:${priColor}"` : ""}>
-      <button class="ws-task-check ${done ? "is-done" : ""} ${recCheckable ? "" : "is-locked"}" type="button" ${recCheckable ? "" : "disabled"} title="${!recCheckable ? "Récurrente — seule la prochaine occurrence est cochable" : done ? "Marquer à faire" : "Marquer comme fait"}">${done ? "✓" : ""}</button>
+      <button class="ws-task-check ${done ? "is-done" : ""} ${recCheckable ? "" : "is-locked"}" type="button" ${recCheckable ? "" : "disabled"} title="${!recCheckable ? "Récurrente — seule la prochaine occurrence est cochable" : done ? "Marquer à faire" : "Marquer comme fait"}">${done ? uiIcon("check", 12) : ""}</button>
       <div class="ws-task-main">
         <div class="ws-task-title">${esc(row.title || "Sans titre")}</div>
         ${row.text_body ? `<div class="ws-task-sub">${esc(String(row.text_body).slice(0, 90))}${String(row.text_body).length > 90 ? "…" : ""}</div>` : ""}
         <div class="ws-task-meta">
           ${priColor ? `<span class="ws-pri-dot" style="background:${priColor}" title="Priorité${priRow?.name ? ` · ${esc(priRow.name)}` : ""}"></span>` : ""}
           ${chips}
-          ${isRepeat ? go("view:recurring", "↻", { cls: "ws-chip-repeat", title: `Récurrent${row.frequency ? ` · ${esc(row.frequency)}` : ""} — voir les récurrentes` }) : ""}
+          ${isRepeat ? go("view:recurring", uiIcon("refresh", 11), { cls: "ws-chip-repeat", title: `Récurrent${row.frequency ? ` · ${esc(row.frequency)}` : ""} — voir les récurrentes` }) : ""}
           ${counters}
         </div>
         ${attrs ? `<div class="ws-task-attrs">${attrs}</div>` : ""}
       </div>
-      <button class="ws-icon-btn ws-task-del" type="button" title="${isTrash ? "Supprimer définitivement" : "Supprimer"}">${isTrash ? "🗑" : "⌫"}</button>
+      <button class="ws-icon-btn ws-task-del" type="button" title="${isTrash ? "Supprimer définitivement" : "Supprimer"}">${uiIcon("trash", 14)}</button>
     </div>`;
 }
 
@@ -2016,14 +1993,14 @@ function detailConfig() {
         sel.table.includes("repeat")
           ? (sel.row.next_date ? `prochaine occurrence ${sel.row.next_date}` : "aucune occurrence à venir")
           : (sel.row.is_done ? "fait" : "à faire"),
-        sel.row.frequency ? `↻ ${sel.row.frequency}` : "", sel.row.linked_action ? `→ ${sel.row.linked_action}` : "", sel.row.after_class ? "après-cours" : ""].filter(Boolean),
+        sel.row.frequency ? `répète ${sel.row.frequency}` : "", sel.row.linked_action ? sel.row.linked_action : "", sel.row.after_class ? "après-cours" : ""].filter(Boolean),
     };
   }
   // chapter
   const c = sel.row;
   const badges = [
     c.is_method ? "méthode" : "", c.is_yearly ? "annuel" : "",
-    c.body ? "cours ✓" : "pas de cours",
+    c.body ? "cours" : "pas de cours",
     c.flashcards && c.flashcards !== "[]" ? "flashcards" : "",
     c.awaiting_evaluation ? "éval. en attente" : "",
   ].filter(Boolean);
@@ -2352,7 +2329,7 @@ function chapterDashboardHTML(chapter) {
         <button class="ws-course-launch" type="button" data-tool="course-view">
           <span class="ws-course-launch-icon">${chapterIcon("book")}</span>
           <span><strong>Ouvrir le cours</strong><small>${latest ? `${entries.length} contenu${entries.length > 1 ? "s" : ""} · lecture plein écran` : "Lire les notes ou générer le cours"}</small></span>
-          <span class="ws-course-launch-arrow" aria-hidden="true">↗</span>
+          <span class="ws-course-launch-arrow" aria-hidden="true">${uiIcon("external", 14)}</span>
         </button>
       </section>
 
@@ -2408,7 +2385,7 @@ function chapterDashboardHTML(chapter) {
           <section class="ws-dashboard-panel ws-learning-path">
             <header class="ws-dashboard-panel-head">
               <div><span class="ws-dashboard-eyebrow">PARCOURS</span><h3>Travailler ce chapitre</h3></div>
-              <button class="ws-inline-link" type="button" data-dashboard-scroll="chapterMethodLibrary">Toutes les méthodes <span aria-hidden="true">→</span></button>
+              <button class="ws-inline-link" type="button" data-dashboard-scroll="chapterMethodLibrary">Toutes les méthodes <span aria-hidden="true">${uiIcon("arrow", 12)}</span></button>
             </header>
             <div class="ws-learning-path-grid">
               ${chapterActionHTML("learn", "learn", "Apprendre", "Tutorat guidé, notion par notion", "ws-path-learn")}
@@ -2437,7 +2414,7 @@ function chapterDashboardHTML(chapter) {
           <section class="ws-dashboard-panel ws-dashboard-activity">
             <header class="ws-dashboard-panel-head">
               <div><span class="ws-dashboard-eyebrow">SUIVI</span><h3>Séances récentes</h3></div>
-              <button class="ws-inline-link" type="button" data-tool="session-dashboard">Historique <span aria-hidden="true">→</span></button>
+              <button class="ws-inline-link" type="button" data-tool="session-dashboard">Historique <span aria-hidden="true">${uiIcon("arrow", 12)}</span></button>
             </header>
             <div class="ws-dashboard-session-list" data-session-list><p class="ws-dashboard-empty">Chargement de l’activité…</p></div>
           </section>
@@ -2483,7 +2460,7 @@ function openChapterCourse(chapter, { book = false } = {}) {
             <h2>${esc(chapter.lesson_name || kindLabel)}</h2>
             <p>${esc([subject?.subject_name, isBook ? "Lecture" : "", entries.length ? `${entries.length} contenu${entries.length > 1 ? "s" : ""}` : isBook ? "" : "Cours non généré"].filter(Boolean).join(" · "))}</p>
           </div>
-          <button class="ws-icon-btn" type="button" data-close aria-label="Fermer ${kindLabel.toLowerCase()}">✕</button>
+          <button class="ws-icon-btn" type="button" data-close aria-label="Fermer ${kindLabel.toLowerCase()}">${uiIcon("x", 13)}</button>
         </header>
         <div class="ws-modal-body ws-course-reader-body">${courseHTML}${chapterDiagramCard(chapter)}</div>
         <footer class="ws-modal-foot">
@@ -2528,7 +2505,7 @@ function renderDetail() {
   const doneBtn = $("#dToggleDone");
   doneBtn.style.display = cfg.showDoneToggle === false ? "none" : "";
   const isRepDetail = sel.kind === "task" && sel.table.includes("repeat");
-  doneBtn.textContent = isRepDetail ? (row.next_date ? "✓" : "—") : (row.is_done ? "↺" : "✓");
+  doneBtn.innerHTML = isRepDetail ? (row.next_date ? uiIcon("check", 14) : "—") : (row.is_done ? uiIcon("rotate-ccw", 14) : uiIcon("check", 14));
   doneBtn.classList.toggle("is-done", !isRepDetail && !!row.is_done);
   doneBtn.disabled = isRepDetail && !row.next_date;
   $("#dDelete").textContent = cfg.deleteLabel;
@@ -2612,7 +2589,7 @@ function renderDetail() {
         <h3>Lien d’apprentissage</h3>
         <div class="ws-dsec-body"><div class="ws-dsec-in">
         <div class="ws-tools">
-          ${precise ? `<button class="ws-btn ws-btn-primary" type="button" data-task-launch>▶ ${esc(lm.label)} — ${esc(ch.lesson_name || "chapitre")}</button>` : ""}
+          ${precise ? `<button class="ws-btn ws-btn-primary" type="button" data-task-launch>${uiIcon("play", 13)} ${esc(lm.label)} — ${esc(ch.lesson_name || "chapitre")}</button>` : ""}
           ${ch ? `<button class="ws-btn ws-btn-ghost" type="button" data-goto-chapter>Ouvrir le chapitre — ${esc(ch.lesson_name || "chapitre")}</button>` : ""}
           ${!ch && subj ? `<button class="ws-btn ws-btn-ghost" type="button" data-goto-subject>Ouvrir la matière — ${esc(subj.subject_name || "matière")}</button>` : ""}
           ${act && ch ? `<button class="ws-btn ws-btn-ghost" type="button" data-linked-action>${esc(act.label)} — ${esc(ch.lesson_name || "chapitre")}</button>` : ""}
@@ -2656,12 +2633,12 @@ function renderDetail() {
           !taskReferenceIds(row.subtasks_id).has(Number(child.task_id));
         return `
           <div class="ws-subtask-row">
-            <button class="ws-subtask-check${done ? " is-done" : ""}" type="button" data-subtask-toggle data-table="${esc(table)}" data-id="${Number(child.task_id)}" aria-label="${done ? "Marquer à faire" : "Marquer comme terminée"}" ${isRepeat && !child.next_date ? "disabled" : ""}>${done ? "✓" : "○"}</button>
+            <button class="ws-subtask-check${done ? " is-done" : ""}" type="button" data-subtask-toggle data-table="${esc(table)}" data-id="${Number(child.task_id)}" aria-label="${done ? "Marquer à faire" : "Marquer comme terminée"}" ${isRepeat && !child.next_date ? "disabled" : ""}>${done ? uiIcon("check", 12) : uiIcon("square", 11)}</button>
             <button class="ws-subtask-open" type="button" data-subtask-open data-table="${esc(table)}" data-id="${Number(child.task_id)}">
               <span class="ws-subtask-title${done ? " is-done" : ""}">${esc(child.title || "Sans titre")}</span>
               <span class="ws-subtask-meta">${esc(meta)}</span>
             </button>
-            ${canUnlink ? `<button class="ws-icon-btn ws-subtask-unlink" type="button" data-subtask-unlink data-table="${esc(table)}" data-id="${Number(child.task_id)}" title="Détacher de cette tâche" aria-label="Détacher la sous-tâche">↗</button>` : ""}
+            ${canUnlink ? `<button class="ws-icon-btn ws-subtask-unlink" type="button" data-subtask-unlink data-table="${esc(table)}" data-id="${Number(child.task_id)}" title="Détacher de cette tâche" aria-label="Détacher la sous-tâche">${uiIcon("external", 13)}</button>` : ""}
           </div>`;
       }).join("");
     html += `
@@ -2670,8 +2647,8 @@ function renderDetail() {
         <div class="ws-dsec-body"><div class="ws-dsec-in">
           <div class="ws-subtask-list">${childRows}</div>
           <div class="ws-subtask-actions">
-            <button class="ws-btn ws-btn-ghost" type="button" data-subtask-add>＋ Ajouter une sous-tâche</button>
-            <button class="ws-btn ws-btn-ghost" type="button" data-subtask-gen>✦ Générer des sous-tâches…</button>
+            <button class="ws-btn ws-btn-ghost" type="button" data-subtask-add>+ Ajouter une sous-tâche</button>
+            <button class="ws-btn ws-btn-ghost" type="button" data-subtask-gen>${uiIcon("sparkles", 13)} Générer des sous-tâches…</button>
           </div>
         </div></div>
       </div>`;
@@ -2802,7 +2779,7 @@ function fieldHTML(f, value, ctx = {}) {
   } else if (f.type === "icon-picker") {
     const sel = subjectIconId(value);
     const cells = SUBJECT_ICON_PICKER.map((id) =>
-      `<button type="button" class="ws-icon-opt${sel === id ? " is-sel" : ""}" data-icon="${id}" title="Icône ${id}"><img src="${subjectIconURL(id)}" alt="" loading="lazy"></button>`).join("");
+      `<button type="button" class="ws-icon-opt${sel === id ? " is-sel" : ""}" data-icon="${id}" title="Icône ${id}"><img src="${subjectIconURL(id)}" alt="" loading="lazy"></button>`);
     return `
       <div class="ws-field ws-field-wide">
         <span class="ws-field-label">${esc(f.label)}</span>
@@ -2816,7 +2793,7 @@ function fieldHTML(f, value, ctx = {}) {
     return `
       <div class="ws-field ws-field-check">
         <button type="button" class="ws-bool${on ? " is-on" : ""}" data-bool="${f.key}" aria-pressed="${on}">
-          <span class="ws-bool-ico" aria-hidden="true">✓</span><span class="ws-bool-txt">${esc(f.label)}</span>
+          <span class="ws-bool-ico" aria-hidden="true">${uiIcon("check", 12)}</span><span class="ws-bool-txt">${esc(f.label)}</span>
         </button>
       </div>`;
   } else if (f.type === "chips") {
@@ -2866,9 +2843,9 @@ function fieldHTML(f, value, ctx = {}) {
       <div class="ws-list-row${f.withDuration ? " has-dur" : ""}">
         <input type="text" value="${esc(v.text)}" placeholder="${esc(f.placeholder || "")}">
         ${f.withDuration ? `<input type="number" class="ws-list-min" data-list-min min="0" max="9999" step="1" value="${v.mins ?? ""}" placeholder="min" title="Durée estimée de cette étape (minutes)">` : ""}
-        <button type="button" class="ws-icon-btn" data-list-del title="Retirer">✕</button>
+        <button type="button" class="ws-icon-btn" data-list-del title="Retirer">${uiIcon("x", 12)}</button>
       </div>`).join("")}
-      <button type="button" class="ws-list-add" data-list-add>＋ Ajouter</button>
+      <button type="button" class="ws-list-add" data-list-add>+ Ajouter</button>
     </div>`;
   } else if (f.type === "recurrence") {
     return `
@@ -2893,7 +2870,7 @@ function fieldHTML(f, value, ctx = {}) {
     const entityId = f.aiKind === "chapter" ? ctx.entity?.lesson_id : f.aiKind === "subject" ? ctx.entity?.subject_id : null;
     input = `
       <div class="ws-ainote-bar">
-        <button type="button" class="ws-btn ws-btn-ghost" data-ai-gen data-ai-kind="${f.aiKind}" ${entityId ? `data-ai-id="${entityId}"` : ""}>✦ Générer avec l'IA</button>
+        <button type="button" class="ws-btn ws-btn-ghost" data-ai-gen data-ai-kind="${f.aiKind}" ${entityId ? `data-ai-id="${entityId}"` : ""}>${uiIcon("wand", 13)} Générer avec l'IA</button>
         <span class="ws-ainote-hint">Basé sur les informations du ${f.aiKind === "subject" ? "matière et ses chapitres" : "chapitre et sa matière"} — vous pouvez modifier le résultat.</span>
       </div>
       <textarea id="${id}" rows="3" placeholder="Laissez vide puis générez, ou écrivez votre propre note…">${esc(value ?? "")}</textarea>`;
@@ -3197,7 +3174,7 @@ function applyAiFields(root, fields) {
       for (const it of items) {
         const row = document.createElement("div");
         row.className = `ws-list-row${hasDur ? " has-dur" : ""}`;
-        row.innerHTML = `<input type="text" value="${esc(it.text)}">${hasDur ? `<input type="number" class="ws-list-min" data-list-min min="0" max="9999" step="1" value="${it.mins ?? ""}" placeholder="min">` : ""}<button type="button" class="ws-icon-btn" data-list-del title="Retirer">✕</button>`;
+        row.innerHTML = `<input type="text" value="${esc(it.text)}">${hasDur ? `<input type="number" class="ws-list-min" data-list-min min="0" max="9999" step="1" value="${it.mins ?? ""}" placeholder="min">` : ""}<button type="button" class="ws-icon-btn" data-list-del title="Retirer">${uiIcon("x", 12)}</button>`;
         listEl.insertBefore(row, addBtn);
       }
       applied++;
@@ -3365,7 +3342,7 @@ function bindFieldInteractions() {
       const row = document.createElement("div");
       row.className = `ws-list-row${hasDur ? " has-dur" : ""}`;
       const ph = list.querySelector(".ws-list-row input")?.placeholder || "";
-      row.innerHTML = `<input type="text" placeholder="${esc(ph)}">${hasDur ? `<input type="number" class="ws-list-min" data-list-min min="0" max="9999" step="1" placeholder="min" title="Durée estimée de cette étape (minutes)">` : ""}<button type="button" class="ws-icon-btn" data-list-del title="Retirer">✕</button>`;
+      row.innerHTML = `<input type="text" placeholder="${esc(ph)}">${hasDur ? `<input type="number" class="ws-list-min" data-list-min min="0" max="9999" step="1" placeholder="min" title="Durée estimée de cette étape (minutes)">` : ""}<button type="button" class="ws-icon-btn" data-list-del title="Retirer">${uiIcon("x", 12)}</button>`;
       list.insertBefore(row, add);
       row.querySelector("input")?.focus();
       return;
@@ -3549,7 +3526,7 @@ async function openHomeworkSuggestions() {
   root.innerHTML = `
     <div class="ws-modal-backdrop">
       <div class="ws-modal ws-modal-form" role="dialog" aria-modal="true">
-        <div class="ws-modal-head"><h2>Devoirs</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
+        <div class="ws-modal-head"><h2>Devoirs</h2><button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button></div>
         <div class="ws-suggest-tabs">
           <button class="ws-suggest-tab is-active" type="button" data-tab="suggest">Suggestions ÉcoleDirecte</button>
           <button class="ws-suggest-tab" type="button" data-tab="pending">À valider <span class="ws-suggest-count" data-pending-count hidden></span></button>
@@ -3671,9 +3648,9 @@ async function openHomeworkSuggestions() {
           <span class="ws-suggest-sub">${esc(sub || "—")}${snippet ? ` — ${esc(snippet.slice(0, 80))}${snippet.length > 80 ? "…" : ""}` : ""}</span>
         </span>
         <span class="ws-pending-actions">
-          <button class="ws-btn ws-btn-primary" type="button" data-act="validate" title="Valider et ajouter aux tâches">✓ Valider</button>
-          <button class="ws-btn ws-btn-ghost" type="button" data-act="edit" title="Modifier">✎</button>
-          <button class="ws-btn ws-btn-ghost" type="button" data-act="delete" title="Supprimer">🗑</button>
+          <button class="ws-btn ws-btn-primary" type="button" data-act="validate" title="Valider et ajouter aux tâches">${uiIcon("check", 13)} Valider</button>
+          <button class="ws-btn ws-btn-ghost" type="button" data-act="edit" title="Modifier">${uiIcon("edit", 13)}</button>
+          <button class="ws-btn ws-btn-ghost" type="button" data-act="delete" title="Supprimer">${uiIcon("trash", 13)}</button>
         </span>
       </div>`;
     }).join("")}</div>`;
@@ -3682,7 +3659,7 @@ async function openHomeworkSuggestions() {
       el.querySelector('[data-act="validate"]').addEventListener("click", async () => {
         try {
           await apiTasks("update", { table: "tasks", task_id: Number(t.task_id), fields: { validated: 1 } });
-          toast("✓ Devoir validé");
+          toast("Devoir validé");
           await loadAll();
           renderPending();
         } catch (e) { toast(e?.message || "Erreur"); }
@@ -3737,7 +3714,7 @@ async function openSubtaskGenerator(parent) {
   root.innerHTML = `
     <div class="ws-modal-backdrop">
       <div class="ws-modal ws-modal-form" role="dialog" aria-modal="true">
-        <div class="ws-modal-head"><h2>Sous-tâches de « ${esc(parent.title || "tâche")} »</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
+        <div class="ws-modal-head"><h2>Sous-tâches de « ${esc(parent.title || "tâche")} »</h2><button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button></div>
         <div class="ws-modal-body">
           <div class="ws-field"><span class="ws-field-label">Source</span>
             <select id="sg_source">${SUBTASK_SOURCES.map((s) => `<option value="${s.value}">${esc(s.label)}</option>`).join("")}</select>
@@ -3985,7 +3962,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
       <div class="ws-modal ws-modal-form ${opts.fullscreen ? "ws-modal-full" : ""}" role="dialog" aria-modal="true">
         <div class="ws-modal-head">
           <h2>${defs.title}</h2>
-          <button class="ws-icon-btn" type="button" data-close>✕</button>
+          <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
         </div>
         <div class="ws-modal-body">
           ${kind === "chapter" ? `
@@ -4012,10 +3989,11 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
         </div>
         <div class="ws-modal-foot">
           <button class="ws-btn ws-btn-primary" type="button" data-submit>${defs.submit}</button>
-          <button class="ws-btn ws-btn-ghost" type="button" data-save-tpl title="Enregistrer les valeurs actuelles comme modèle réutilisable">⬒ Enregistrer comme modèle</button>
+          <button class="ws-btn ws-btn-ghost" type="button" data-save-tpl title="Enregistrer les valeurs actuelles comme modèle réutilisable">${uiIcon("template", 13)} Enregistrer comme modèle</button>
           <span class="ws-modal-foot-spacer"></span>
+          ${kind === "subject" && id ? `<button class="ws-btn ws-btn-ghost is-danger" type="button" data-delete-entity>Supprimer</button>` : ""}
           <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
-          <button class="ws-btn ws-btn-primary" type="button" data-ai-fill title="L'IA estime et remplit les champs à partir du titre et du contenu — rien n'est enregistré">✨ Compléter avec l'IA</button>
+          <button class="ws-btn ws-btn-primary" type="button" data-ai-fill title="L'IA estime et remplit les champs à partir du titre et du contenu — rien n'est enregistré">${uiIcon("sparkles", 13)} Compléter avec l'IA</button>
         </div>
       </div>
     </div>`;
@@ -4153,7 +4131,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
         }).then((cleaned) => {
           if (cleaned?.text?.trim()) {
             chapterDayCtl?.updateDay(day, text, cleaned.text);
-            toast("✓ Texte du cours nettoyé par l'IA");
+            toast("Texte du cours nettoyé par l'IA");
           }
         }).catch(() => { /* raw text stays */ });
         return;
@@ -4293,7 +4271,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
             if (importedCourseSource && importedFlashcardsRequested && fields[importedCourseTarget]?.trim()) {
               toast("Chapitre enregistré — génération des flashcards en cours…");
               apiLearning("flashcards", { lesson_id: id, append: true })
-                .then((r) => { toast(`✓ ${r.added ?? r.count} flashcards générées`); loadAll(); })
+                .then((r) => { toast(`${r.added ?? r.count} flashcards générées`); loadAll(); })
                 .catch((e) => toast(`Flashcards : ${e.message}`));
             }
           } else {
@@ -4321,7 +4299,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
             if (newId && shouldGenerateFlashcards) {
               toast("Chapitre créé — génération des flashcards en cours…");
               apiLearning("flashcards", { lesson_id: newId })
-                .then((r) => { toast(`✓ ${r.count} flashcards générées`); loadAll(); })
+                .then((r) => { toast(`${r.count} flashcards générées`); loadAll(); })
                 .catch((e) => toast(`Flashcards : ${e.message}`));
             }
           }
@@ -4330,8 +4308,8 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
         close();
         toast(id ? "Enregistrement du cours…" : "Ajout du cours…");
         saveChapter
-          .then(() => { toast(id ? "✓ Cours enregistré" : "✓ Cours ajouté"); loadAll(); })
-          .catch((e) => toast(`✗ ${e.message || "Échec — le cours n'a pas été enregistré"}`));
+          .then(() => { toast(id ? "Cours enregistré" : "Cours ajouté"); loadAll(); })
+          .catch((e) => toast(`${e.message || "Échec — le cours n'a pas été enregistré"}`));
         return;
       }
       state.template = null;
@@ -4342,6 +4320,27 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
       toast(e.message);
       btn.disabled = false; btn.textContent = defs.submit;
     }
+  });
+
+  root.querySelector("[data-delete-entity]")?.addEventListener("click", async () => {
+    const s = state.subjects.find((x) => String(x.subject_id) === String(id));
+    const chCount = chaptersOf(id).length;
+    const ok = await lumarisConfirm(
+      `Supprimer la matière « ${s?.subject_name || values.subject_name || "Sans titre"} » ?` +
+      (chCount ? ` Ses ${chCount} chapitre${chCount > 1 ? "s" : ""} seront déplacés à la corbeille.` : "")
+    );
+    if (!ok) return;
+    try {
+      await apiSubjects("delete-subject", { subject_id: Number(id) });
+      toast("Matière supprimée");
+      close();
+      if (state.currentSubject && String(state.currentSubject.subject_id) === String(id)) {
+        state.currentSubject = null;
+        state.view = "subjects";
+      }
+      await loadAll();
+      renderAll();
+    } catch (e) { toast(e.message); }
   });
 }
 
@@ -4361,7 +4360,7 @@ function openEvaluationModal() {
       <div class="ws-modal ws-modal-form" role="dialog" aria-modal="true">
         <div class="ws-modal-head">
           <h2>Nouvelle évaluation</h2>
-          <button class="ws-icon-btn" type="button" data-close>✕</button>
+          <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
         </div>
         <div class="ws-modal-body">
           <div class="ws-dsec"><h3>Évaluation</h3><div class="ws-dsec-body"><div class="ws-dsec-in"><div class="ws-dgrid">
@@ -4381,7 +4380,7 @@ function openEvaluationModal() {
           <div class="ct-exam">
             <div class="ct-exam-head">
               <span class="ws-field-label">Plan de préparation — le contrôle pilote les dates</span>
-              <button class="ws-btn ws-btn-ghost" type="button" data-add-row>＋ Ajouter une étape</button>
+              <button class="ws-btn ws-btn-ghost" type="button" data-add-row>+ Ajouter une étape</button>
             </div>
             <div class="ct-exam-list" data-rows>${examPlanListHTML(examPlanDefaults(defaultDate))}</div>
           </div>
@@ -4543,16 +4542,16 @@ function onChapterTool(tool, chapter) {
           }
           if (meta.session_date) fields.session_date = meta.session_date;
           await apiSubjects("update-chapter", { lesson_id: lessonId, fields });
-          toast(`✓ ${okMsg}`);
+          toast(`${okMsg}`);
           await loadAll();
           if (meta.gen_flashcards) {
             toast("Génération des flashcards en cours…");
             apiLearning("flashcards", { lesson_id: lessonId, append: true })
-              .then((r) => { toast(`✓ ${r.added ?? r.count} flashcards générées`); loadAll(); })
+              .then((r) => { toast(`${r.added ?? r.count} flashcards générées`); loadAll(); })
               .catch((e) => toast(`Flashcards : ${e.message}`));
           }
         })().catch((e) => {
-          toast(`✗ Import échoué : ${e.message || "erreur serveur"}`);
+          toast(`Import échoué : ${e.message || "erreur serveur"}`);
           loadAll();
         });
       },
@@ -4638,7 +4637,7 @@ function onChapterTool(tool, chapter) {
         try {
           await refreshChapterVisuals(lessonId);
           await apiLearning("chapter-definitions", { lesson_id: lessonId }).catch(() => null);
-          toast("✓ Visuels et lexique régénérés");
+          toast("Visuels et lexique régénérés");
           await loadAll();
         } catch (e) {
           toast(`Visuels : ${e.message}`);
@@ -4692,7 +4691,7 @@ function askKeyConcepts() {
     root.innerHTML = `
       <div class="ws-modal-backdrop">
         <div class="ws-modal" role="dialog" aria-modal="true" aria-label="Notions importantes">
-          <div class="ws-modal-head"><h2>Notions importantes</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
+          <div class="ws-modal-head"><h2>Notions importantes</h2><button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button></div>
           <div class="ws-modal-body">
             <p class="cd-hint" style="margin-bottom:12px">Notions que tu veux absolument voir traitées en priorité dans le cours (séparées par des virgules ou des retours à la ligne). Laisse vide pour tout couvrir équitablement.</p>
             <textarea class="cd-concepts" rows="4" placeholder="ex. mitose, adn polymérase, réplication semi-conservative…"></textarea>
@@ -4907,7 +4906,7 @@ function bindUI() {
       state.sortDir = SORT_DEFAULT_DIR[sortSel.value] ?? 1;
       persistGroupSort();
       const dirBtn = $("#sortDirBtn");
-      if (dirBtn) dirBtn.textContent = state.sortDir === 1 ? "⇅" : "⇅";
+      if (dirBtn) dirBtn.innerHTML = uiIcon("arrow-up-down", 14);
       dirBtn?.classList.toggle("is-active", state.sortDir === -1);
       renderContent();
     };
@@ -5037,7 +5036,7 @@ function toast(msg) {
 }
 
 // Small chip naming the AI provider(s) that answered the last call — same
-// visual language as the chapter chips (cours ✓, flashcards…).
+// visual language as the chapter chips (cours , flashcards…).
 let aiProvTimer;
 function aiProviderNotice(providers) {
   const names = [...new Set((providers || []).filter(Boolean))];
@@ -5049,7 +5048,7 @@ function aiProviderNotice(providers) {
     el.className = "ws-ai-prov";
     document.body.appendChild(el);
   }
-  el.textContent = `✦ IA · ${names.join(" + ")}`;
+  el.innerHTML = `${uiIcon("sparkles", 12)} IA · ${esc(names.join(" + "))}`;
   el.hidden = false;
   clearTimeout(aiProvTimer);
   aiProvTimer = setTimeout(() => { el.hidden = true; }, 2600);

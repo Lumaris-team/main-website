@@ -2,6 +2,7 @@ import { defaultSettings, loadSettings, saveSettings, applyThemeSettings, saveRe
 import { loadIcons } from "/lib/icons.js";
 import { authedFetch, refreshSession, getSessionInfo, logout } from "/lib/auth.js";
 import { initColorPickers } from "./color-picker.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -37,8 +38,8 @@ function getCurrentSettings() {
     gradientStyle: fields.gradientStyle.value,
     gradientOrientation: fields.gradientOrientation.value,
     color1: fields.color1.value,
-    color2: fields.color2.value,
-    color3: fields.color3.value,
+    color2: fields.color3.value,
+    color3: fields.color2.value,
     solidColor: fields.solidColor.value,
     fontFamily: fields.fontFamily.value,
     fontWeight: fields.fontWeight.value === "bold" ? "700" : "500",
@@ -86,8 +87,8 @@ function populateForm(settings) {
   fields.gradientStyle.value = settings.gradientStyle;
   fields.gradientOrientation.value = settings.gradientOrientation;
   fields.color1.value = settings.color1;
-  fields.color2.value = settings.color2;
-  fields.color3.value = settings.color3;
+  fields.color2.value = settings.color3;
+  fields.color3.value = settings.color2;
   fields.solidColor.value = settings.solidColor;
   fields.fontFamily.value = settings.fontFamily;
   fields.fontWeight.value = settings.fontWeight === "700" ? "bold" : "normal";
@@ -489,18 +490,19 @@ function renderSession() {
 function wireSession() {
   $("#sessionRefresh")?.addEventListener("click", async () => {
     const btn = $("#sessionRefresh");
+    const origHtml = btn.innerHTML;
     btn.disabled = true; btn.textContent = "Actualisation…";
     try {
       const ok = await refreshSession();
       if (!ok) { btn.textContent = "Session expirée"; renderSession(); return; }
-      btn.textContent = "Actualisée ✓";
+      btn.textContent = "Actualisée";
       renderSession();
       const stats = await fetchStatsData();
       renderStats(stats);
     } catch {
       btn.textContent = "Échec de l'actualisation";
     }
-    setTimeout(() => { btn.disabled = false; btn.textContent = "↻ Actualiser la session"; }, 1600);
+    setTimeout(() => { btn.disabled = false; btn.innerHTML = origHtml; }, 1600);
   });
 
   $("#sessionLogout")?.addEventListener("click", () => logout({ redirectTo: "/sign-in" }));

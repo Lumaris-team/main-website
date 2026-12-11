@@ -6,6 +6,7 @@ import { lumarisDateField, refreshDatePickerLabels } from "./date-picker.js";
 import { renderAiMarkup } from "./ai-markup.js";
 import { mountActivityComponent } from "./activity-runner.js";
 import { lumarisPrompt } from "/lib/dialog.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 let api = null;
 export function setChapterApi(apis) { api = apis; }
@@ -19,7 +20,7 @@ function openModal({ title, body, foot = "", wide = false, onMount } = {}) {
   root.innerHTML = `
     <div class="ws-modal-backdrop">
       <div class="ws-modal ${wide ? "ws-modal-form" : "ws-gen-modal"}" role="dialog" aria-modal="true">
-        <div class="ws-modal-head"><h2>${esc(title)}</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
+        <div class="ws-modal-head"><h2>${esc(title)}</h2><button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button></div>
         <div class="ws-modal-body">${body}</div>
         ${foot ? `<div class="ws-modal-foot">${foot}</div>` : ""}
       </div>
@@ -125,7 +126,7 @@ function renderLearningDashboard(modal, chapter, data) {
           <div><strong>${esc(s.activity_type === "exercise" ? "Exercices" : s.activity_type === "review" ? "Révision" : s.activity_type === "test" ? "Examen blanc" : "Apprentissage guidé")}</strong>
           <span>${esc(s.method || "")} · ${esc(s.status === "awaiting_save" ? "bilan à enregistrer" : "en cours")}</span></div>
           <div class="ct-learning-actions"><button class="ws-btn ws-btn-ghost" type="button" data-resume="${esc(s.id)}">${s.status === "awaiting_save" ? "Voir le bilan" : "Reprendre"}</button>
-          <button class="ws-icon-btn" type="button" data-discard="${esc(s.id)}" aria-label="Supprimer la session">✕</button></div>
+          <button class="ws-icon-btn" type="button" data-discard="${esc(s.id)}" aria-label="Supprimer la session">${uiIcon("x", 13)}</button></div>
         </article>`).join("")}</div>` : ""}
       <h3>Historique</h3>
       ${history.length ? `<div class="ct-learning-list">${history.slice(0, 20).map((s) => `
@@ -255,7 +256,7 @@ export function openLearningSession(chapter, activityType, opts = {}) {
       </div>`,
     foot: `
       <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
-      <button class="ws-btn ws-btn-primary" type="button" data-ex-start>Générer les exercices ▶</button>`,
+      <button class="ws-btn ws-btn-primary" type="button" data-ex-start>Générer les exercices</button>`,
     onMount(m) {
       m.el.querySelector("[data-close]").addEventListener("click", m.close);
       m.el.querySelector("[data-ex-start]").addEventListener("click", (event) => {
@@ -335,7 +336,7 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
         saveButton.disabled = true;
         try {
           session = await api.apiLearning("session-save", { session_id: session.id });
-          if (session.linked_task?.checked) api.toast?.(`✓ Tâche « ${session.linked_task.title || "liée"} » cochée`);
+          if (session.linked_task?.checked) api.toast?.(`Tâche « ${session.linked_task.title || "liée"} » cochée`);
           await api.reload?.();
           render();
           if (session.activity_type === "guided") {
@@ -408,7 +409,7 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
           <div data-component-host></div>` : `
           <textarea data-answer rows="4" placeholder="Écris ta réponse…"></textarea>`}
         ${feedback ? `<div class="ar-feedback ${feedback.correct ? "ok" : "ko"}">
-          <div class="ar-fb-head">${feedback.correct ? "✓ Correct" : "✗ À retravailler"} · ${feedback.score}/100</div>
+          <div class="ar-fb-head">${feedback.correct ? `${uiIcon("check", 13)} Correct` : `${uiIcon("x", 13)} À retravailler`} · ${feedback.score}/100</div>
           <div class="ar-fb-comment">${renderAiMarkup(feedback.feedback || "")}</div>
           ${feedback.hint ? `<div class="ar-fb-hint">Indice : ${renderAiMarkup(feedback.hint)}</div>` : ""}
           ${question.explanation ? `<div class="ar-fb-expl">${renderAiMarkup(question.explanation)}</div>` : ""}
@@ -473,7 +474,7 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
       const left = deadline - Date.now();
       const timerEl = modal.el.querySelector("[data-session-timer]");
       if (timerEl) {
-        timerEl.textContent = left > 0 ? `⏱ ${formatLeft(left)}` : "⏱ temps écoulé";
+        timerEl.textContent = left > 0 ? formatLeft(left) : "temps écoulé";
         timerEl.classList.toggle("is-over", left <= 0);
       }
       if (left <= 0) { clearInterval(timerId); finish(); }
@@ -656,7 +657,7 @@ export function openReviewMenu(chapter) {
       if (!hasFlash) return "Pas encore de flashcards — générez-les d'abord";
       return dueFlash
         ? `${dueFlash} carte${dueFlash > 1 ? "s" : ""} à réviser — répétition espacée SM-2`
-        : `Toutes les cartes sont à jour ✓${nextDue ? ` — prochaine : ${nextDue}` : ""}`;
+        : `Toutes les cartes sont à jour${nextDue ? ` — prochaine : ${nextDue}` : ""}`;
     }
     if (key === "activities") return hasActs ? "Test chronométré avec note /x et remarque de progression" : "Pas encore d'activités — générez-les d'abord";
     if (key === "spaced") return plan ? `${(plan.sessions || []).length} séances planifiées` : "Planifiez les révisions par semaine / intervalle";
@@ -679,7 +680,7 @@ export function openReviewMenu(chapter) {
             <span class="ct-mastery-count">${scores.length} notion${scores.length > 1 ? "s" : ""} évaluée${scores.length > 1 ? "s" : ""}</span>
           </div>
           ${weak.length ? `<div class="ct-mastery-weak">À retravailler : ${weak.map(([n, v]) => `<em>${esc(n)} (${v.score} %)</em>`).join(" · ")}</div>
-            <button class="ws-btn ws-btn-ghost ct-gap-open" type="button" data-gaps>＋ Ressources pour les lacunes</button>` : `<div class="ct-mastery-weak ok">Aucune notion fragile — tout est au-dessus de 60 %.</div>`}
+            <button class="ws-btn ws-btn-ghost ct-gap-open" type="button" data-gaps>+ Ressources pour les lacunes</button>` : `<div class="ct-mastery-weak ok">Aucune notion fragile — tout est au-dessus de 60 %.</div>`}
         </div>`;
     }
   } catch {}
@@ -722,10 +723,10 @@ function openGapActions(chapter, weak) {
       <p class="ct-note">Ces notions sont sous 60 % de maîtrise. Transforme-les en ressources durables ou attaque-les directement :</p>
       <div class="ct-gap-list">${weak.map(([n, v]) => `<span class="ct-gap-chip">${esc(n)} <em>${v?.score ?? "—"} %</em></span>`).join("")}</div>
       <div class="ct-gap-actions">
-        <button class="ws-btn ws-btn-ghost" type="button" data-act="quizlet">＋ Quizlet</button>
-        <button class="ws-btn ws-btn-ghost" type="button" data-act="site">＋ Site ressource</button>
-        <button class="ws-btn ws-btn-ghost" type="button" data-act="cards">⚡ Flashcards ciblées</button>
-        <button class="ws-btn ws-btn-primary" type="button" data-act="targeted">🎯 Travailler les lacunes</button>
+        <button class="ws-btn ws-btn-ghost" type="button" data-act="quizlet">+ Quizlet</button>
+        <button class="ws-btn ws-btn-ghost" type="button" data-act="site">+ Site ressource</button>
+        <button class="ws-btn ws-btn-ghost" type="button" data-act="cards">${uiIcon("zap", 13)} Flashcards ciblées</button>
+        <button class="ws-btn ws-btn-primary" type="button" data-act="targeted">${uiIcon("target", 13)} Travailler les lacunes</button>
       </div>`,
     onMount(m) {
       const appendLine = async (key, url) => {
@@ -744,7 +745,7 @@ function openGapActions(chapter, weak) {
           if (!url) return;
           try {
             const added = await appendLine(act === "quizlet" ? "linked_quizlets" : "linked_websites", url);
-            b.textContent = added ? "✓ Ajouté" : "Déjà lié";
+            b.textContent = added ? "Ajouté" : "Déjà lié";
             api.toast?.(added ? "Ressource liée au chapitre" : "Cette URL est déjà liée");
             api.reload?.();
           } catch (e) { api.toast?.(e.message); }
@@ -753,10 +754,10 @@ function openGapActions(chapter, weak) {
           b.textContent = "Génération…";
           try {
             const res = await api.apiLearning("flashcards", { lesson_id: chapter.lesson_id, focus, append: true });
-            b.textContent = `✓ ${res.added ?? 0} ajoutées (${res.count} total)`;
+            b.textContent = `${res.added ?? 0} ajoutées (${res.count} total)`;
             api.toast?.(`${res.added ?? 0} flashcards ciblées ajoutées`);
             api.reload?.();
-          } catch (e) { b.disabled = false; b.textContent = "⚡ Flashcards ciblées"; api.toast?.(e.message); }
+          } catch (e) { b.disabled = false; b.textContent = "Flashcards ciblées"; api.toast?.(e.message); }
         } else if (act === "targeted") {
           m.close();
           openLearnSession(chapter, "targeted");
@@ -856,7 +857,7 @@ export function openLearnSession(chapter, methodKey, resumedSession = null, opts
                 <div class="ct-material-doc">${renderAiMarkup(res.material || "")}</div>
               </div>`;
             body.querySelector("[data-copy]").addEventListener("click", async (e) => {
-              try { await navigator.clipboard.writeText(res.material || ""); e.target.textContent = "✓ Copié"; setTimeout(() => { e.target.textContent = "⧉ Copier"; }, 1500); } catch {}
+              try { await navigator.clipboard.writeText(res.material || ""); e.target.textContent = "Copié"; setTimeout(() => { e.target.textContent = "Copier"; }, 1500); } catch {}
             });
             body.querySelector("[data-regen]").addEventListener("click", () => { m.close(); openLearnSession(chapter, methodKey); });
           } catch (e) {
@@ -1075,7 +1076,7 @@ function showDebrief(chapter, methodKey, debrief) {
         <div class="ct-debrief-rec-body">${recDef ? `<strong>${esc(recDef.label)}</strong> — ` : ""}${esc(rec.focus || "")}</div>
       </div>` : ""}`,
     foot: `
-      ${weak.length ? `<button class="ws-btn ws-btn-ghost" type="button" data-gaps>＋ Ressources pour les ${weak.length} lacune${weak.length > 1 ? "s" : ""}</button>` : ""}
+      ${weak.length ? `<button class="ws-btn ws-btn-ghost" type="button" data-gaps>+ Ressources pour les ${weak.length} lacune${weak.length > 1 ? "s" : ""}</button>` : ""}
       ${recDef ? `<button class="ws-btn ws-btn-primary" type="button" data-go>Travailler : ${esc(recDef.label)}</button>` : ""}
       <button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer</button>`,
     onMount(m) {
@@ -1265,7 +1266,7 @@ export function openFlashcardReview(chapter) {
             lesson_id: chapter.lesson_id,
             grades: [...graded.values()],
           });
-          api.toast?.(`✓ ${res.updated} carte${res.updated > 1 ? "s" : ""} programmée${res.updated > 1 ? "s" : ""} — ${res.due} encore à réviser`);
+          api.toast?.(`${res.updated} carte${res.updated > 1 ? "s" : ""} programmée${res.updated > 1 ? "s" : ""} — ${res.due} encore à réviser`);
         } catch (e) { api.toast?.(`Révisions non enregistrées : ${e.message}`); }
       };
 
@@ -1273,7 +1274,7 @@ export function openFlashcardReview(chapter) {
         await persistGrades();
         m.el.querySelector(".ws-modal-body").innerHTML = `
           <div class="ct-done">
-            <div class="ct-done-icon">✓</div>
+            <div class="ct-done-icon">${uiIcon("check", 26)}</div>
             <p><strong>${known}/${totalCards}</strong> cartes réussies</p>
             <p class="ct-done-sub">${graded.size} carte${graded.size > 1 ? "s" : ""} programmée${graded.size > 1 ? "s" : ""} selon la répétition espacée — seules les cartes dues reviendront.</p>
           </div>`;
@@ -1372,7 +1373,7 @@ async function renderGlobalSynthesis(modal, result, session) {
     let flipped = false;
     const draw = (finished = false) => {
       if (finished) {
-        result.innerHTML = `${summary}<div class="ct-done"><div class="ct-done-icon">✓</div><p><strong>${cards.length}</strong> cartes révisées</p></div>`;
+        result.innerHTML = `${summary}<div class="ct-done"><div class="ct-done-icon">${uiIcon("check", 26)}</div><p><strong>${cards.length}</strong> cartes révisées</p></div>`;
         api.reload?.();
         return;
       }
@@ -1488,7 +1489,7 @@ async function renderGlobalSynthesis(modal, result, session) {
     index++;
     revealed = false;
     if (index >= exercises.length) {
-      result.innerHTML = `${summary}<div class="ct-done"><div class="ct-done-icon">✓</div><p>${exercises.length} exercices terminés</p></div>`;
+      result.innerHTML = `${summary}<div class="ct-done"><div class="ct-done-icon">${uiIcon("check", 26)}</div><p>${exercises.length} exercices terminés</p></div>`;
     } else draw();
   });
   draw();
@@ -1549,7 +1550,7 @@ export function openSpacedReview(chapter) {
         list.innerHTML = renderSessionList(sessions, plan);
         try {
           await updateChapter(chapter.lesson_id, { review_plan: JSON.stringify(plan) });
-          api.toast?.(`Séance #${sessions[idx].n} terminée ✓`);
+          api.toast?.(`Séance #${sessions[idx].n} terminée `);
         } catch (e) {
           sessions[idx].done = wasDone;
           list.innerHTML = renderSessionList(sessions, plan);
@@ -1595,8 +1596,8 @@ function renderSessionList(sessions, plan) {
     <div class="ct-sess ${s.done ? "is-done" : ""}" data-sess>
       <span class="ct-sess-n">#${s.n}</span>
       <span class="ct-sess-date">${esc(s.date)}${due ? ' <em class="ct-sess-due">à faire</em>' : ""}</span>
-      ${due ? `<button class="ws-icon-btn" type="button" data-run="${i}" title="Lancer un chrono de séance">▶</button>` : ""}
-      <button class="ws-icon-btn" type="button" data-toggle="${i}" title="Marquer comme fait">${s.done ? "✓" : "○"}</button>
+      ${due ? `<button class="ws-icon-btn" type="button" data-run="${i}" title="Lancer un chrono de séance">${uiIcon("play", 13)}</button>` : ""}
+      <button class="ws-icon-btn" type="button" data-toggle="${i}" title="Marquer comme fait">${s.done ? uiIcon("check", 13) : uiIcon("square", 12)}</button>
     </div>`;
   }).join("");
 }
@@ -1620,15 +1621,15 @@ function openSessionRunner(session, minutes, onFinish) {
           <label class="ws-field"><span class="ws-field-label">Durée (minutes)</span>
             <input type="number" data-dur min="1" max="480" value="${Math.round(total / 60)}"></label>
           <div class="ct-runner-btns">
-            <button class="ws-btn ws-btn-primary" type="button" data-toggle>▶ Démarrer</button>
-            <button class="ws-btn ws-btn-ghost" type="button" data-restart>↺</button>
+            <button class="ws-btn ws-btn-primary" type="button" data-toggle>${uiIcon("play", 13)} Démarrer</button>
+            <button class="ws-btn ws-btn-ghost" type="button" data-restart>${uiIcon("rotate-ccw", 13)}</button>
           </div>
         </div>
         <p class="ct-note" data-status>Révisez le cours de votre côté — le chrono se cale sur la durée choisie.</p>
       </div>`,
     foot: `
       <button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer</button>
-      <button class="ws-btn ws-btn-primary" type="button" data-finish>Marquer comme faite ✓</button>`,
+      <button class="ws-btn ws-btn-primary" type="button" data-finish>${uiIcon("check", 13)} Marquer comme faite</button>`,
     onMount(m) {
       const timeEl = m.el.querySelector("[data-time]");
       const fill = m.el.querySelector("[data-fill]");
@@ -1642,7 +1643,7 @@ function openSessionRunner(session, minutes, onFinish) {
         fill.style.width = `${total ? ((total - left) / total) * 100 : 0}%`;
         timeEl.classList.toggle("is-low", running && left <= 60);
       };
-      const stop = () => { clearInterval(iv); iv = null; running = false; toggleBtn.textContent = "▶ Démarrer"; };
+      const stop = () => { clearInterval(iv); iv = null; running = false; toggleBtn.textContent = "Démarrer"; };
       const finish = (auto) => {
         if (finished) return;
         finished = true;
@@ -1663,7 +1664,7 @@ function openSessionRunner(session, minutes, onFinish) {
         if (running) { stop(); render(); return; }
         if (finished) return;
         running = true;
-        toggleBtn.textContent = "⏸ Pause";
+        toggleBtn.textContent = "Pause";
         iv = setInterval(tick, 1000);
       });
       m.el.querySelector("[data-restart]").addEventListener("click", () => {
@@ -1723,7 +1724,7 @@ export function openTestSimulation(chapter, resumedSession = null) {
       </div>`,
     foot: `
       <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
-      <button class="ws-btn ws-btn-primary" type="button" data-start>Lancer le test ▶</button>`,
+      <button class="ws-btn ws-btn-primary" type="button" data-start>Lancer le test</button>`,
     onMount(m) {
       m.el.querySelector("[data-start]").addEventListener("click", async (event) => {
         const notation = Math.max(1, Number(m.el.querySelector("[data-notation]").value) || 20);
@@ -1783,7 +1784,7 @@ export function openTestSimulation(chapter, resumedSession = null) {
           api.toast?.(error.message);
           if (m.el.isConnected) {
             startButton.disabled = false;
-            startButton.textContent = "Lancer le test ▶";
+            startButton.textContent = "Lancer le test";
           }
         }
       });
@@ -1875,7 +1876,7 @@ function examRowHTML(p, methods, actions) {
           <option value="">Méthode —</option>
           ${methods.map((m) => `<option value="${esc(m.method_id)}" ${String(m.method_id) === String(p.method) ? "selected" : ""}>${esc(m.name || `#${m.method_id}`)}</option>`).join("")}
         </select>
-        <button class="ws-icon-btn" type="button" data-row-del title="Retirer l'étape">✕</button>
+        <button class="ws-icon-btn" type="button" data-row-del title="Retirer l'étape">${uiIcon("x", 13)}</button>
       </div>
     </div>`;
 }
@@ -1947,7 +1948,7 @@ export function openExamPlan(chapter) {
         <div class="ct-exam-head">
           <label class="ws-field"><span class="ws-field-label">Date du contrôle</span>
             ${lumarisDateField({ id: "ct_exam_date", value: defaultDate, mode: "date", attrs: "data-exam-date" })}</label>
-          <button class="ws-btn ws-btn-ghost" type="button" data-add-row>＋ Ajouter une étape</button>
+          <button class="ws-btn ws-btn-ghost" type="button" data-add-row>+ Ajouter une étape</button>
         </div>
         <div class="ct-exam-list" data-rows>${listHtml}</div>
       </div>`,
@@ -2021,7 +2022,7 @@ function evalRowHTML(e) {
       <input type="text" class="ct-eval-title" value="${esc(e.title || "")}" placeholder="Titre (ex. Contrôle 1, Oral…)">
       <input type="text" class="ct-eval-coef" value="${esc(e.coefficient || "")}" placeholder="Coef." title="Coefficient">
       <input type="text" class="ct-eval-notes" value="${esc(e.notes || "")}" placeholder="Notes (sujet, attentes…)">
-      <button class="ws-icon-btn" type="button" data-row-del title="Supprimer l'évaluation">✕</button>
+      <button class="ws-icon-btn" type="button" data-row-del title="Supprimer l'évaluation">${uiIcon("x", 13)}</button>
     </div>`;
 }
 
@@ -2034,7 +2035,7 @@ export function openChapterEvaluations(chapter) {
       <div class="ct-evals">
         <p class="ct-note">Toutes les épreuves planifiées pour ce chapitre. La plus proche alimente « Prochain test » automatiquement.</p>
         <div class="ct-eval-list" data-rows>${evals.map(evalRowHTML).join("")}</div>
-        <button class="ws-btn ws-btn-ghost" type="button" data-add-row>＋ Ajouter une évaluation</button>
+        <button class="ws-btn ws-btn-ghost" type="button" data-add-row>+ Ajouter une évaluation</button>
       </div>`,
     foot: `
       <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
@@ -2064,7 +2065,7 @@ export function openChapterEvaluations(chapter) {
         btn.disabled = true; btn.textContent = "Enregistrement…";
         try {
           await updateChapter(chapter.lesson_id, { evaluations: JSON.stringify(list), tests_date: next });
-          api.toast?.("✓ Évaluations enregistrées");
+          api.toast?.("Évaluations enregistrées");
           m.close();
         } catch (err) {
           api.toast?.(err.message);

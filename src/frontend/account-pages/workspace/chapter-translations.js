@@ -3,6 +3,7 @@
 // API (Chrome "Google Traduction" intégrée), targeting the subject language.
 
 import { renderAiMarkup } from "./ai-markup.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -78,7 +79,7 @@ export function openChapterTranslations(chapter, { subject = null, toast = () =>
             <h2>Traductions</h2>
             <p>${esc(chapter.lesson_name || "Chapitre")}${subject?.subject_name ? ` · ${esc(subject.subject_name)}` : ""} — ${esc(langLabel)}</p>
           </div>
-          <button class="ws-icon-btn" type="button" data-close aria-label="Fermer">✕</button>
+          <button class="ws-icon-btn" type="button" data-close aria-label="Fermer">${uiIcon("x", 13)}</button>
         </header>
         <div class="ws-modal-body ws-tr-body">
           <section class="ws-tr-list">

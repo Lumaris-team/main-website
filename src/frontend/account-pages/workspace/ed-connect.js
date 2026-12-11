@@ -6,6 +6,7 @@
 // user's residential IP, and the result is POSTed to /api/ed/session/full.
 
 import { authedFetch } from "/lib/auth.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -210,7 +211,7 @@ const INSTALL_STEPS = {
   firefox: [
     "Ouvre <code>about:debugging#/runtime/this-firefox</code>",
     "Clique <strong>« Charger un module temporaire… »</strong> et choisis le fichier <code>manifest.json</code> dans <code>ed-unblock-extension/firefox</code>",
-    "⚠️ L'extension temporaire disparaît à la fermeture de Firefox — recharge-la quand nécessaire",
+    "L'extension temporaire disparaît à la fermeture de Firefox — recharge-la quand nécessaire",
     "Reviens ici et clique <strong>« Vérifier »</strong>",
   ],
   safari: [
@@ -251,14 +252,14 @@ export function openEdConnectModal({ onDone, onCancel, toast } = {}) {
     root.innerHTML = `
     <div class="ws-modal-backdrop">
       <div class="ws-modal edc-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-        <div class="ws-modal-head"><h2>${esc(title)}</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
+        <div class="ws-modal-head"><h2>${esc(title)}</h2><button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button></div>
         <div class="ws-modal-body">
           ${auto ? `
           <div class="edc-native">
             <p class="edc-lead"><strong>Extension Lumaris ED Connect détectée</strong> — connexion automatique en un clic, directement depuis ton navigateur. Identifiant + mot de passe + QCM, rien d'autre à faire :</p>
             <label>Identifiant ÉcoleDirecte <input class="edc-input" data-native-user autocomplete="username" placeholder="prenom.nom"></label>
             <label>Mot de passe ÉcoleDirecte <input class="edc-input" data-native-pass type="password" autocomplete="current-password"></label>
-            <button class="ws-btn ws-btn-primary" type="button" data-native-go>Tout connecter ▶</button>
+            <button class="ws-btn ws-btn-primary" type="button" data-native-go>Tout connecter</button>
             <p class="edc-note" data-native-status hidden></p>
             <div data-native-qcm hidden></div>
             <p class="edc-error" data-native-error hidden></p>
@@ -306,13 +307,13 @@ export function openEdRefreshModal({ onDone, toast } = {}) {
     root.innerHTML = `
     <div class="ws-modal-backdrop">
       <div class="ws-modal edc-modal" role="dialog" aria-modal="true" aria-label="Actualiser ÉcoleDirecte">
-        <div class="ws-modal-head"><h2>Actualiser ÉcoleDirecte</h2><button class="ws-icon-btn" type="button" data-close>✕</button></div>
+        <div class="ws-modal-head"><h2>Actualiser ÉcoleDirecte</h2><button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button></div>
         <div class="ws-modal-body">
           <div class="edc-native">
             <p class="edc-lead">La mise à jour automatique a échoué — connecte-toi avec ton identifiant ÉcoleDirecte pour relancer la synchronisation (notes, devoirs, emploi du temps).</p>
             <label>Identifiant ÉcoleDirecte <input class="edc-input" data-rf-user autocomplete="username" placeholder="prenom.nom"></label>
             <label>Mot de passe ÉcoleDirecte <input class="edc-input" data-rf-pass type="password" autocomplete="current-password"></label>
-            <button class="ws-btn ws-btn-primary" type="button" data-rf-go>Actualiser ▶</button>
+            <button class="ws-btn ws-btn-primary" type="button" data-rf-go>Actualiser</button>
             <p class="edc-note" data-rf-status hidden></p>
             <div data-rf-qcm hidden></div>
             <p class="edc-error" data-rf-error hidden></p>
@@ -401,7 +402,7 @@ function wireRefresh(root, close, toast) {
       if (!(data?.ok || data?.token || data?.json)) {
         throw new Error(data?.error || "Réponse ÉcoleDirecte invalide");
       }
-      toast?.("✓ ÉcoleDirecte actualisé — synchronisation lancée.");
+      toast?.("ÉcoleDirecte actualisé — synchronisation lancée.");
       close(true);
     } catch (err) {
       setStatus(null);
@@ -472,7 +473,7 @@ function wireNativeFlow(root, close, toast) {
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok || out?.error) throw new Error(out?.error || `HTTP ${res.status}`);
-      toast?.("✓ ÉcoleDirecte connecté — données synchronisées.");
+      toast?.("ÉcoleDirecte connecté — données synchronisées.");
       close(true);
     } catch (err) {
       setStatus(null);

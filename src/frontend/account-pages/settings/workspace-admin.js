@@ -1,6 +1,7 @@
 import { authedFetch } from "/lib/auth.js";
 import { attachColorPicker } from "./color-picker.js";
 import { lumarisAlert as uiAlert, lumarisConfirm as uiConfirm } from "/lib/dialog.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
 
 // Workspace settings admin — CRUD for the timetable lookup tables
 // (labels, flags, types, methods, priorities, attention levels, folders).
@@ -126,8 +127,8 @@ function renderPanel() {
           <span class="wsadmin-row-chips">${chips}</span>
         </div>
         <div class="wsadmin-row-actions">
-          <button class="ws-icon-btn" type="button" data-edit title="Modifier">✎</button>
-          <button class="ws-icon-btn" type="button" data-del title="Supprimer">✕</button>
+          <button class="ws-icon-btn" type="button" data-edit title="Modifier">${uiIcon("edit", 13)}</button>
+          <button class="ws-icon-btn" type="button" data-del title="Supprimer">${uiIcon("trash", 13)}</button>
         </div>
       </div>`;
   }).join("") : `<p class="state-msg">Aucun(e) ${esc(ent.label.toLowerCase())} pour l'instant — ajoutez-en un ci-dessous.</p>`;
