@@ -1,7 +1,7 @@
 import { authedFetch, refreshSession, showAuthOverlay } from "/lib/auth.js";
 import { renderAiMarkup } from "./ai-markup.js";
 import { initAiMath } from "./ai-math.js";
-import { openImportModal, setImportTranscriber } from "./import-lesson.js";
+import { openImportModal, setImportTranscriber, setImportCleaner } from "./import-lesson.js";
 import { openActivityRunner, setLearningApi } from "./activity-runner.js";
 import {
   setChapterApi, openCreateChooser, confirmGenerate, openReviewMenu,
@@ -105,6 +105,19 @@ async function apiLearning(action, payload = {}) {
 setLearningApi(apiLearning);
 setImportTranscriber(async (audio, mime, lang) => {
   const res = await apiLearning("transcribe", { audio, mime, lang });
+  return res?.text || "";
+});
+// Relecture IA de chaque dictée vocale : corrige les erreurs de reconnaissance
+// et remet le texte en forme — les marqueurs ^…^ / ~…~ (exposant/indice)
+// doivent être conservés à l'identique.
+setImportCleaner(async (text, ctx = {}) => {
+  const res = await apiLearning("clean-lesson", {
+    text,
+    instructions: "Transcription vocale : corrige les erreurs de reconnaissance et remets le texte en forme logique. CONSERVE intégralement et à l'identique les marqueurs ^…^ (exposant) et ~…~ (indice) — ne les supprime, ne les déplace et ne les reformule pas.",
+    source: "voice-dictation",
+    lesson_id: ctx.lesson_id || undefined,
+    subject_id: ctx.subject_id || undefined,
+  });
   return res?.text || "";
 });
 setChapterApi({
@@ -1553,20 +1566,11 @@ function renderChapterPage() {
       return ka.localeCompare(kb);
     });
 
-  const courseDays = parseCourseDays(c.body, c.session_date);
-  const hasCourse = Object.values(courseDays).some((v) => String(v ?? "").trim());
-  const courseHTML = hasCourse
+  const courseText = chapterCourseText(c);
+  const courseHTML = courseText
     ? `<div class="ws-group">
-        <div class="ws-group-head"><span>Contenu du cours</span><span class="ws-group-count">${Object.keys(courseDays).filter((k) => k !== "legacy").length || 1}</span></div>
-        <div class="ws-group-items ws-course-days">${Object.entries(courseDays)
-          .filter(([, v]) => String(v ?? "").trim())
-          .sort(([a], [b]) => a === "legacy" ? 1 : b === "legacy" ? -1 : b.localeCompare(a))
-          .map(([day, content]) => `
-            <section class="ws-course-day">
-              <h4>${day === "legacy" ? "Date de cours inconnue" : esc(new Date(`${day}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))}</h4>
-              <div class="ws-course-day-content">${renderAiMarkup(content)}</div>
-            </section>`).join("")}
-        </div>
+        <div class="ws-group-head"><span>Contenu du cours</span></div>
+        <div class="ws-group-items"><div class="ws-course-day-content ws-course-full">${renderAiMarkup(courseText)}</div></div>
       </div>`
     : "";
 
@@ -2362,6 +2366,17 @@ function activeSubtaskIds() {
   return out;
 }
 
+// Cours fusionné pour l'affichage : toutes les séances dans l'ordre
+// chronologique, sans découpage par date — « le cours » se lit d'un bloc.
+function chapterCourseText(chapter) {
+  const days = parseCourseDays(chapter.body, chapter.session_date);
+  const dated = Object.keys(days).filter(validCourseDay).sort();
+  return [...dated.map((d) => days[d]), days.legacy]
+    .map((s) => String(s ?? "").trim())
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 function chapterCourseEntries(chapter) {
   const days = parseCourseDays(chapter.body, chapter.session_date);
   const dated = Object.entries(days)
@@ -2625,11 +2640,9 @@ function openChapterCourse(chapter, { book = false } = {}) {
   const diagramAllowed = flagOn(subject?.chapters_diagram);
   const foreignLang = flagOn(subject?.is_foreign_language);
   const kindLabel = isBook ? "Lecture" : "Cours";
-  const entries = chapterCourseEntries(chapter);
-  const courseHTML = entries.length
-    ? entries.map(({ label, content }) => {
-      return `<article class="ws-course-reader-day"><h3>${esc(label)}</h3><div>${renderAiMarkup(content)}</div></article>`;
-    }).join("")
+  const courseText = chapterCourseText(chapter);
+  const courseHTML = courseText
+    ? `<article class="ws-course-reader-day"><div>${renderAiMarkup(courseText)}</div></article>`
     : isBook
       ? `<div class="ws-course-reader-empty"><h3>Lecture vide</h3><p>Importe le contenu du livre depuis les réglages du chapitre.</p></div>`
       : `<div class="ws-course-reader-empty"><h3>Aucun cours généré</h3><p>Le cours affiché ici est celui construit par l'IA à partir de tes notes importées.</p><button class="ws-btn ws-btn-primary" type="button" data-generate-course>${chapterIcon("sparkle")} Générer le cours</button></div>`;
@@ -2641,7 +2654,7 @@ function openChapterCourse(chapter, { book = false } = {}) {
         <header class="ws-modal-head">
           <div class="ws-course-reader-title">
             <h2>${esc(chapter.lesson_name || kindLabel)}</h2>
-            <p>${esc([subject?.subject_name, isBook ? "Lecture" : "", entries.length ? `${entries.length} contenu${entries.length > 1 ? "s" : ""}` : isBook ? "" : "Cours non généré"].filter(Boolean).join(" · "))}</p>
+            <p>${esc([subject?.subject_name, isBook ? "Lecture" : "", courseText ? "" : isBook ? "" : "Cours non généré"].filter(Boolean).join(" · "))}</p>
           </div>
           <button class="ws-icon-btn" type="button" data-close aria-label="Fermer ${kindLabel.toLowerCase()}">${uiIcon("x", 13)}</button>
         </header>
@@ -4295,6 +4308,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   root.querySelector("[data-import-course]")?.addEventListener("click", () => openImportModal({
     initialSessionDate: root.querySelector("#f_session_date")?.value || dayKeyOf(new Date()),
     subject: subjectOfChapter({ subject_id: values.subject_id || state.currentSubject?.subject_id }),
+    aiContext: { lesson_id: id || undefined, subject_id: values.subject_id || state.currentSubject?.subject_id || undefined },
     onImport: async (target, text, meta = {}) => {
       if (target === "body") {
         // Direct course-day import — the session date picks/creates the day.
@@ -4893,6 +4907,7 @@ function onChapterTool(tool, chapter) {
     return openImportModal({
       initialSessionDate: String(chapter.session_date || "").slice(0, 10) || dayKeyOf(new Date()),
       subject: subjectOfChapter(chapter),
+      aiContext: { lesson_id: chapter.lesson_id, subject_id: chapter.subject_id },
       onImport: (target, text, meta = {}) => {
         // Everything runs in the background — the modal closes immediately and
         // progress/success/failure is reported through toasts.

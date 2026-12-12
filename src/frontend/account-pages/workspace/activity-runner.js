@@ -320,9 +320,11 @@ const RENDERERS = {
     return { node, getAnswer: () => ({ drawing: cv.toDataURL("image/png") }) };
   },
   Flashcard(a) {
-    const node = el(`<div class="ar-flash"><div class="ar-flash-card" data-card><div class="ar-flash-face ar-flash-front">${esc(a.payload?.front || "?")}</div><div class="ar-flash-face ar-flash-back" hidden>${esc(a.payload?.back || "")}</div></div>
+    const node = el(`<div class="ar-flash"><div class="ar-flash-card" data-card><div class="ar-flash-face ar-flash-front"></div><div class="ar-flash-face ar-flash-back" hidden></div></div>
       <div class="ar-audio-btns"><button class="ws-btn ws-btn-ghost" type="button" data-flip>Retourner</button>
       <button class="ar-choice ar-tf-true" type="button">${uiIcon("check", 14)} Je savais</button><button class="ar-choice ar-tf-false" type="button">${uiIcon("x", 14)} À revoir</button></div></div>`);
+    node.querySelector(".ar-flash-front").innerHTML = renderAiMarkup(a.payload?.front || "?");
+    node.querySelector(".ar-flash-back").innerHTML = renderAiMarkup(a.payload?.back || "");
     let grade = null;
     node.querySelector("[data-flip]").addEventListener("click", () => {
       const f = node.querySelector(".ar-flash-front"), b = node.querySelector(".ar-flash-back");

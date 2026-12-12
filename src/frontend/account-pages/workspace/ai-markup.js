@@ -44,7 +44,11 @@ function renderInlineContent(value, alreadyEscaped, held) {
   // Display math first so single-$ rules never eat $$ pairs.
   html = html.replace(/\\\[([\s\S]+?)\\\]/g, (_, formula) => hold(`<span class="ws-ai-math-block">${formula}</span>`));
   html = html.replace(/\$\$([\s\S]+?)\$\$/g, (_, formula) => hold(`<span class="ws-ai-math-block">${formula}</span>`));
-  html = html.replace(/\\\((.+?)\\\)/g, (_, formula) => hold(`<span class="ws-ai-math">${formula}</span>`));
+  // L'IA mélange parfois les délimiteurs : « \(C_g$ » = \( ouvert + $ fermant.
+  // Réparer les paires courtes de contenu math avant le matching, sinon le
+  // « \( » orphelin engloutit toute la phrase jusqu'au prochain « \) ».
+  html = html.replace(/\\\(([A-Za-z0-9_^{}()[\]|=+\-*/<>,.]{1,80}?)\$/g, "\\($1\\)");
+  html = html.replace(/\\\((.{1,600}?)\\\)/g, (_, formula) => hold(`<span class="ws-ai-math">${formula}</span>`));
   html = html.replace(/\$([^$\n]+?)\$/g, (_, formula) => hold(`<span class="ws-ai-math">${formula}</span>`));
   html = html.replace(new RegExp(COLOR_SPAN.source, COLOR_SPAN.flags),
     (_, color, text) => `<span class="ws-ai-color-${color.toLowerCase()}">${renderInlineContent(text, true, held)}</span>`);
@@ -56,6 +60,9 @@ function renderInlineContent(value, alreadyEscaped, held) {
   // Exposant ^…^ / indice ~…~ — après ~~ pour ne pas manger les <del>.
   html = html.replace(/\^([^\n^]+)\^/g, "<sup>$1</sup>");
   html = html.replace(/~([^~\n]+)~/g, "<sub>$1</sub>");
+  // Délimiteurs math non appariés (ex. « \( » et « \) » répartis sur des
+  // cellules de tableau distinctes) : retirer le backslash orphelin.
+  html = html.replace(/\\([()])/g, "$1");
   return html;
 }
 
@@ -228,6 +235,56 @@ function renderBlock(block, specials) {
   return `<p>${lines.map(renderInline).join("<br>")}</p>`;
 }
 
+// :::type encadrés — parseur ligne par ligne (remplace l'ancienne regex qui
+// cassait sur les boîtes imbriquées ou collées à du texte). Les boîtes
+// imbriquées restent dans le contenu interne et sont rendues récursivement
+// par renderBox → renderBlocks. Les ::: orphelins (sans ouverture) sont
+// ignorés — ce ne sont jamais du contenu légitime.
+function extractBoxes(src, specials) {
+  const isOpen = (l) => {
+    const m = l.trim().match(/^:::[ \t]*([A-Za-zÀ-ÿ]+)[ \t]*$/);
+    return m ? m[1] : null;
+  };
+  const isClose = (l) => /^[ \t]*:::[ \t]*$/.test(l);
+  const lines = String(src).split("\n");
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const type = isOpen(lines[i]);
+    if (!type) {
+      if (!isClose(lines[i])) out.push(lines[i]);
+      i++;
+      continue;
+    }
+    // On scanne d'abord jusqu'au ::: fermant naturel (profondeur gérée pour
+    // l'imbrication). Si la boîte n'est jamais fermée, on la clot à la
+    // première frontière de section (titre #… ou filet ---) rencontrée, sinon
+    // en fin de document — le marqueur ::: ne doit jamais rester visible.
+    const isBoundary = (l) => {
+      const t = l.trim();
+      return /^#{1,6}\s/.test(t) || /^\s{0,3}((-[ \t]*){3,}|(\*[ \t]*){3,}|(_[ \t]*){3,})\s*$/.test(l);
+    };
+    let depth = 1, j = i + 1, boundary = -1;
+    while (j < lines.length && depth > 0) {
+      if (boundary < 0 && isBoundary(lines[j])) boundary = j;
+      if (isOpen(lines[j])) depth++;
+      else if (isClose(lines[j])) depth--;
+      j++;
+    }
+    let end, next;
+    if (depth === 0) { end = j - 1; next = j; }        // ::: naturel consommé
+    else if (boundary >= 0) { end = boundary; next = boundary; } // clôture implicite
+    else { end = lines.length; next = lines.length; }  // fin de document
+    const inner = lines.slice(i + 1, end);
+    const idx = specials.length;
+    specials.push("");
+    specials[idx] = renderBox(type, inner.join("\n").replace(/^\n+|\n+$/g, ""), specials);
+    out.push("", `${TOKEN_START}${idx}${TOKEN_END}`, "");
+    i = next;
+  }
+  return out.join("\n");
+}
+
 function renderBlocks(source, specials) {
   let prepared = String(source ?? "").replace(/\r\n?/g, "\n").trim();
   if (!prepared) return "";
@@ -239,14 +296,8 @@ function renderBlocks(source, specials) {
     return `\n\n${token}\n\n`;
   });
 
-  // 2. :::type encadrés — inner content rendered recursively (shared specials
-  //    keep code/math tokens valid at any depth).
-  prepared = prepared.replace(/(?:^|\n)[ \t]*:::[ \t]*([A-Za-zÀ-ÿ]+)[ \t]*\n([\s\S]*?)\n[ \t]*:::[ \t]*(?=\n|$)/g,
-    (_, type, inner, offset) => {
-      const token = `${TOKEN_START}${specials.length}${TOKEN_END}`;
-      specials.push(renderBox(type, inner, specials));
-      return `${offset === 0 ? "" : "\n"}\n${token}\n`;
-    });
+  // 2. :::type encadrés — line parser, nesting-safe.
+  prepared = extractBoxes(prepared, specials);
 
   // 3. Blocks.
   return prepared.split(/\n{2,}/).map((block) => {

@@ -244,7 +244,7 @@ function quadFromNorm(corners, w, h) {
 
 // ================= Modal shell =================
 
-export function openImportModal({ onImport, initialTab = "text", initialSessionDate = "", subject = null }) {
+export function openImportModal({ onImport, initialTab = "text", initialSessionDate = "", subject = null, aiContext = null }) {
   const root = document.createElement("div");
   root.className = "ws-modal-root il-root";
   root.innerHTML = `
@@ -350,7 +350,7 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
     activeTab = name;
     body.innerHTML = "";
     root.querySelectorAll(".il-tabs .ws-seg").forEach((b) => b.dataset.active = b.dataset.tab === name ? "true" : "false");
-    const res = tabs[name](body, makeSetText(name), { subject });
+    const res = tabs[name](body, makeSetText(name), { subject, aiContext });
     // Restore this tab's previous text into its fresh preview.
     const pv = body.querySelector("[data-preview]");
     if (pv && saved.trim()) {
@@ -433,6 +433,20 @@ async function renderPDF(body, setText) {
 let transcribeAudio = null;
 export function setImportTranscriber(fn) { transcribeAudio = fn; }
 
+// Injected by script.js — nettoie une dictée vocale via /api/learning/clean-lesson
+// (correction de la reconnaissance + remise en forme). Signature : (text, ctx).
+let importCleaner = null;
+export function setImportCleaner(fn) { importCleaner = fn; }
+
+async function cleanVoiceText(text, ctx) {
+  const raw = String(text || "");
+  if (!importCleaner || !raw.trim()) return raw;
+  try {
+    const cleaned = await importCleaner(raw, ctx || {});
+    return String(cleaned || "").trim() ? cleaned : raw;
+  } catch { return raw; }
+}
+
 function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -452,7 +466,7 @@ const SPEECH_LOCALES = {
   ur: "ur-PK", la: "la", eo: "eo",
 };
 
-function renderVoice(body, setText, { subject = null } = {}) {
+function renderVoice(body, setText, { subject = null, aiContext = null } = {}) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canRecord = typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
   if (!SR && !(canRecord && transcribeAudio)) {
@@ -485,7 +499,10 @@ function renderVoice(body, setText, { subject = null } = {}) {
   const btn = body.querySelector("#ilRec");
   const status = body.querySelector("[data-status]");
   const preview = body.querySelector("[data-preview]");
-  let rec = null, listening = false, finalText = "";
+  let rec = null, listening = false;
+  // committed = texte déjà validé dans l'aperçu ; pendingRaw = dictée brute
+  // pas encore passée à la relecture IA (à chaque arrêt d'enregistrement).
+  let committed = "", pendingRaw = "", interim = "";
   // Bouton exposant/indice maintenu pendant la dictée : "^" ou "~" —
   // chaque segment final reconnu est enveloppé dans les marqueurs.
   let holdFmt = null;
@@ -506,7 +523,12 @@ function renderVoice(body, setText, { subject = null } = {}) {
     dictationLang = b.dataset.dlang || "fr";
     body.querySelectorAll("[data-dlang]").forEach((x) => { x.dataset.active = x === b ? "true" : "false"; });
   }));
-  preview.addEventListener("input", () => { finalText = preview.value; setText(preview.value); });
+  // Saisie manuelle = l'utilisateur prend la main : on fige le contenu.
+  preview.addEventListener("input", () => {
+    committed = preview.value;
+    pendingRaw = "";
+    setText(preview.value);
+  });
 
   // Fallback for browsers without Web Speech API (Firefox, Safari, Opera…):
   // MediaRecorder captures the audio, then the backend transcribes it
@@ -547,6 +569,10 @@ function renderVoice(body, setText, { subject = null } = {}) {
           try {
             const b64 = await blobToBase64(blob);
             let text = (await transcribeAudio(b64, blob.type || "audio/webm", dictationLang)) || "";
+            if (text.trim()) {
+              status.textContent = "Relecture IA du texte dicté…";
+              text = await cleanVoiceText(text, aiContext);
+            }
             if (text.trim() && wrapAtStop) text = `${wrapAtStop}${text.trim()}${wrapAtStop}`;
             if (text?.trim()) {
               preview.value = preview.value.trim() ? `${preview.value.replace(/\s+$/, "")}\n\n${text.trim()}` : text.trim();
@@ -588,22 +614,45 @@ function renderVoice(body, setText, { subject = null } = {}) {
     rec.continuous = true;
     rec.interimResults = true;
     rec.onresult = (e) => {
-      let interim = "";
+      interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const t = e.results[i][0].transcript;
         if (e.results[i].isFinal) {
           const seg = t.trim();
           const m = holdFmt ? FMT_MARKERS[holdFmt] : null;
-          finalText += (m && seg ? `${m[0]}${seg}${m[1]}` : t) + " ";
+          pendingRaw += (m && seg ? `${m[0]}${seg}${m[1]}` : t) + " ";
         } else interim += t;
       }
-      preview.value = (finalText + interim).trim();
+      const base = committed.trim() ? `${committed.replace(/\s+$/, "")}\n\n` : "";
+      preview.value = (base + pendingRaw + interim).trim();
       setText(preview.value);
     };
-    rec.onend = () => { listening = false; btn.innerHTML = "● Commencer l'enregistrement"; status.textContent = "Arrêté."; };
+    rec.onend = () => {
+      listening = false;
+      btn.innerHTML = "● Commencer l'enregistrement";
+      // Relecture IA de la dictée qui vient de s'arrêter — corrige les
+      // erreurs de reconnaissance et remet le texte en forme.
+      const raw = pendingRaw;
+      pendingRaw = ""; interim = "";
+      if (!raw.trim()) { status.textContent = "Arrêté."; return; }
+      status.textContent = "Relecture IA du texte dicté…";
+      cleanVoiceText(raw, aiContext).then((cleaned) => {
+        const add = String(cleaned || "").trim();
+        committed = add
+          ? `${committed.trim() ? `${committed.replace(/\s+$/, "")}\n\n` : ""}${add}`
+          : committed;
+        preview.value = committed;
+        setText(preview.value);
+        status.textContent = add ? "Dictée corrigée — modifiez puis importez." : "Aucune parole détectée — réessayez.";
+      });
+    };
     rec.onerror = (e) => { status.textContent = `Erreur : ${e.error}`; };
     rec.start();
     listening = true;
+    // Le preview peut contenir du texte restauré d'un onglet précédent —
+    // on le fige comme « déjà validé » avant d'écouter.
+    committed = preview.value;
+    pendingRaw = ""; interim = "";
     btn.innerHTML = "■ Arrêter";
     status.textContent = "Écoute… parlez maintenant.";
   });

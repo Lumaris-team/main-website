@@ -59,9 +59,10 @@ function openVisualModal({ title, body, wide = true }) {
 
 // ---------- mind map ----------
 
-const MM_SLOT_W = 210;
+const MM_SLOT_W = 240;
 const MM_LEVEL_H = 150;
 const MM_NODE_W = 190;
+const MM_ROW_GAP = 56; // espace vertical entre rangs — laisse la place aux courbes
 
 function mmNodeColor(n) { return colorOf(n?.color, n?.type === "root" ? "#8cecff" : "#7a7cff"); }
 
@@ -188,37 +189,70 @@ export function mindMapSVG(spec) {
     </div>`;
 }
 
+// Repositionne chaque rang (profondeur) selon la hauteur RÉELLE de ses nœuds :
+// un nœud avec beaucoup de texte ne doit plus chevaucher le rang en dessous.
+// Retourne la hauteur totale du canvas.
+function layoutMindMapRows(canvas) {
+  const rows = new Map(); // depth -> { maxH, els:[{el, path}] }
+  canvas.querySelectorAll(".cv-mm-node").forEach((el) => {
+    const depth = (el.dataset.path.match(/\./g) || []).length;
+    const h = el.offsetHeight || 60;
+    if (!rows.has(depth)) rows.set(depth, { maxH: 0, els: [] });
+    const row = rows.get(depth);
+    row.maxH = Math.max(row.maxH, h);
+    row.els.push(el);
+  });
+  const depths = [...rows.keys()].sort((a, b) => a - b);
+  let y = 12;
+  for (const d of depths) {
+    const row = rows.get(d);
+    row.els.forEach((el) => { el.style.top = `${y}px`; });
+    y += row.maxH + MM_ROW_GAP;
+  }
+  return Math.max(y - MM_ROW_GAP + 12, 60);
+}
+
 // Draw connectors once nodes are laid out (called after insertion).
 export function drawMindMapEdges(container) {
   container.querySelectorAll(".cv-mm-canvas").forEach((canvas) => {
     const svg = canvas.querySelector(".cv-mm-edges");
     const dataEl = canvas.querySelector(".cv-mm-data");
     if (!svg || !dataEl) return;
-    let data;
-    try { data = JSON.parse(dataEl.textContent); } catch { return; }
-    const nodeEl = (path) => canvas.querySelector(`[data-path="${path}"]`);
-    const anchor = (el, side) => {
-      const r = el.getBoundingClientRect();
-      const c = canvas.getBoundingClientRect();
-      const x = r.left - c.left + r.width / 2;
-      const y = side === "top" ? r.top - c.top : r.bottom - c.top;
-      return { x, y };
-    };
-    const paths = [];
-    for (const e of data.edges || []) {
-      const a = nodeEl(e.from), b = nodeEl(e.to);
-      if (!a || !b) continue;
-      const pa = anchor(a, "bottom"), pb = anchor(b, "top");
-      const my = (pa.y + pb.y) / 2;
-      const d = `M ${pa.x} ${pa.y} C ${pa.x} ${my}, ${pb.x} ${my}, ${pb.x} ${pb.y}`;
-      const isLink = e.kind === "link";
-      paths.push(`<path d="${d}" class="cv-mm-edge ${isLink ? "is-link" : ""}" marker-end="url(#cvArrow${isLink ? "L" : ""})" ${e.arrow === "back" || e.arrow === "both" ? `marker-start="url(#cvArrowB${isLink ? "L" : ""})"` : ""}/>`);
-      if (isLink && e.label) {
-        const mx = (pa.x + pb.x) / 2, myy = (pa.y + pb.y) / 2 - 8;
-        paths.push(`<text x="${mx}" y="${myy}" class="cv-mm-edge-label" text-anchor="middle">${esc(e.label)}</text>`);
+
+    const paint = () => {
+      // Hauteurs réelles → anti-chevauchement vertical, puis canvas redimensionné.
+      const totalH = layoutMindMapRows(canvas);
+      canvas.style.height = `${totalH}px`;
+      svg.setAttribute("height", String(totalH));
+      const W = canvas.offsetWidth || Number(svg.getAttribute("width")) || 800;
+      svg.setAttribute("width", String(W));
+      canvas.style.width = `${W}px`;
+
+      let data;
+      try { data = JSON.parse(dataEl.textContent); } catch { return; }
+      const nodeEl = (path) => canvas.querySelector(`[data-path="${path}"]`);
+      const anchor = (el, side) => {
+        const r = el.getBoundingClientRect();
+        const c = canvas.getBoundingClientRect();
+        const x = r.left - c.left + r.width / 2;
+        const y = side === "top" ? r.top - c.top : r.bottom - c.top;
+        return { x, y };
+      };
+      const paths = [];
+      for (const e of data.edges || []) {
+        const a = nodeEl(e.from), b = nodeEl(e.to);
+        if (!a || !b) continue;
+        const pa = anchor(a, "bottom"), pb = anchor(b, "top");
+        const my = (pa.y + pb.y) / 2;
+        const d = `M ${pa.x} ${pa.y} C ${pa.x} ${my}, ${pb.x} ${my}, ${pb.x} ${pb.y}`;
+        const isLink = e.kind === "link";
+        paths.push(`<path d="${d}" class="cv-mm-edge ${isLink ? "is-link" : ""}" marker-end="url(#cvArrow${isLink ? "L" : ""})" ${e.arrow === "back" || e.arrow === "both" ? `marker-start="url(#cvArrowB${isLink ? "L" : ""})"` : ""}/>`);
+        if (isLink && e.label) {
+          const mx = (pa.x + pb.x) / 2, myy = (pa.y + pb.y) / 2 - 8;
+          paths.push(`<text x="${mx}" y="${myy}" class="cv-mm-edge-label" text-anchor="middle">${esc(e.label)}</text>`);
+        }
       }
-    }
-    svg.innerHTML = `
+      svg.innerHTML = `
       <defs>
         <marker id="cvArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8cecff" opacity=".8"/></marker>
         <marker id="cvArrowB" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0L0 5L10 10z" fill="#a78bfa" opacity=".8"/></marker>
@@ -226,6 +260,22 @@ export function drawMindMapEdges(container) {
         <marker id="cvArrowBL" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0L0 5L10 10z" fill="#fb923c" opacity=".8"/></marker>
       </defs>
       ${paths.join("")}`;
+    };
+
+    paint();
+
+    // KaTeX / polices changent la hauteur des nœuds après le premier rendu :
+    // on re-mesure et re-dessine les traits à chaque resize (debounce rAF).
+    if (!canvas.dataset.mmObserved && typeof ResizeObserver !== "undefined") {
+      canvas.dataset.mmObserved = "1";
+      let raf = 0;
+      const ro = new ResizeObserver(() => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(() => { if (canvas.isConnected) paint(); });
+      });
+      canvas.querySelectorAll(".cv-mm-node").forEach((n) => ro.observe(n));
+      canvas.addEventListener("DOMNodeRemoved", () => ro.disconnect(), { once: true });
+    }
   });
 }
 
@@ -237,6 +287,9 @@ export function openMindMap(chapter) {
     body: `<div class="cv-scroll"><div class="cv-mm-wrap">${mindMapSVG(spec)}</div></div>`,
   });
   requestAnimationFrame(() => drawMindMapEdges(m.el));
+  // Les nœuds ont une animation d'entrée (delai jusqu'à ~1,3 s) : un second
+  // passage replace les ancres une fois les nœuds stabilisés.
+  setTimeout(() => { if (m.el.isConnected) drawMindMapEdges(m.el); }, 1400);
 }
 
 // ---------- animated diagram ----------
