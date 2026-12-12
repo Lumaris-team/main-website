@@ -3428,6 +3428,7 @@ a.ws-linkchip:hover {
 .cv-mm-edge-label { font: 600 .68rem 'DM Sans', sans-serif; fill: #fb923c; }
 .cv-mm-node {
   position: absolute; box-sizing: border-box;
+  translate: -50% -50%; /* left/top = centre du nœud (layout radial) */
   background: color-mix(in srgb, var(--c) 10%, #0b0f1a);
   border-radius: 12px; padding: 8px 10px;
   box-shadow: 0 4px 18px rgba(0,0,0,.35);

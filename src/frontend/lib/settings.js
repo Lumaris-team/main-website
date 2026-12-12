@@ -106,34 +106,17 @@ export function saveSettings(settings) {
   return normalized;
 }
 
-// Palette clair/sombre des variables CSS du site — injectée une fois dans
-// <head> ; les règles [data-theme] priment sur les :root des pages grâce à
-// une spécificité d'attribut égale mais une feuille chargée après.
-function ensureThemeStylesheet() {
-  if (document.getElementById("lumaris-theme-css")) return;
-  const link = document.createElement("link");
-  link.id = "lumaris-theme-css";
-  link.rel = "stylesheet";
-  link.href = "/lib/theme.css";
-  document.head.appendChild(link);
-}
-
 export function applyThemeSettings(settings) {
   const normalized = normalizeSettings(settings);
-  ensureThemeStylesheet();
   const body = document.body;
   const root = document.documentElement;
-
-  // Mode clair/sombre — le reste du thème lit [data-theme] dans theme.css.
-  root.dataset.theme = normalized.themeMode;
-  root.style.colorScheme = normalized.themeMode;
 
   const background =
     normalized.backgroundType === "solid"
       ? normalized.solidColor
       : normalized.gradientStyle === "radial"
-      ? `radial-gradient(circle at center, ${normalized.color1} 0%, ${normalized.color3} 50%, ${normalized.color2} 100%)`
-      : `linear-gradient(${normalized.gradientOrientation}, ${normalized.color1} 0%, ${normalized.color3} 50%, ${normalized.color2} 100%)`;
+      ? `radial-gradient(circle at center, ${normalized.color1} 0%, ${normalized.color2} 50%, ${normalized.color3} 100%)`
+      : `linear-gradient(${normalized.gradientOrientation}, ${normalized.color1} 0%, ${normalized.color2} 50%, ${normalized.color3} 100%)`;
 
   // Fond TOTAL ET GLOBAL : peint sur <html> (le canvas), qui propage à tout
   // le viewport + overscroll. body reste transparent pour ne jamais dessiner
@@ -240,6 +223,27 @@ export async function saveRawRemoteSettings(backendMap) {
   } catch (error) {
     console.warn("Unable to save raw remote settings:", error);
     return null;
+  }
+}
+
+// Défauts d'usine pour les réinitialisations : themeMode choisit la colonne
+// backend à lire (default_light / default_dark) — il ne repeint plus rien.
+export async function fetchDefaultSettings(themeMode) {
+  const fallback = defaultSettings();
+  try {
+    const meta = await fetchRemoteSettingMeta();
+    if (!meta || typeof meta !== "object") return fallback;
+    const column = themeMode === "light" ? "default_light" : "default_dark";
+    const next = { ...fallback };
+    for (const [fk, bk] of Object.entries(BACKEND_KEY)) {
+      const entry = meta[bk];
+      const v = entry && typeof entry === "object" ? entry[column] : null;
+      if (v === undefined || v === null || v === "") continue;
+      next[FRONTEND_KEY[bk]] = fk === "fontSize" ? Number(v) : String(v);
+    }
+    return normalizeSettings(next);
+  } catch {
+    return fallback;
   }
 }
 
