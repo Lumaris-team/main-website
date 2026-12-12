@@ -2650,6 +2650,7 @@ function openChapterCourse(chapter, { book = false } = {}) {
           <span>${isBook ? "Lecture du livre" : "Lecture du cours"}</span>
           <span class="ws-course-reader-actions">
             <button class="ws-btn ws-btn-ghost" type="button" data-mindmap>Carte mentale</button>
+            ${isBook ? "" : `<button class="ws-btn ws-btn-ghost" type="button" data-editai title="Décris la modification — l'IA réécrit uniquement le nécessaire (cours, texte importé, flashcards)">Modifier avec l'IA</button>`}
             ${diagramAllowed ? `<button class="ws-btn ws-btn-ghost" type="button" data-diagram>Schéma</button>` : ""}
             ${foreignLang ? `<button class="ws-btn ws-btn-ghost" type="button" data-translations>Traductions</button>` : ""}
             ${hasLexicon(chapter) ? `<button class="ws-btn ws-btn-ghost" type="button" data-definitions>Lexique (${chapterLexicon(chapter).total})</button>` : ""}
@@ -2666,6 +2667,7 @@ function openChapterCourse(chapter, { book = false } = {}) {
   });
   root.querySelector("[data-generate-course]")?.addEventListener("click", () => onChapterTool("course", chapter));
   root.querySelector("[data-mindmap]")?.addEventListener("click", () => openMindMap(chapter));
+  root.querySelector("[data-editai]")?.addEventListener("click", () => openEditCourseModal(chapter));
   root.querySelector("[data-diagram]")?.addEventListener("click", () => openChapterDiagram(chapter));
   root.querySelector("[data-translations]")?.addEventListener("click", () =>
     openChapterTranslations(chapter, { subject, toast }));
@@ -4588,9 +4590,9 @@ function openSubjectTemplatesModal(subject) {
           </div>
           <div class="ws-modal-body">
             ${templates.length ? templates.map((t, i) => `
-              <div class="ws-group" style="margin-bottom:10px">
-                <div class="ws-group-head">
-                  <input type="text" class="tt-name" data-tt-name="${i}" value="${esc(t.name)}" placeholder="Nom du template">
+              <div class="ws-group ws-tpl" style="margin-bottom:10px">
+                <div class="ws-tpl-head">
+                  <input type="text" class="ws-tpl-name tt-name" data-tt-name="${i}" value="${esc(t.name)}" placeholder="Nom du template">
                   <span class="ws-group-count">${t.items?.length || 0} étape${(t.items?.length || 0) > 1 ? "s" : ""}</span>
                 </div>
                 <div class="ws-tools" style="gap:6px">
@@ -4948,7 +4950,7 @@ function onChapterTool(tool, chapter) {
       confirmLabel: "Générer le cours",
       onGo: async () => {
         const opts = await askKeyConcepts();
-        await runCourseGeneration(lessonId, opts?.concepts || "", opts?.withDiagram !== false);
+        await runCourseGeneration(lessonId, opts?.concepts || "", opts?.withDiagram !== false, opts?.instructions || "");
       },
     });
   }
@@ -5078,6 +5080,9 @@ function askKeyConcepts() {
           <div class="ws-modal-body">
             <p class="cd-hint" style="margin-bottom:12px">Notions que tu veux absolument voir traitées en priorité dans le cours (séparées par des virgules ou des retours à la ligne). Laisse vide pour tout couvrir équitablement.</p>
             <textarea class="cd-concepts" rows="4" placeholder="ex. mitose, adn polymérase, réplication semi-conservative…"></textarea>
+            <label class="ws-field ws-field-wide" style="margin-top:12px"><span class="ws-field-label">Remarque pour l'IA <span style="font-weight:400;color:var(--muted)">(optionnel — le cours est entièrement régénéré en tenant compte de cette consigne)</span></span>
+              <textarea class="cd-instructions" rows="3" placeholder="ex. refais le cours avec plus d'exemples concrets ; ajoute une partie sur les expériences ; vulgarise pour un niveau 3e…"></textarea>
+            </label>
             <label class="ws-check" style="margin-top:12px; gap:10px; align-items:center">
               <input type="checkbox" class="cd-withdiagram" checked>
               <span class="ws-check-ui"></span>
@@ -5091,20 +5096,21 @@ function askKeyConcepts() {
         </div>
       </div>`;
     const close = (value) => { root.hidden = true; root.innerHTML = ""; resolve(value); };
-    const skip = () => close({ concepts: "", withDiagram: true });
+    const skip = () => close({ concepts: "", withDiagram: true, instructions: "" });
     root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", skip));
     root.querySelector("[data-skip]")?.addEventListener("click", skip);
     root.querySelector("[data-go]")?.addEventListener("click", () => {
       close({
         concepts: root.querySelector(".cd-concepts")?.value || "",
         withDiagram: root.querySelector(".cd-withdiagram")?.checked !== false,
+        instructions: root.querySelector(".cd-instructions")?.value || "",
       });
     });
     root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(""); });
   });
 }
 
-async function runCourseGeneration(lessonId, keyConcepts = "", withDiagram = true) {
+async function runCourseGeneration(lessonId, keyConcepts = "", withDiagram = true, instructions = "") {
   const modal = openGenModal("Génération du cours…");
   try {
     // Resume an unfinished job if one exists
@@ -5121,6 +5127,7 @@ async function runCourseGeneration(lessonId, keyConcepts = "", withDiagram = tru
         lesson_id: lessonId,
         with_diagram: withDiagram !== false,
         ...(String(keyConcepts || "").trim() ? { key_concepts: String(keyConcepts).trim() } : {}),
+        ...(String(instructions || "").trim() ? { instructions: String(instructions).trim() } : {}),
       });
       jobId = plan.job_id; outline = plan.outline; done = outline.map(() => false);
     }

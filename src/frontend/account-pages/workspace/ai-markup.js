@@ -53,6 +53,9 @@ function renderInlineContent(value, alreadyEscaped, held) {
   html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   html = html.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
   html = html.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+  // Exposant ^…^ / indice ~…~ — après ~~ pour ne pas manger les <del>.
+  html = html.replace(/\^([^\n^]+)\^/g, "<sup>$1</sup>");
+  html = html.replace(/~([^~\n]+)~/g, "<sub>$1</sub>");
   return html;
 }
 

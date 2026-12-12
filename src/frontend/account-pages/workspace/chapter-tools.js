@@ -776,14 +776,14 @@ export function openEditCourseModal(chapter) {
     title: `Retoucher le cours — ${chapter.lesson_name || "chapitre"}`,
     wide: true,
     body: `
-      <p class="ct-note">Explique le problème ou la modification souhaitée. L'IA réécrit <strong>uniquement le nécessaire</strong> — tout le reste du cours est conservé tel quel. Elle vérifie aussi si les flashcards sont impactées.</p>
+      <p class="ct-note">Explique le problème ou la modification souhaitée — y compris sur le <strong>texte importé</strong> (notes, vocal, PDF). L'IA réécrit <strong>uniquement le nécessaire</strong> — tout le reste du cours est conservé tel quel. Elle vérifie aussi si les flashcards sont impactées.</p>
       <label class="ws-field ws-field-wide"><span class="ws-field-label">Problème / modification souhaitée</span>
         <textarea data-instruction rows="5" placeholder="ex. La section sur les dérivées contient une erreur à la formule 3, il faut la corriger ; ou : ajoute un exemple concret sur…"></textarea>
       </label>
       <div class="ws-field"><span class="ws-field-label">Éléments modifiables</span>
         <div class="ct-edit-targets">
           <label class="ct-edit-target"><input type="checkbox" data-target="body" ${hasBody ? "checked" : ""} ${hasBody ? "" : "disabled"}> Cours généré</label>
-          <label class="ct-edit-target"><input type="checkbox" data-target="raw_lessons" ${hasRaw ? "checked" : ""} ${hasRaw ? "" : "disabled"}> Texte brut de la leçon</label>
+          <label class="ct-edit-target"><input type="checkbox" data-target="raw_lessons" ${hasRaw ? "checked" : ""} ${hasRaw ? "" : "disabled"}> Texte importé (notes brutes)</label>
           <label class="ct-edit-target"><input type="checkbox" data-target="flashcards" checked> Flashcards (si concernées)</label>
         </div>
         ${!hasBody && !hasRaw ? '<p class="ct-note">Ce chapitre ne contient encore ni cours ni texte brut — importe d\'abord une leçon.</p>' : ""}

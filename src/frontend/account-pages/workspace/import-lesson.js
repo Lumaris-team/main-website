@@ -118,6 +118,63 @@ async function ocrRecognize(source, langs = "fra+eng") {
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+// ---------- Exposant / indice ----------
+// Syntaxe : ^texte^ = exposant, ~texte~ = indice (rendu <sup>/<sub> par
+// ai-markup.js). Boutons « maintenir » pour la dictée, « clic » pour
+// envelopper la sélection du textarea.
+const FMT_MARKERS = { sup: ["^", "^"], sub: ["~", "~"] };
+
+function fmtBarHTML() {
+  return `
+    <div class="il-fmt">
+      <button type="button" class="ws-btn ws-btn-ghost il-fmt-btn" data-fmt="sup"
+        title="Exposant — sélectionne du texte puis clique, ou maintiens le bouton pendant la dictée">x²</button>
+      <button type="button" class="ws-btn ws-btn-ghost il-fmt-btn" data-fmt="sub"
+        title="Indice — sélectionne du texte puis clique, ou maintiens le bouton pendant la dictée">x₂</button>
+      <span class="il-hint">Exposant <code>^…^</code> · indice <code>~…~</code></span>
+    </div>`;
+}
+
+function wrapSelectionIn(el, open, close) {
+  if (!el) return;
+  const s = el.selectionStart ?? el.value.length;
+  const e = el.selectionEnd ?? el.value.length;
+  if (e > s) {
+    el.setRangeText(`${open}${el.value.slice(s, e)}${close}`, s, e, "select");
+  } else {
+    el.setRangeText(`${open}${close}`, s, s, "end");
+  }
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+// onHold("sup"|"sub"|null) : appelé au pointerdown/up — la dictée enveloppe
+// le texte prononcé pendant que le bouton est maintenu.
+function attachFmtBar(root, preview, { onHold } = {}) {
+  root.querySelectorAll(".il-fmt-btn").forEach((b) => {
+    const [open, close] = FMT_MARKERS[b.dataset.fmt] || ["", ""];
+    let holding = false, downAt = 0;
+    const endHold = () => {
+      if (!holding) return;
+      holding = false;
+      b.classList.remove("is-held");
+      onHold?.(null);
+    };
+    b.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      holding = true; downAt = Date.now();
+      b.classList.add("is-held");
+      try { b.setPointerCapture(e.pointerId); } catch {}
+      onHold?.(b.dataset.fmt);
+    });
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach((ev) => b.addEventListener(ev, endHold));
+    b.addEventListener("click", () => {
+      // Appui long = dictée ; tap court = envelopper la sélection.
+      if (Date.now() - downAt > 400) return;
+      wrapSelectionIn(preview, open, close);
+    });
+  });
+}
+
 // ================= Perspective warp (mesh approximation) =================
 
 // Bilinear interpolation inside the source quad defined by 4 corners [TL,TR,BR,BL]
@@ -314,9 +371,12 @@ function previewArea(body) {
   body.innerHTML = `
     <div class="il-preview-wrap">
       <div class="il-status" data-status>Prêt.</div>
+      ${fmtBarHTML()}
       <textarea class="il-preview" data-preview rows="12" placeholder="Le texte extrait apparaîtra ici — vous pouvez le modifier avant l'import."></textarea>
     </div>`;
-  return { status: body.querySelector("[data-status]"), preview: body.querySelector("[data-preview]") };
+  const preview = body.querySelector("[data-preview]");
+  attachFmtBar(body, preview);
+  return { status: body.querySelector("[data-status]"), preview };
 }
 
 // ---------- PDF ----------
@@ -419,12 +479,27 @@ function renderVoice(body, setText, { subject = null } = {}) {
     </div>
     <div class="il-preview-wrap">
       <div class="il-status" data-status>En attente.</div>
+      ${fmtBarHTML()}
       <textarea class="il-preview" data-preview rows="12" placeholder="Votre transcription apparaîtra ici…"></textarea>
     </div>`;
   const btn = body.querySelector("#ilRec");
   const status = body.querySelector("[data-status]");
   const preview = body.querySelector("[data-preview]");
   let rec = null, listening = false, finalText = "";
+  // Bouton exposant/indice maintenu pendant la dictée : "^" ou "~" —
+  // chaque segment final reconnu est enveloppé dans les marqueurs.
+  let holdFmt = null;
+  // Mode serveur (MediaRecorder→Whisper) : le texte arrive en un bloc à
+  // l'arrêt — on mémorise si le bouton était maintenu pendant l'enregistrement.
+  let recHoldFmt = null;
+  attachFmtBar(body, preview, {
+    onHold: (f) => {
+      holdFmt = f;
+      if (!f) return;
+      if (listening) recHoldFmt = FMT_MARKERS[f][0];
+      status.textContent = `Mode ${f === "sup" ? "exposant" : "indice"} — ${f === "sup" ? "^…^" : "~…~"} sur le texte dicté.`;
+    },
+  });
   // Dictation language: "fr" or the subject's ISO-639-1 code.
   let dictationLang = "fr";
   body.querySelectorAll("[data-dlang]").forEach((b) => b.addEventListener("click", () => {
@@ -462,6 +537,8 @@ function renderVoice(body, setText, { subject = null } = {}) {
           stream = null;
           listening = false;
           btn.innerHTML = "● Commencer l'enregistrement";
+          const wrapAtStop = recHoldFmt;
+          recHoldFmt = null;
           const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
           mr = null;
           if (!blob.size) { status.textContent = "Aucun audio capturé."; return; }
@@ -469,7 +546,8 @@ function renderVoice(body, setText, { subject = null } = {}) {
           btn.disabled = true;
           try {
             const b64 = await blobToBase64(blob);
-            const text = await transcribeAudio(b64, blob.type || "audio/webm", dictationLang);
+            let text = (await transcribeAudio(b64, blob.type || "audio/webm", dictationLang)) || "";
+            if (text.trim() && wrapAtStop) text = `${wrapAtStop}${text.trim()}${wrapAtStop}`;
             if (text?.trim()) {
               preview.value = preview.value.trim() ? `${preview.value.replace(/\s+$/, "")}\n\n${text.trim()}` : text.trim();
               setText(preview.value);
@@ -485,6 +563,7 @@ function renderVoice(body, setText, { subject = null } = {}) {
         };
         mr.start(250);
         listening = true;
+        recHoldFmt = holdFmt ? FMT_MARKERS[holdFmt][0] : null;
         seconds = 0;
         tick();
         timer = setInterval(tick, 1000);
@@ -512,8 +591,11 @@ function renderVoice(body, setText, { subject = null } = {}) {
       let interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const t = e.results[i][0].transcript;
-        if (e.results[i].isFinal) finalText += t + " ";
-        else interim += t;
+        if (e.results[i].isFinal) {
+          const seg = t.trim();
+          const m = holdFmt ? FMT_MARKERS[holdFmt] : null;
+          finalText += (m && seg ? `${m[0]}${seg}${m[1]}` : t) + " ";
+        } else interim += t;
       }
       preview.value = (finalText + interim).trim();
       setText(preview.value);
@@ -564,6 +646,7 @@ function renderLink(body, setText) {
     </div>
     <div class="il-preview-wrap">
       <div class="il-status" data-status>Prêt.</div>
+      ${fmtBarHTML()}
       <textarea class="il-preview" data-preview rows="8" placeholder="Aperçu du texte combiné…"></textarea>
     </div>`;
   const url = body.querySelector("#ilUrl");
@@ -571,6 +654,7 @@ function renderLink(body, setText) {
   const status = body.querySelector("[data-status]");
   const preview = body.querySelector("[data-preview]");
   const go = body.querySelector("#ilLinkGo");
+  attachFmtBar(body, preview);
 
   const combine = () => {
     const u = url.value.trim();
@@ -687,6 +771,7 @@ function renderCamera(body, setText) {
     </div>
     <div class="il-preview-wrap" data-result hidden>
       <div class="il-status" data-status>Prêt.</div>
+      ${fmtBarHTML()}
       <textarea class="il-preview" data-preview rows="10" placeholder="Le texte reconnu apparaîtra ici…"></textarea>
     </div>`;
 
@@ -697,6 +782,7 @@ function renderCamera(body, setText) {
   const result = body.querySelector("[data-result]");
   const status = body.querySelector("[data-status]");
   const preview = body.querySelector("[data-preview]");
+  attachFmtBar(body, preview);
   const acts = body.querySelectorAll("[data-act]");
   const show = (name) => acts.forEach((b) => b.hidden = b.dataset.act !== name);
 
