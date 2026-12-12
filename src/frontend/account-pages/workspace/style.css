@@ -1783,6 +1783,23 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 .ws-course-reader-empty { width: min(100%, 800px); margin: auto; text-align: center; }
 .ws-course-reader-empty p { color: var(--muted); }
 
+/* Switcher « Cours généré / Importé » — le corps passe avant les onglets
+   (flex order) : le switcher est affiché en bas du contenu. */
+.ws-course-view { display: flex; flex-direction: column; gap: 14px; }
+.ws-course-view-body { order: 1; display: flex; flex-direction: column; gap: 18px; }
+.ws-course-view .ws-course-view-tabs { order: 2; height: auto; justify-content: center; }
+.ws-course-view .ws-course-view-tabs .ws-seg { height: auto; padding: 7px 16px; font-size: .8rem; }
+.ws-course-imported-entry .ws-course-imported-label {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: .78rem;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.ws-course-reader-body .ws-course-view { width: min(100%, 1000px); margin: 0 auto; }
+.ws-course-reader-body .ws-course-view .ws-ai-markup { font-size: clamp(1rem, 1.3vw, 1.15rem); line-height: 1.8; }
+
 /* Manually imported source notes — discreet, collapsed by default */
 .ws-course-sources-bar { width: min(100%, 1000px); margin: 18px auto 0; text-align: center; }
 .ws-course-sources-bar .ws-inline-link { font-size: .8rem; color: var(--muted); }
