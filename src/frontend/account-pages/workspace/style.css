@@ -1105,6 +1105,13 @@ body {
 .ws-course-day { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .ws-course-day h4 { margin: 0 0 8px; color: var(--ws-accent, #22d3ee); font-size: .82rem; }
 .ws-course-day-content { white-space: pre-wrap; line-height: 1.55; }
+.ws-course-full {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255,255,255,.02);
+}
+.ws-course-full .ws-ai-markup { white-space: normal; }
 
 .ws-chapter-dashboard { display: grid; gap: 18px; padding-bottom: 24px; }
 .ws-chapter-overview,

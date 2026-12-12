@@ -1219,12 +1219,12 @@ export function openFlashcardReview(chapter) {
       const show = () => {
         flipped = false;
         inner.classList.remove("is-flipped");
-        front.textContent = cards[i].front || "";
-        back.textContent = [
+        front.innerHTML = renderAiMarkup(cards[i].front || "");
+        back.innerHTML = renderAiMarkup([
           cards[i].back,
           cards[i].hint ? `Indice : ${cards[i].hint}` : "",
           cards[i].ai_commentary ? `Note IA : ${cards[i].ai_commentary}` : "",
-        ].filter(Boolean).join("\n\n");
+        ].filter(Boolean).join("\n\n"));
         title.textContent = `Flashcards — ${i + 1}/${cards.length}`;
         bar.style.width = `${(i / cards.length) * 100}%`;
         gradeBtns.forEach((b) => { b.disabled = true; });
