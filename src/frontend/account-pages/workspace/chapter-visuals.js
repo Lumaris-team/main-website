@@ -59,85 +59,84 @@ function openVisualModal({ title, body, wide = true }) {
 
 // ---------- mind map ----------
 
-const MM_SLOT_W = 240;
-const MM_LEVEL_H = 150;
 const MM_NODE_W = 190;
-const MM_ROW_GAP = 56; // espace vertical entre rangs — laisse la place aux courbes
+const MM_RING_STEP = 220; // distance radiale minimale entre deux anneaux
+const MM_NODE_GAP = 34;   // marge horizontale entre nœuds d'un même anneau
 
 function mmNodeColor(n) { return colorOf(n?.color, n?.type === "root" ? "#8cecff" : "#7a7cff"); }
 
-function mmNodeHTML(n, depth, path) {
-  const color = mmNodeColor(n);
-  const fill = fillOf(n?.fill);
-  const border = borderOf(n?.border);
-  const borderCss = border === "none" ? "none" : `${border === "dashed" ? "2px dashed" : border === "dotted" ? "2px dotted" : "1.5px solid"} ${color}`;
-  const isRoot = n?.type === "root";
-  const kids = Array.isArray(n?.children) ? n.children : [];
-  const links = Array.isArray(n?.links) ? n.links : [];
-  const linkChips = links.map((l) => {
-    const t = kids[l?.to]?.title || `#${l?.to}`;
-    const arrow = l?.arrow === "back" ? "⇠" : l?.arrow === "both" ? "⇄" : "→";
-    return `<span class="cv-mm-link">${arrow} ${esc(l?.label || t)}</span>`;
-  }).join("");
-  return `
-    <div class="cv-mm-node cv-mm-${esc(n?.type || "node")}" data-path="${path}"
-         style="--c:${color};--f:${fill};border:${borderCss};animation-delay:${Math.min(depth * 90, 900)}ms">
-      ${n?.title ? `<div class="cv-mm-title">${esc(n.title)}</div>` : ""}
-      ${n?.text ? `<div class="cv-mm-text">${renderAiMarkup(String(n.text))}</div>` : ""}
-      ${linkChips ? `<div class="cv-mm-links">${linkChips}</div>` : ""}
-    </div>`;
-}
-
-// Tidy top-down layout: each leaf gets a slot, parents center over children.
-function mmLayout(node, depth = 0) {
+// Nombre de feuilles d'un sous-arbre — pilote le partage angulaire.
+function mmLeafCount(node) {
   const kids = Array.isArray(node?.children) ? node.children : [];
-  if (!kids.length) return { w: 1, h: 1 };
-  let x = 0;
-  const placed = kids.map((k) => {
-    const l = mmLayout(k, depth + 1);
-    const p = { node: k, depth: depth + 1, slot: x, w: l.w, kids: l.tree?.kids || [] };
-    x += l.w;
-    return p;
-  });
-  const totalW = Math.max(x, 1);
-  const self = { node, depth, slot: (totalW - 1) / 2, w: totalW, kids: placed };
-  return { tree: self, w: totalW };
+  if (!kids.length) return 1;
+  return kids.reduce((s, k) => s + mmLeafCount(k), 0);
 }
 
-function mmAssignPositions(layout) {
-  // Returns map path → {x,y,w,h} in px + max depth.
+// Layout radial : la racine est au centre, chaque sous-arbre occupe un
+// secteur angulaire proportionnel à son nombre de feuilles — le parent est
+// toujours « au-dessus » (angulairement centré sur) ses enfants.
+// Retourne pos: Map<path,{x,y,node,depth,angle}> en px + dims du canvas.
+function mmRadialPositions(spec) {
+  const byDepth = new Map(); // depth -> [{path, angle}]
   const pos = new Map();
-  const walk = (item, path) => {
-    const x = item.slot * MM_SLOT_W + (MM_SLOT_W - MM_NODE_W) / 2;
-    const y = item.depth * MM_LEVEL_H + 12;
-    pos.set(path, { x, y, w: MM_NODE_W, h: MM_LEVEL_H - 30 });
-    (item.kids || []).forEach((k, i) => walk(k, `${path}.${i}`));
+  const walk = (node, depth, path, a0, a1) => {
+    const angle = (a0 + a1) / 2;
+    pos.set(path, { node, depth, angle });
+    if (!byDepth.has(depth)) byDepth.set(depth, []);
+    byDepth.get(depth).push({ path, angle });
+    const kids = Array.isArray(node?.children) ? node.children : [];
+    if (!kids.length || a1 - a0 <= 0) return;
+    const total = kids.reduce((s, k) => s + mmLeafCount(k), 0) || 1;
+    const span = a1 - a0;
+    const gap = Math.min(span * 0.04, span / Math.max(kids.length * 3, 1));
+    const usable = Math.max(span - gap * (kids.length - 1), span * 0.5);
+    let cur = a0;
+    kids.forEach((k, i) => {
+      const share = usable * (mmLeafCount(k) / total);
+      walk(k, depth + 1, `${path}.${i}`, cur, cur + share);
+      cur += share + gap;
+    });
   };
-  walk(layout.tree, "0");
-  const maxDepth = Math.max(...[...pos.values()].map(() => 0)) ; // depth tracked separately
-  return pos;
+  walk(spec, 0, "0", -Math.PI / 2, Math.PI * 1.5);
+
+  // Rayon de chaque anneau : assez grand pour que les nœuds voisins d'un
+  // même anneau ne se chevauchent pas (distance à vol d'oiseau ≥ largeur
+  // nœud + marge), et toujours ≥ anneau précédent + pas radial.
+  const maxDepth = Math.max(0, ...byDepth.keys());
+  const radius = [0];
+  for (let d = 1; d <= maxDepth; d++) {
+    const nodes = [...(byDepth.get(d) || [])].sort((a, b) => a.angle - b.angle);
+    let need = 0;
+    if (nodes.length > 1) {
+      for (let i = 0; i < nodes.length; i++) {
+        const a1 = nodes[i].angle;
+        const a2 = i + 1 < nodes.length ? nodes[i + 1].angle : nodes[0].angle + Math.PI * 2;
+        const dth = Math.max(a2 - a1, 1e-4);
+        need = Math.max(need, (MM_NODE_W + MM_NODE_GAP) / (2 * Math.sin(dth / 2)));
+      }
+    }
+    radius[d] = Math.max(need, (radius[d - 1] || 0) + MM_RING_STEP);
+  }
+  const maxR = radius[maxDepth] || 0;
+  const size = Math.ceil(2 * (maxR + MM_NODE_W / 2 + 70));
+  const c = size / 2;
+  for (const [path, p] of pos) {
+    const r = radius[p.depth] || 0;
+    p.x = c + r * Math.cos(p.angle);
+    p.y = c + r * Math.sin(p.angle);
+  }
+  return { pos, size };
 }
+
+function mmNodeColor(n) { return colorOf(n?.color, n?.type === "root" ? "#8cecff" : "#7a7cff"); }
 
 export function mindMapSVG(spec) {
   if (!spec || typeof spec !== "object") return "";
-  // Build layout — mmLayout returns {w,h} only for childless specs, so fall
-  // back to a single-node tree to keep positions finite.
-  const layout = mmLayout(spec);
-  const tree = layout.tree || { node: spec, depth: 0, slot: 0, w: 1, kids: [] };
-  const pos = new Map();
-  let maxDepth = 0;
-  const walk = (item, path) => {
-    maxDepth = Math.max(maxDepth, item.depth || 0);
-    const x = (item.slot || 0) * MM_SLOT_W + (MM_SLOT_W - MM_NODE_W) / 2;
-    const y = (item.depth || 0) * MM_LEVEL_H + 12;
-    pos.set(path, { x, y, node: item.node, depth: item.depth || 0 });
-    (item.kids || []).forEach((k, i) => walk(k, `${path}.${i}`));
-  };
-  walk(tree, "0");
-  const W = Math.max(1, layout.w || tree.w || 1) * MM_SLOT_W + 20;
-  const H = (maxDepth + 1) * MM_LEVEL_H + 20;
+  const { pos, size } = mmRadialPositions(spec);
 
-  // Node elements (absolute)
+  // Node elements — left/top = centre du nœud ; `translate: -50% -50%`
+  // (propriété CSS indépendante) centre la boîte quelle que soit sa hauteur,
+  // sans entrer en conflit avec l'animation d'entrée (transform).
   const nodesHTML = [...pos.entries()].map(([path, p]) => {
     const n = p.node;
     const kids = Array.isArray(n?.children) ? n.children : [];
@@ -153,7 +152,7 @@ export function mindMapSVG(spec) {
     const borderCss = border === "none" ? "none" : `${border === "dashed" ? "2px dashed" : border === "dotted" ? "2px dotted" : "1.5px solid"} ${color}`;
     return `
       <div class="cv-mm-node cv-mm-${esc(n?.type || "node")}" data-path="${path}"
-           style="left:${p.x}px;top:${p.y}px;width:${MM_NODE_W}px;--c:${color};--f:${fillOf(n?.fill)};border:${borderCss};animation-delay:${Math.min(p.depth * 90, 900)}ms">
+           style="left:${p.x.toFixed(1)}px;top:${p.y.toFixed(1)}px;width:${MM_NODE_W}px;--c:${color};--f:${fillOf(n?.fill)};border:${borderCss};animation-delay:${Math.min(p.depth * 90, 900)}ms">
         ${n?.title ? `<div class="cv-mm-title">${esc(n.title)}</div>` : ""}
         ${n?.text ? `<div class="cv-mm-text">${renderAiMarkup(String(n.text))}</div>` : ""}
         ${linkChips ? `<div class="cv-mm-links">${linkChips}</div>` : ""}
@@ -162,54 +161,27 @@ export function mindMapSVG(spec) {
 
   // Edges: tree edges + cross links, drawn after layout via measured rects.
   const edges = [];
-  const collect = (item, path) => {
-    const p = pos.get(path);
-    (item.kids || []).forEach((k, i) => {
+  const collect = (node, depth, path) => {
+    const kids = Array.isArray(node?.children) ? node.children : [];
+    kids.forEach((k, i) => {
       const kp = `${path}.${i}`;
-      const kpPos = pos.get(kp);
-      if (p && kpPos) {
-        edges.push({ kind: "tree", from: path, to: kp });
-      }
-      collect(k, kp);
+      if (pos.has(path) && pos.has(kp)) edges.push({ kind: "tree", from: path, to: kp });
+      collect(k, depth + 1, kp);
     });
-    // links on the node itself connect its children
-    const selfLinks = Array.isArray(item.node?.links) ? item.node.links : [];
+    const selfLinks = Array.isArray(node?.links) ? node.links : [];
     selfLinks.forEach((l) => {
       const fp = `${path}.${l?.from}`, tp = `${path}.${l?.to}`;
       if (pos.has(fp) && pos.has(tp)) edges.push({ kind: "link", from: fp, to: tp, label: l?.label, arrow: l?.arrow });
     });
   };
-  collect(tree, "0");
+  collect(spec, 0, "0");
 
   return `
-    <div class="cv-mm-canvas" style="width:${W}px;height:${H}px">
-      <svg class="cv-mm-edges" width="${W}" height="${H}"></svg>
+    <div class="cv-mm-canvas" style="width:${size}px;height:${size}px">
+      <svg class="cv-mm-edges" width="${size}" height="${size}"></svg>
       ${nodesHTML}
       <script type="application/json" class="cv-mm-data">${JSON.stringify({ edges, pos: Object.fromEntries([...pos.entries()].map(([k, v]) => [k, { x: v.x, y: v.y }])) }).replace(/</g, "\\u003c")}</script>
     </div>`;
-}
-
-// Repositionne chaque rang (profondeur) selon la hauteur RÉELLE de ses nœuds :
-// un nœud avec beaucoup de texte ne doit plus chevaucher le rang en dessous.
-// Retourne la hauteur totale du canvas.
-function layoutMindMapRows(canvas) {
-  const rows = new Map(); // depth -> { maxH, els:[{el, path}] }
-  canvas.querySelectorAll(".cv-mm-node").forEach((el) => {
-    const depth = (el.dataset.path.match(/\./g) || []).length;
-    const h = el.offsetHeight || 60;
-    if (!rows.has(depth)) rows.set(depth, { maxH: 0, els: [] });
-    const row = rows.get(depth);
-    row.maxH = Math.max(row.maxH, h);
-    row.els.push(el);
-  });
-  const depths = [...rows.keys()].sort((a, b) => a - b);
-  let y = 12;
-  for (const d of depths) {
-    const row = rows.get(d);
-    row.els.forEach((el) => { el.style.top = `${y}px`; });
-    y += row.maxH + MM_ROW_GAP;
-  }
-  return Math.max(y - MM_ROW_GAP + 12, 60);
 }
 
 // Draw connectors once nodes are laid out (called after insertion).
@@ -220,36 +192,44 @@ export function drawMindMapEdges(container) {
     if (!svg || !dataEl) return;
 
     const paint = () => {
-      // Hauteurs réelles → anti-chevauchement vertical, puis canvas redimensionné.
-      const totalH = layoutMindMapRows(canvas);
-      canvas.style.height = `${totalH}px`;
-      svg.setAttribute("height", String(totalH));
       const W = canvas.offsetWidth || Number(svg.getAttribute("width")) || 800;
+      const H = canvas.offsetHeight || Number(svg.getAttribute("height")) || 800;
       svg.setAttribute("width", String(W));
-      canvas.style.width = `${W}px`;
+      svg.setAttribute("height", String(H));
 
       let data;
       try { data = JSON.parse(dataEl.textContent); } catch { return; }
       const nodeEl = (path) => canvas.querySelector(`[data-path="${path}"]`);
-      const anchor = (el, side) => {
+      // Centre du nœud + point où le rayon centre→cible sort du rectangle :
+      // les traits partent et arrivent radialement, faciles à suivre.
+      const geom = (el, tx, ty) => {
         const r = el.getBoundingClientRect();
         const c = canvas.getBoundingClientRect();
-        const x = r.left - c.left + r.width / 2;
-        const y = side === "top" ? r.top - c.top : r.bottom - c.top;
-        return { x, y };
+        const cx = r.left - c.left + r.width / 2;
+        const cy = r.top - c.top + r.height / 2;
+        if (tx == null) return { x: cx, y: cy, cx, cy };
+        const dx = tx - cx, dy = ty - cy;
+        const sx = (r.width / 2) / Math.max(Math.abs(dx), 1e-6);
+        const sy = (r.height / 2) / Math.max(Math.abs(dy), 1e-6);
+        const s = Math.min(sx, sy);
+        return { x: cx + dx * s, y: cy + dy * s, cx, cy };
       };
       const paths = [];
       for (const e of data.edges || []) {
         const a = nodeEl(e.from), b = nodeEl(e.to);
         if (!a || !b) continue;
-        const pa = anchor(a, "bottom"), pb = anchor(b, "top");
-        const my = (pa.y + pb.y) / 2;
-        const d = `M ${pa.x} ${pa.y} C ${pa.x} ${my}, ${pb.x} ${my}, ${pb.x} ${pb.y}`;
+        const ca = geom(a), cb = geom(b);
+        const pa = geom(a, cb.cx, cb.cy), pb = geom(b, ca.cx, ca.cy);
+        const dx = cb.cx - ca.cx, dy = cb.cy - ca.cy;
+        const len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len, uy = dy / len;
+        const k = Math.min(70, len * 0.25);
+        const d = `M ${pa.x.toFixed(1)} ${pa.y.toFixed(1)} C ${(pa.x + ux * k).toFixed(1)} ${(pa.y + uy * k).toFixed(1)}, ${(pb.x - ux * k).toFixed(1)} ${(pb.y - uy * k).toFixed(1)}, ${pb.x.toFixed(1)} ${pb.y.toFixed(1)}`;
         const isLink = e.kind === "link";
         paths.push(`<path d="${d}" class="cv-mm-edge ${isLink ? "is-link" : ""}" marker-end="url(#cvArrow${isLink ? "L" : ""})" ${e.arrow === "back" || e.arrow === "both" ? `marker-start="url(#cvArrowB${isLink ? "L" : ""})"` : ""}/>`);
         if (isLink && e.label) {
           const mx = (pa.x + pb.x) / 2, myy = (pa.y + pb.y) / 2 - 8;
-          paths.push(`<text x="${mx}" y="${myy}" class="cv-mm-edge-label" text-anchor="middle">${esc(e.label)}</text>`);
+          paths.push(`<text x="${mx.toFixed(1)}" y="${myy.toFixed(1)}" class="cv-mm-edge-label" text-anchor="middle">${esc(e.label)}</text>`);
         }
       }
       svg.innerHTML = `

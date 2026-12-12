@@ -1,4 +1,4 @@
-import { defaultSettings, loadSettings, saveSettings, applyThemeSettings, saveRemoteSettings, saveRawRemoteSettings, fetchRemoteSettings, fetchRemoteSettingMeta, backendSettingsToFrontend } from "/lib/settings.js";
+import { loadSettings, saveSettings, applyThemeSettings, saveRemoteSettings, saveRawRemoteSettings, fetchRemoteSettings, fetchRemoteSettingMeta, fetchDefaultSettings, backendSettingsToFrontend } from "/lib/settings.js";
 import { loadIcons } from "/lib/icons.js";
 import { authedFetch, refreshSession, getSessionInfo, logout } from "/lib/auth.js";
 import { initColorPickers } from "./color-picker.js";
@@ -45,8 +45,8 @@ function getCurrentSettings() {
     gradientStyle: fields.gradientStyle.value,
     gradientOrientation: fields.gradientOrientation.value,
     color1: fields.color1.value,
-    color2: fields.color3.value,
-    color3: fields.color2.value,
+    color2: fields.color2.value,
+    color3: fields.color3.value,
     solidColor: fields.solidColor.value,
     fontFamily: fields.fontFamily.value,
     fontWeight: fields.fontWeight.value === "bold" ? "700" : "500",
@@ -82,8 +82,8 @@ function renderPreview(settings) {
     settings.backgroundType === "solid"
       ? settings.solidColor
       : settings.gradientStyle === "radial"
-      ? `radial-gradient(circle at center, ${settings.color1} 0%, ${settings.color3} 50%, ${settings.color2} 100%)`
-      : `linear-gradient(${settings.gradientOrientation}, ${settings.color1} 0%, ${settings.color3} 50%, ${settings.color2} 100%)`;
+      ? `radial-gradient(circle at center, ${settings.color1} 0%, ${settings.color2} 50%, ${settings.color3} 100%)`
+      : `linear-gradient(${settings.gradientOrientation}, ${settings.color1} 0%, ${settings.color2} 50%, ${settings.color3} 100%)`;
   card.style.color = settings.backgroundType === "solid" ? "#f7fbff" : "#ffffff";
   card.style.fontFamily = settings.fontFamily;
   card.style.fontWeight = settings.fontWeight;
@@ -104,8 +104,8 @@ function populateForm(settings) {
   fields.gradientStyle.value = settings.gradientStyle;
   fields.gradientOrientation.value = settings.gradientOrientation;
   fields.color1.value = settings.color1;
-  fields.color2.value = settings.color3;
-  fields.color3.value = settings.color2;
+  fields.color2.value = settings.color2;
+  fields.color3.value = settings.color3;
   fields.solidColor.value = settings.solidColor;
   fields.fontFamily.value = settings.fontFamily;
   fields.fontWeight.value = settings.fontWeight === "700" ? "bold" : "normal";
@@ -183,8 +183,9 @@ async function saveDraft() {
 
 async function revertToPrevious() {
   if (!undoChoices) {
-    // Pas d'older_choice serveur : retour au dernier état sauvegardé.
-    const draft = savedSettings || defaultSettings();
+    // Pas d'older_choice serveur : retour au dernier état sauvegardé,
+    // sinon aux défauts de la colonne correspondant au mode d'affichage.
+    const draft = savedSettings || await fetchDefaultSettings(fields.themeMode?.value || "dark");
     populateForm(draft);
     applyThemeSettings(draft);
     renderPreview(draft);
@@ -231,8 +232,10 @@ const RESET_GROUPS = {
   typography: ["fontFamily", "fontWeight", "fontSize"],
 };
 
-function resetSettings(group) {
-  const defaults = defaultSettings();
+async function resetSettings(group) {
+  // Les défauts viennent des colonnes default_light/default_dark du worker,
+  // choisies par le mode d'affichage courant — plus de valeurs codées en dur.
+  const defaults = await fetchDefaultSettings(fields.themeMode?.value || "dark");
   const next = { ...getCurrentSettings() };
   const keys = group === "all"
     ? [...RESET_GROUPS.appearance, ...RESET_GROUPS.background, ...RESET_GROUPS.typography]
