@@ -1,5 +1,5 @@
 import { authedFetch, refreshSession, showAuthOverlay } from "/lib/auth.js";
-import { renderAiMarkup } from "./ai-markup.js";
+import { renderAiMarkup, renderCourseMarkup } from "./ai-markup.js";
 import { initAiMath } from "./ai-math.js";
 import { openImportModal, setImportTranscriber, setImportCleaner } from "./import-lesson.js";
 import { openActivityRunner, setLearningApi } from "./activity-runner.js";
@@ -1570,7 +1570,7 @@ function renderChapterPage() {
   const courseHTML = courseText
     ? `<div class="ws-group">
         <div class="ws-group-head"><span>Contenu du cours</span></div>
-        <div class="ws-group-items"><div class="ws-course-day-content ws-course-full">${renderAiMarkup(courseText)}</div></div>
+        <div class="ws-group-items"><div class="ws-course-day-content ws-course-full">${renderCourseMarkup(courseText)}</div></div>
       </div>`
     : "";
 
@@ -2229,7 +2229,7 @@ function detailValueHTML(field, row) {
     return `<div class="ws-course-days">${ordered.map(([day, content]) => `
       <section class="ws-course-day">
         <h4>${day === "legacy" ? "Date de cours inconnue" : esc(new Date(`${day}T12:00:00`).toLocaleDateString())}</h4>
-        <div class="ws-course-day-content">${renderAiMarkup(content)}</div>
+        <div class="ws-course-day-content">${renderCourseMarkup(content)}</div>
       </section>`).join("")}</div>`;
   }
   if (field.type === "toggle") return "Oui";
@@ -2556,7 +2556,7 @@ function chapterDashboardHTML(chapter) {
               ${latest ? `<span class="ws-dashboard-date">${esc(latest.label)}</span>` : ""}
             </header>
             ${coursePreview
-              ? `<div class="ws-course-preview">${renderAiMarkup(coursePreview)}</div>`
+              ? `<div class="ws-course-preview">${renderCourseMarkup(coursePreview)}</div>`
               : `<div class="ws-course-empty"><p>Aucun cours généré pour ce chapitre.${hasSources ? " Tes notes importées sont conservées — elles restent accessibles dans le lecteur de cours." : ""}</p></div>`}
             <div class="ws-course-tools">
               <span class="ws-dashboard-eyebrow">CONTENU & SUPPORTS</span>
@@ -2642,7 +2642,7 @@ function openChapterCourse(chapter, { book = false } = {}) {
   const kindLabel = isBook ? "Lecture" : "Cours";
   const courseText = chapterCourseText(chapter);
   const courseHTML = courseText
-    ? `<article class="ws-course-reader-day"><div>${renderAiMarkup(courseText)}</div></article>`
+    ? `<article class="ws-course-reader-day"><div>${renderCourseMarkup(courseText)}</div></article>`
     : isBook
       ? `<div class="ws-course-reader-empty"><h3>Lecture vide</h3><p>Importe le contenu du livre depuis les réglages du chapitre.</p></div>`
       : `<div class="ws-course-reader-empty"><h3>Aucun cours généré</h3><p>Le cours affiché ici est celui construit par l'IA à partir de tes notes importées.</p><button class="ws-btn ws-btn-primary" type="button" data-generate-course>${chapterIcon("sparkle")} Générer le cours</button></div>`;
@@ -2664,6 +2664,7 @@ function openChapterCourse(chapter, { book = false } = {}) {
           <span class="ws-course-reader-actions">
             <button class="ws-btn ws-btn-ghost" type="button" data-mindmap>Carte mentale</button>
             ${isBook ? "" : `<button class="ws-btn ws-btn-ghost" type="button" data-editai title="Décris la modification — l'IA réécrit uniquement le nécessaire (cours, texte importé, flashcards)">Modifier avec l'IA</button>`}
+            ${isBook || !courseText ? "" : `<button class="ws-btn ws-btn-ghost" type="button" data-regen title="Remplace entièrement le cours par une nouvelle version générée — la version actuelle est archivée">Régénérer</button>`}
             ${diagramAllowed ? `<button class="ws-btn ws-btn-ghost" type="button" data-diagram>Schéma</button>` : ""}
             ${foreignLang ? `<button class="ws-btn ws-btn-ghost" type="button" data-translations>Traductions</button>` : ""}
             ${hasLexicon(chapter) ? `<button class="ws-btn ws-btn-ghost" type="button" data-definitions>Lexique (${chapterLexicon(chapter).total})</button>` : ""}
@@ -2681,6 +2682,7 @@ function openChapterCourse(chapter, { book = false } = {}) {
   root.querySelector("[data-generate-course]")?.addEventListener("click", () => onChapterTool("course", chapter));
   root.querySelector("[data-mindmap]")?.addEventListener("click", () => openMindMap(chapter));
   root.querySelector("[data-editai]")?.addEventListener("click", () => openEditCourseModal(chapter));
+  root.querySelector("[data-regen]")?.addEventListener("click", () => onChapterTool("course", chapter));
   root.querySelector("[data-diagram]")?.addEventListener("click", () => openChapterDiagram(chapter));
   root.querySelector("[data-translations]")?.addEventListener("click", () =>
     openChapterTranslations(chapter, { subject, toast }));
@@ -4958,15 +4960,21 @@ function onChapterTool(tool, chapter) {
     });
   }
   if (tool === "course") {
+    const hasCourse = !!chapterCourseText(chapter).trim();
+    const go = async () => {
+      const opts = await askKeyConcepts();
+      await runCourseGeneration(lessonId, opts?.concepts || "", opts?.withDiagram !== false, opts?.instructions || "", hasCourse);
+    };
+    // A chapter that already has a course gets a FULL regeneration: the old
+    // course is replaced (archived server-side, restorable) — never appended.
     return confirmGenerate({
-      title: "Générer le cours",
+      title: hasCourse ? "Régénérer le cours" : "Générer le cours",
       minutes: estimateMinutes(chapter, "course"),
-      detail: "Le cours est construit par étapes à partir du contenu du chapitre.",
-      confirmLabel: "Générer le cours",
-      onGo: async () => {
-        const opts = await askKeyConcepts();
-        await runCourseGeneration(lessonId, opts?.concepts || "", opts?.withDiagram !== false, opts?.instructions || "");
-      },
+      detail: hasCourse
+        ? "Le cours actuel sera entièrement remplacé par une nouvelle version générée à partir des mêmes sources. La version actuelle est archivée et pourra être restaurée."
+        : "Le cours est construit par étapes à partir du contenu du chapitre.",
+      confirmLabel: hasCourse ? "Régénérer le cours" : "Générer le cours",
+      onGo: go,
     });
   }
   if (tool === "flashcards") {
@@ -5065,6 +5073,7 @@ function openGenModal(title) {
   return {
     list: root.querySelector("[data-list]"),
     status: root.querySelector("[data-status]"),
+    foot: root.querySelector(".ws-modal-foot"),
     setSections(sections, done) {
       this.list.innerHTML = sections.map((s, i) => `
         <div class="ws-gen-item" data-i="${i}">
@@ -5125,22 +5134,25 @@ function askKeyConcepts() {
   });
 }
 
-async function runCourseGeneration(lessonId, keyConcepts = "", withDiagram = true, instructions = "") {
-  const modal = openGenModal("Génération du cours…");
+async function runCourseGeneration(lessonId, keyConcepts = "", withDiagram = true, instructions = "", regenerate = false) {
+  const modal = openGenModal(regenerate ? "Régénération du cours…" : "Génération du cours…");
   try {
     // Resume an unfinished job if one exists
     let jobId, outline, done;
     const st = await apiLearning("course-status", { lesson_id: lessonId });
-    if (st.job && st.job.status !== "done" && st.job.payload?.outline) {
+    const stPayload = st.job?.payload ? (typeof st.job.payload === "string" ? JSON.parse(st.job.payload) : st.job.payload) : null;
+    // Resume an unfinished job — but a regeneration request never resumes a
+    // plain (append-mode) job: it must start a fresh replacing plan instead.
+    if (st.job && st.job.status !== "done" && stPayload?.outline && (!regenerate || stPayload.regenerate)) {
       jobId = st.job.job_id;
-      const p = typeof st.job.payload === "string" ? JSON.parse(st.job.payload) : st.job.payload;
-      outline = p.outline; done = p.done || outline.map(() => false);
+      outline = stPayload.outline; done = stPayload.done || outline.map(() => false);
       modal.setStatus("Reprise de la génération précédente…");
     } else {
-      modal.setStatus("Planification du plan du cours…");
+      modal.setStatus(regenerate ? "Planification de la nouvelle version…" : "Planification du plan du cours…");
       const plan = await apiLearning("course-plan", {
         lesson_id: lessonId,
         with_diagram: withDiagram !== false,
+        regenerate: regenerate === true,
         ...(String(keyConcepts || "").trim() ? { key_concepts: String(keyConcepts).trim() } : {}),
         ...(String(instructions || "").trim() ? { instructions: String(instructions).trim() } : {}),
       });
@@ -5164,7 +5176,30 @@ async function runCourseGeneration(lessonId, keyConcepts = "", withDiagram = tru
       }
     }
     modal.setStatus("Cours terminé — corps mis à jour.");
-    toast("Cours généré");
+    toast(regenerate ? "Cours régénéré" : "Cours généré");
+    // Offer to restore the archived pre-regeneration course when available.
+    try {
+      const fin = await apiLearning("course-status", { job_id: jobId });
+      if (fin?.can_restore && modal.foot) {
+        const btn = document.createElement("button");
+        btn.className = "ws-btn ws-btn-ghost";
+        btn.type = "button";
+        btn.textContent = "Restaurer la version précédente";
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          try {
+            await apiLearning("course-restore", { job_id: jobId });
+            toast("Version précédente restaurée");
+            modal.foot.querySelector("[data-close]")?.click();
+            await loadAll();
+          } catch (e) {
+            btn.disabled = false;
+            toast(e.message);
+          }
+        });
+        modal.foot.prepend(btn);
+      }
+    } catch { /* restore is best-effort */ }
     await loadAll();
   } catch (e) {
     modal.setStatus(`Erreur : ${e.message}`);

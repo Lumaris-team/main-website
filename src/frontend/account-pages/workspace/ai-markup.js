@@ -76,10 +76,54 @@ function boxClass(type) {
   return String(type || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z]/g, "") || "note";
 }
 
-function renderBox(type, inner, specials) {
+// Mode « cours » : le cours ne contient ni questions, ni corrigés, ni
+// exercices — ce sont des contenus d'évaluation, pas de la leçon.
+const COURSE_SKIP_BOXES = new Set([
+  "question", "questions", "qcm", "quiz", "quizz",
+  "exercice", "exercices", "exo", "exos",
+  "corrige", "corriges", "corrigee", "corrigees",
+  "reponse", "reponses", "reponscorrigees", "reponsescorrigees",
+  "entrainement", "entrainements", "interro", "interrogation", "interrogations",
+  "controle", "controles", "evaluation", "evaluations", "autoevaluation",
+]);
+
+// Titres de section d'évaluation : « ## Exercices », « ### Questions pour
+// aller plus loin », « ## Corrigé »… Le titre doit COMMENCER par un mot
+// d'évaluation pour ne pas manger une vraie leçon (« Les questions en… »).
+const COURSE_SECTION_RE = /^(questions?|exercices?|exos?|qcm|quiz|quizz|corriges?|reponses?|reponsescorrigees?|entrainements?|interros?|interrogations?|controles?|evaluations?|auto-?evaluations?|a vous de jouer|auto tests?|testez-?vous|situation d?apprentissage)\b/i;
+const COURSE_SECTION_MAX = 64;
+
+function isCourseExerciseHeading(line) {
+  const m = line.trim().match(/^(#{1,6})\s+(.*)$/);
+  if (!m) return false;
+  const title = m[2].replace(/^[\d\u2460-\u24FF.)\s]+/, "").trim();
+  return title.length <= COURSE_SECTION_MAX && COURSE_SECTION_RE.test(title);
+}
+
+// Supprime les sections titrées « questions/exercices/corrigé… » : tout le
+// contenu jusqu'au prochain titre de niveau égal ou supérieur. Appelé APRÈS
+// extractBoxes pour que les titres à l'intérieur des encadrés ::: soient
+// déjà extraits (sinon on mangerait le ::: fermant).
+function stripCourseSections(src) {
+  const lines = String(src).split("\n");
+  const out = [];
+  let skipLevel = 0;
+  for (const line of lines) {
+    const h = line.trim().match(/^(#{1,6})\s/);
+    if (h) {
+      const lvl = h[1].length;
+      if (skipLevel && lvl <= skipLevel) skipLevel = 0;
+      if (!skipLevel && isCourseExerciseHeading(line)) { skipLevel = lvl; continue; }
+    }
+    if (!skipLevel) out.push(line);
+  }
+  return out.join("\n");
+}
+
+function renderBox(type, inner, specials, opts) {
   const cls = boxClass(type);
   const title = BOX_TYPES[cls] || "Encadré";
-  return `<div class="ws-ai-box ws-ai-box-${cls}"><div class="ws-ai-box-title">${escapeHtml(title)}</div>${renderBlocks(inner, specials)}</div>`;
+  return `<div class="ws-ai-box ws-ai-box-${cls}"><div class="ws-ai-box-title">${escapeHtml(title)}</div>${renderBlocks(inner, specials, opts)}</div>`;
 }
 
 // Pipe table: | h | h |\n|---|---|\n| c | c |
@@ -240,7 +284,7 @@ function renderBlock(block, specials) {
 // imbriquées restent dans le contenu interne et sont rendues récursivement
 // par renderBox → renderBlocks. Les ::: orphelins (sans ouverture) sont
 // ignorés — ce ne sont jamais du contenu légitime.
-function extractBoxes(src, specials) {
+function extractBoxes(src, specials, opts) {
   const isOpen = (l) => {
     const m = l.trim().match(/^:::[ \t]*([A-Za-zÀ-ÿ]+)[ \t]*$/);
     return m ? m[1] : null;
@@ -275,17 +319,20 @@ function extractBoxes(src, specials) {
     if (depth === 0) { end = j - 1; next = j; }        // ::: naturel consommé
     else if (boundary >= 0) { end = boundary; next = boundary; } // clôture implicite
     else { end = lines.length; next = lines.length; }  // fin de document
+    // Mode cours : les encadrés d'évaluation (question, exercice, corrigé…)
+    // sont purement supprimés — leur contenu n'apparaît nulle part.
+    if (opts?.course && COURSE_SKIP_BOXES.has(boxClass(type))) { i = next; continue; }
     const inner = lines.slice(i + 1, end);
     const idx = specials.length;
     specials.push("");
-    specials[idx] = renderBox(type, inner.join("\n").replace(/^\n+|\n+$/g, ""), specials);
+    specials[idx] = renderBox(type, inner.join("\n").replace(/^\n+|\n+$/g, ""), specials, opts);
     out.push("", `${TOKEN_START}${idx}${TOKEN_END}`, "");
     i = next;
   }
   return out.join("\n");
 }
 
-function renderBlocks(source, specials) {
+function renderBlocks(source, specials, opts) {
   let prepared = String(source ?? "").replace(/\r\n?/g, "\n").trim();
   if (!prepared) return "";
 
@@ -297,7 +344,10 @@ function renderBlocks(source, specials) {
   });
 
   // 2. :::type encadrés — line parser, nesting-safe.
-  prepared = extractBoxes(prepared, specials);
+  prepared = extractBoxes(prepared, specials, opts);
+
+  // 3. Mode cours : sections « Questions / Exercices / Corrigé » supprimées.
+  if (opts?.course) prepared = stripCourseSections(prepared);
 
   // 3. Blocks.
   return prepared.split(/\n{2,}/).map((block) => {
@@ -306,8 +356,14 @@ function renderBlocks(source, specials) {
   }).join("");
 }
 
-export function renderAiMarkup(value) {
+export function renderAiMarkup(value, opts) {
   const specials = [];
-  const html = renderBlocks(value, specials);
+  const html = renderBlocks(value, specials, opts);
   return html ? `<div class="ws-ai-markup">${html}</div>` : "";
+}
+
+// Rendu d'un CORPS DE COURS : identique à renderAiMarkup mais sans les
+// questions, exercices et corrigés — le cours reste de la matière enseignée.
+export function renderCourseMarkup(value) {
+  return renderAiMarkup(value, { course: true });
 }

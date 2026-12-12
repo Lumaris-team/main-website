@@ -2115,6 +2115,9 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 .ct-global-summary { padding: 14px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 14px; }
 .ct-global-summary h3 { margin: 0 0 10px; font-size: 1rem; }
 .ct-global-summary .ct-note { margin-top: 10px; }
+.ct-global-difficulties { margin-top: 14px; padding: 12px 14px; border: 1px solid rgba(251,113,133,.35); border-left: 3px solid #fb7185; border-radius: 10px; background: rgba(251,113,133,.06); }
+.ct-global-difficulties h4 { margin: 0 0 8px; font-size: .85rem; letter-spacing: .04em; text-transform: uppercase; color: #fb7185; }
+.ct-global-difficulties h3, .ct-global-difficulties h4:not(:first-child) { font-size: .95rem; margin: 10px 0 4px; }
 .ct-global-card { display: flex; flex-direction: column; gap: 14px; align-items: center; }
 .ct-global-card-face { width: 100%; max-width: 640px; min-height: 190px; padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); line-height: 1.55; }
 .ct-global-card-face > strong { color: var(--ws-accent, #22d3ee); }

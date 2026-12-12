@@ -66,7 +66,10 @@ async function init() {
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         body: JSON.stringify({ username, oneTimeToken }),
-      }).catch(() => { /* best-effort — session still works without it */ });
+      }).then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) console.warn('[lumaris] /auth/remember a échoué — session persistante non créée', res.status, data);
+      }).catch((e) => console.warn('[lumaris] /auth/remember injoignable', e));
     } else if (rememberParam === '0') {
       fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
     }
@@ -83,6 +86,7 @@ async function init() {
     try {
       const res = await fetch('/auth/session', { credentials: 'same-origin' });
       const data = await res.json().catch(() => null);
+      if (res.ok && data && !data.valid) console.warn('[lumaris] /auth/session: pas de session persistante valide');
       if (data?.valid && data.jwt && data.oneTimeToken && data.username) {
         let exp = Math.floor(Date.now() / 1000) + 3600;
         let role = data.role || 'student';

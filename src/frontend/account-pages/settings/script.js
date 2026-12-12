@@ -1,4 +1,4 @@
-import { defaultSettings, loadSettings, saveSettings, applyThemeSettings, saveRemoteSettings, fetchRemoteSettings } from "/lib/settings.js";
+import { defaultSettings, loadSettings, saveSettings, applyThemeSettings, saveRemoteSettings, saveRawRemoteSettings, fetchRemoteSettings, fetchRemoteSettingMeta, backendSettingsToFrontend } from "/lib/settings.js";
 import { loadIcons } from "/lib/icons.js";
 import { authedFetch, refreshSession, getSessionInfo, logout } from "/lib/auth.js";
 import { initColorPickers } from "./color-picker.js";
@@ -8,6 +8,12 @@ const $ = (sel) => document.querySelector(sel);
 
 // ================= Theme / Appearance =================
 const fields = {
+  themeMode: $("#themeMode"),
+  themeDarkBtn: $("#themeDark"),
+  themeLightBtn: $("#themeLight"),
+  saveButton: $("#saveSettingsBtn"),
+  revertButton: $("#revertSettings"),
+  saveStatus: $("#settingsSaveStatus"),
   backgroundType: $("#backgroundType"),
   gradientStyle: $("#gradientStyle"),
   gradientOrientation: $("#gradientOrientation"),
@@ -34,6 +40,7 @@ const fields = {
 
 function getCurrentSettings() {
   return {
+    themeMode: fields.themeMode?.value || "dark",
     backgroundType: fields.backgroundType.value,
     gradientStyle: fields.gradientStyle.value,
     gradientOrientation: fields.gradientOrientation.value,
@@ -82,7 +89,17 @@ function renderPreview(settings) {
   card.style.fontWeight = settings.fontWeight;
 }
 
+function updateThemeButtons() {
+  const val = fields.themeMode?.value || "dark";
+  fields.themeDarkBtn?.classList.toggle("active", val === "dark");
+  fields.themeLightBtn?.classList.toggle("active", val === "light");
+  fields.themeDarkBtn?.setAttribute("aria-pressed", String(val === "dark"));
+  fields.themeLightBtn?.setAttribute("aria-pressed", String(val === "light"));
+}
+
 function populateForm(settings) {
+  if (fields.themeMode) fields.themeMode.value = settings.themeMode || "dark";
+  updateThemeButtons();
   fields.backgroundType.value = settings.backgroundType;
   fields.gradientStyle.value = settings.gradientStyle;
   fields.gradientOrientation.value = settings.gradientOrientation;
@@ -103,37 +120,128 @@ function populateForm(settings) {
   updateBoldToggleButtons();
 }
 
-// Every change persists instantly — local copy immediately, remote save
-// debounced so dragging a color picker or typing doesn't spam the API.
-let remoteSaveTimer = null;
+// Brouillon : chaque changement est visible immédiatement (applyThemeSettings
+// + aperçu) mais RIEN n'est persisté tant que « Sauvegarder » n'est pas
+// cliqué. `savedSettings` = dernier état persisté (local + remote).
+let savedSettings = loadSettings();
+let undoChoices = null; // {clé_backend: ancienne_valeur} depuis older_choice
+
+function setSaveStatus(text, isError = false) {
+  if (!fields.saveStatus) return;
+  fields.saveStatus.textContent = text;
+  fields.saveStatus.style.color = isError ? "#fb7185" : "";
+}
+
+function refreshActionButtons() {
+  if (fields.saveButton) fields.saveButton.disabled = false;
+  if (fields.revertButton) fields.revertButton.disabled = !undoChoices;
+}
+
+function markDirty() {
+  if (fields.saveButton) fields.saveButton.disabled = false;
+  setSaveStatus("");
+}
+
 function handleFieldChange() {
   const settings = getCurrentSettings();
   applyThemeSettings(settings);
   renderPreview(settings);
-  saveSettings(settings);
-  clearTimeout(remoteSaveTimer);
-  remoteSaveTimer = setTimeout(() => saveRemoteSettings(settings).catch(() => undefined), 600);
+  markDirty();
 }
 
-// Partial reset: fetch the persisted customization row, restore only the
-// chosen group's defaults, then save the merged result — the customization
-// table always receives the complete settings object.
+async function persistSettings(settings, { silent = false } = {}) {
+  saveSettings(settings);
+  savedSettings = { ...settings };
+  const remote = await saveRemoteSettings(settings);
+  if (remote && typeof remote === "object") {
+    // Le POST renvoie {clé: valeur} ; on recharge les métadonnées pour
+    // proposer « Revenir en arrière » (older_choice par clé).
+    const meta = await fetchRemoteSettingMeta();
+    undoChoices = {};
+    for (const [key, entry] of Object.entries(meta || {})) {
+      const older = entry && typeof entry === "object" ? entry.older_choice : null;
+      if (older) undoChoices[key] = older;
+    }
+    if (!Object.keys(undoChoices).length) undoChoices = null;
+  }
+  refreshActionButtons();
+  if (!silent) setSaveStatus("Réglages enregistrés.");
+  return remote;
+}
+
+async function saveDraft() {
+  const settings = getCurrentSettings();
+  if (fields.saveButton) fields.saveButton.disabled = true;
+  setSaveStatus("Enregistrement…");
+  try {
+    await persistSettings(settings);
+  } catch {
+    setSaveStatus("Enregistrement impossible — réessaie.", true);
+    if (fields.saveButton) fields.saveButton.disabled = false;
+  }
+}
+
+async function revertToPrevious() {
+  if (!undoChoices) {
+    // Pas d'older_choice serveur : retour au dernier état sauvegardé.
+    const draft = savedSettings || defaultSettings();
+    populateForm(draft);
+    applyThemeSettings(draft);
+    renderPreview(draft);
+    if (fields.saveButton) fields.saveButton.disabled = true;
+    setSaveStatus("Réglages restaurés.");
+    return;
+  }
+  if (fields.revertButton) fields.revertButton.disabled = true;
+  setSaveStatus("Restauration…");
+  try {
+    // older_choice est stocké en clés backend snake_case — POST direct.
+    const res = await saveRawRemoteSettings(undoChoices);
+    if (res === null) throw new Error("save_failed");
+    const remote = await fetchRemoteSettings();
+    const next = remote || backendSettingsToFrontend(undoChoices) || { ...savedSettings };
+    populateForm(next);
+    applyThemeSettings(next);
+    renderPreview(next);
+    savedSettings = { ...next };
+    const meta = await fetchRemoteSettingMeta();
+    undoChoices = null;
+    if (meta) {
+      undoChoices = {};
+      for (const [key, entry] of Object.entries(meta)) {
+        const older = entry && typeof entry === "object" ? entry.older_choice : null;
+        if (older) undoChoices[key] = older;
+      }
+      if (!Object.keys(undoChoices).length) undoChoices = null;
+    }
+    saveSettings(next);
+    refreshActionButtons();
+    setSaveStatus("Réglages précédents restaurés.");
+  } catch {
+    setSaveStatus("Restauration impossible — réessaie.", true);
+    refreshActionButtons();
+  }
+}
+
+// Partial reset : restaure les défauts du groupe dans le brouillon —
+// rien n'est persisté tant que « Sauvegarder » n'est pas cliqué.
 const RESET_GROUPS = {
+  appearance: ["themeMode"],
   background: ["backgroundType", "gradientStyle", "gradientOrientation", "color1", "color2", "color3", "solidColor"],
   typography: ["fontFamily", "fontWeight", "fontSize"],
 };
 
-async function resetSettings(group) {
-  const base = (await fetchRemoteSettings()) || loadSettings();
+function resetSettings(group) {
   const defaults = defaultSettings();
-  const next = { ...base };
+  const next = { ...getCurrentSettings() };
   const keys = group === "all"
-    ? [...RESET_GROUPS.background, ...RESET_GROUPS.typography]
+    ? [...RESET_GROUPS.appearance, ...RESET_GROUPS.background, ...RESET_GROUPS.typography]
     : RESET_GROUPS[group] || [];
   for (const key of keys) next[key] = defaults[key];
   populateForm(next);
-  saveSettings(next);
-  await saveRemoteSettings(next);
+  applyThemeSettings(next);
+  renderPreview(next);
+  markDirty();
 }
 
 function updateColorSwatch(input) {
@@ -254,6 +362,17 @@ function wireFontSelect() {
 function wireThemeEvents() {
   [fields.backgroundType, fields.gradientStyle, fields.gradientOrientation, fields.fontFamily, fields.fontWeight, fields.fontSize]
     .forEach((input) => input?.addEventListener("change", handleFieldChange));
+
+  fields.themeDarkBtn?.addEventListener("click", () => {
+    fields.themeMode.value = "dark";
+    updateThemeButtons(); handleFieldChange();
+  });
+  fields.themeLightBtn?.addEventListener("click", () => {
+    fields.themeMode.value = "light";
+    updateThemeButtons(); handleFieldChange();
+  });
+  fields.saveButton?.addEventListener("click", saveDraft);
+  fields.revertButton?.addEventListener("click", revertToPrevious);
 
   fields.bgGradientBtn?.addEventListener("click", () => {
     fields.backgroundType.value = "gradient";
@@ -711,8 +830,16 @@ function wireSidebar() {
 
 // ================= Init =================
 async function initSettingsPage() {
-  const settings = loadSettings();
+  let settings = loadSettings();
+  // Les réglages distants (table customization) priment sur le cache local.
+  const remote = await fetchRemoteSettings();
+  if (remote) {
+    settings = remote;
+    saveSettings(remote);
+  }
+  savedSettings = { ...settings };
   populateForm(settings);
+  renderPreview(settings);
   wireThemeEvents();
   wireFontSelect();
   initColorPickers();
@@ -726,6 +853,18 @@ async function initSettingsPage() {
 
   const stats = await fetchStatsData();
   renderStats(stats);
+
+  // older_choice → bouton « Revenir en arrière »
+  const meta = await fetchRemoteSettingMeta();
+  if (meta) {
+    undoChoices = {};
+    for (const [key, entry] of Object.entries(meta)) {
+      const older = entry && typeof entry === "object" ? entry.older_choice : null;
+      if (older) undoChoices[key] = older;
+    }
+    if (!Object.keys(undoChoices).length) undoChoices = null;
+  }
+  refreshActionButtons();
 
   // Workspace admin — lookups CRUD + AI provider preferences
   try {

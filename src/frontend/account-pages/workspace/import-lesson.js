@@ -380,6 +380,50 @@ function previewArea(body) {
 }
 
 // ---------- PDF ----------
+// Reconstruit les lignes à partir des items texte de pdf.js : le join()
+// naïf collait toute la page sur une ligne et « coupait » aux changements
+// de page. On regroupe par coordonnée Y (transform[5]) + hasEOL.
+function pdfPageText(tc) {
+  const items = (tc?.items || []).filter((it) => it.str && it.str.trim());
+  if (!items.length) return "";
+  const lines = [];
+  let cur = [], curY = null;
+  const flush = () => {
+    const s = cur.join(" ").replace(/\s+/g, " ").trim();
+    if (s) lines.push(s);
+    cur = []; curY = null;
+  };
+  for (const it of items) {
+    const y = Array.isArray(it.transform) ? it.transform[5] : null;
+    if (curY !== null && y !== null && Math.abs(y - curY) > 2) flush();
+    cur.push(it.str);
+    if (y !== null) curY = y;
+    if (it.hasEOL) flush();
+  }
+  flush();
+  return lines.join("\n");
+}
+
+async function extractPdfPages(pdf, onPage) {
+  // onPage(page, line) — line = texte avec sauts de ligne reconstruits.
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+    let line = pdfPageText(tc);
+    if (!line) {
+      const viewport = page.getViewport({ scale: 1.75 });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+      line = ((await ocrRecognize(canvas)).text || "").trim();
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    onPage(p, line);
+  }
+}
+
 async function renderPDF(body, setText) {
   const { status, preview } = previewArea(body);
   body.insertAdjacentHTML("afterbegin", `
@@ -400,25 +444,10 @@ async function renderPDF(body, setText) {
       const buf = await file.arrayBuffer();
       const pdf = await pdfjs.getDocument({ data: buf }).promise;
       let out = "";
-      for (let p = 1; p <= pdf.numPages; p++) {
+      await extractPdfPages(pdf, (p, line) => {
         status.textContent = `Extraction de la page ${p}/${pdf.numPages}…`;
-        const page = await pdf.getPage(p);
-        const tc = await page.getTextContent();
-        let line = tc.items.map((it) => it.str || "").join(" ").trim();
-        if (!line) {
-          status.textContent = `Page ${p}/${pdf.numPages} sans texte sélectionnable — OCR en cours…`;
-          const viewport = page.getViewport({ scale: 1.75 });
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.ceil(viewport.width);
-          canvas.height = Math.ceil(viewport.height);
-          await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-          const data = await ocrRecognize(canvas);
-          line = (data.text || "").trim();
-          canvas.width = 0;
-          canvas.height = 0;
-        }
         out += `\n\n--- Page ${p} ---\n${line}`;
-      }
+      });
       preview.value = out.trim();
       setText(out);
       preview.addEventListener("input", () => setText(preview.value));
@@ -745,23 +774,10 @@ function renderFiles(body, setText) {
           const pdfjs = await ensurePDF();
           const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
           let out = "";
-          for (let p = 1; p <= pdf.numPages; p++) {
+          await extractPdfPages(pdf, (p, line) => {
             status.textContent = `PDF ${file.name} — page ${p}/${pdf.numPages}…`;
-            const page = await pdf.getPage(p);
-            const tc = await page.getTextContent();
-            let line = tc.items.map((it) => it.str || "").join(" ").trim();
-            if (!line) {
-              status.textContent = `Page ${p}/${pdf.numPages} sans texte — OCR…`;
-              const viewport = page.getViewport({ scale: 1.75 });
-              const canvas = document.createElement("canvas");
-              canvas.width = Math.ceil(viewport.width);
-              canvas.height = Math.ceil(viewport.height);
-              await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-              line = ((await ocrRecognize(canvas)).text || "").trim();
-              canvas.width = 0; canvas.height = 0;
-            }
             out += `\n\n--- Page ${p} ---\n${line}`;
-          }
+          });
           parts.push(`--- ${file.name} ---\n${out.trim()}`);
           continue;
         }

@@ -3,12 +3,13 @@ import "/lib/nav-indicator.js";
 
 const STORAGE_KEY = "dashboard_settings";
 const DEFAULT_SETTINGS = {
+  themeMode: "dark",
   backgroundType: "gradient",
   gradientStyle: "linear",
   gradientOrientation: "135deg",
-  color1: "#0b3f91",
-  color2: "#1c8cff",
-  color3: "#8b5cf6",
+  color1: "#1C1C20",
+  color2: "#2548D8",
+  color3: "#FF8A1F",
   solidColor: "#08100f",
   fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
   fontWeight: "500",
@@ -37,9 +38,27 @@ const ORIENTATIONS = [
 
 const GRADIENT_STYLES = ["linear", "radial"];
 const BACKGROUND_TYPES = ["gradient", "solid"];
+const THEME_MODES = ["dark", "light"];
+
+// Clés frontend (camelCase) ↔ clés backend (snake_case, table customization).
+const BACKEND_KEY = {
+  themeMode: "theme_mode",
+  backgroundType: "background_type",
+  gradientStyle: "gradient_style",
+  gradientOrientation: "gradient_orientation",
+  color1: "color1",
+  color2: "color2",
+  color3: "color3",
+  solidColor: "solid_color",
+  fontFamily: "font_family",
+  fontWeight: "font_weight",
+  fontSize: "font_size",
+};
+const FRONTEND_KEY = Object.fromEntries(Object.entries(BACKEND_KEY).map(([a, b]) => [b, a]));
 
 function normalizeSettings(settings = {}) {
   const cleaned = {
+    themeMode: THEME_MODES.includes(settings.themeMode) ? settings.themeMode : DEFAULT_SETTINGS.themeMode,
     backgroundType: BACKGROUND_TYPES.includes(settings.backgroundType) ? settings.backgroundType : DEFAULT_SETTINGS.backgroundType,
     gradientStyle: GRADIENT_STYLES.includes(settings.gradientStyle) ? settings.gradientStyle : DEFAULT_SETTINGS.gradientStyle,
     gradientOrientation: ORIENTATIONS.includes(settings.gradientOrientation)
@@ -87,10 +106,27 @@ export function saveSettings(settings) {
   return normalized;
 }
 
+// Palette clair/sombre des variables CSS du site — injectée une fois dans
+// <head> ; les règles [data-theme] priment sur les :root des pages grâce à
+// une spécificité d'attribut égale mais une feuille chargée après.
+function ensureThemeStylesheet() {
+  if (document.getElementById("lumaris-theme-css")) return;
+  const link = document.createElement("link");
+  link.id = "lumaris-theme-css";
+  link.rel = "stylesheet";
+  link.href = "/lib/theme.css";
+  document.head.appendChild(link);
+}
+
 export function applyThemeSettings(settings) {
   const normalized = normalizeSettings(settings);
+  ensureThemeStylesheet();
   const body = document.body;
   const root = document.documentElement;
+
+  // Mode clair/sombre — le reste du thème lit [data-theme] dans theme.css.
+  root.dataset.theme = normalized.themeMode;
+  root.style.colorScheme = normalized.themeMode;
 
   const background =
     normalized.backgroundType === "solid"
@@ -114,13 +150,28 @@ export function applyThemeSettings(settings) {
   root.style.setProperty("--theme-accent-strong", normalized.color2);
 
   body.style.background = "transparent";
-  body.style.color = "#f2f9ff";
+  body.style.color = "var(--text, #f2f0eb)";
   body.style.fontFamily = normalized.fontFamily;
   body.style.fontWeight = normalized.fontWeight;
   body.style.fontSize = `${normalized.fontSize}px`;
   body.style.backgroundAttachment = "fixed";
   body.style.backgroundRepeat = "no-repeat";
   body.style.backgroundSize = "cover";
+}
+
+// Convertit {clé_backend: {value,…} | valeur} → objet settings frontend
+// normalisé (camelCase). Utilisé par fetchRemoteSettings et le revert.
+export function backendSettingsToFrontend(data) {
+  if (!data || typeof data !== "object") return null;
+  const converted = {};
+  for (const [key, entry] of Object.entries(data)) {
+    const fk = FRONTEND_KEY[key];
+    if (!fk) continue;
+    const v = entry && typeof entry === "object" ? entry.value : entry;
+    if (v === undefined || v === null) continue;
+    converted[fk] = fk === "fontSize" ? Number(v) : String(v);
+  }
+  return normalizeSettings(converted);
 }
 
 export async function fetchRemoteSettings() {
@@ -134,62 +185,72 @@ export async function fetchRemoteSettings() {
     }
     const payload = await response.json();
     const data = payload?.resp?.settings ?? payload?.settings ?? null;
-    if (!data || typeof data !== "object") return null;
-    
-    // Convert backend format (background_ prefixed) to frontend format
-    const converted = {
-      backgroundType: data.background_type || "gradient",
-      gradientStyle: data.background_gradient_style || "linear",
-      gradientOrientation: data.background_gradient_orientation || "135deg",
-      color1: data.background_color_1 || "#0b3f91",
-      color2: data.background_color_2 || "#1c8cff",
-      color3: data.background_color_3 || "#8b5cf6",
-      solidColor: data.background_solid_color || "#08100f",
-      fontFamily: data.background_font_family || "Inter, ui-sans-serif, system-ui, sans-serif",
-      fontWeight: data.background_font_weight || "500",
-      fontSize: data.background_font_size || 16,
-    };
-    
-    return normalizeSettings(converted);
+    return backendSettingsToFrontend(data);
   } catch (error) {
     console.warn("Unable to fetch remote settings:", error);
     return null;
   }
 }
 
+async function postSettingsMap(converted) {
+  const response = await authedFetch("/api/settings/customization", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ settings: converted }),
+  });
+  if (!response.ok) {
+    console.warn("Settings save failed:", response.status);
+    return null;
+  }
+  const payload = await response.json();
+  return payload?.resp?.settings ?? payload?.settings ?? null;
+}
+
 export async function saveRemoteSettings(settings) {
   try {
     const normalized = normalizeSettings(settings);
 
-    // Convert frontend format to backend format (background_ prefixed)
-    const converted = {
-      background_type: normalized.backgroundType,
-      background_gradient_style: normalized.gradientStyle,
-      background_gradient_orientation: normalized.gradientOrientation,
-      background_color_1: normalized.color1,
-      background_color_2: normalized.color2,
-      background_color_3: normalized.color3,
-      background_solid_color: normalized.solidColor,
-      background_font_family: normalized.fontFamily,
-      background_font_weight: normalized.fontWeight,
-      background_font_size: normalized.fontSize,
-    };
-
-    const response = await authedFetch("/api/settings/customization", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ settings: converted }),
-    });
-    if (!response.ok) {
-      console.warn("Settings save failed:", response.status);
-      return null;
+    // Map plate {clé_backend: valeur} — l'API accepte aussi les anciens noms.
+    const converted = {};
+    for (const [fk, bk] of Object.entries(BACKEND_KEY)) {
+      const v = normalized[fk];
+      if (v === undefined || v === null) continue;
+      converted[bk] = fk === "fontSize" ? String(v) : v;
     }
-    const payload = await response.json();
-    return payload?.resp?.settings ?? payload?.settings ?? null;
+    return await postSettingsMap(converted);
   } catch (error) {
     console.warn("Unable to save remote settings:", error);
+    return null;
+  }
+}
+
+// POST direct d'une map déjà en clés backend (ex. older_choice pour
+// « Revenir en arrière »).
+export async function saveRawRemoteSettings(backendMap) {
+  try {
+    if (!backendMap || typeof backendMap !== "object") return null;
+    const converted = {};
+    for (const [k, v] of Object.entries(backendMap)) {
+      if (v === undefined || v === null) continue;
+      converted[k] = typeof v === "string" ? v : String(v);
+    }
+    return await postSettingsMap(converted);
+  } catch (error) {
+    console.warn("Unable to save raw remote settings:", error);
+    return null;
+  }
+}
+
+// Récupère aussi les older_choice pour le bouton « revenir en arrière ».
+export async function fetchRemoteSettingMeta() {
+  try {
+    const response = await authedFetch("/api/settings/customization", { method: "GET" });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    return payload?.resp?.settings ?? payload?.settings ?? null;
+  } catch {
     return null;
   }
 }
