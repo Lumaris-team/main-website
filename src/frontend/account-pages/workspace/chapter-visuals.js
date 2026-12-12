@@ -128,8 +128,6 @@ function mmRadialPositions(spec) {
   return { pos, size };
 }
 
-function mmNodeColor(n) { return colorOf(n?.color, n?.type === "root" ? "#8cecff" : "#7a7cff"); }
-
 export function mindMapSVG(spec) {
   if (!spec || typeof spec !== "object") return "";
   const { pos, size } = mmRadialPositions(spec);
