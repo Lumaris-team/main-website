@@ -2460,7 +2460,7 @@ function chapterCourseViewHTML(chapter) {
   }
   const active = courseViewTab === "generated" && hasGen ? "generated" : "imported";
   const tabs = hasGen && hasImp ? `
-    <div class="ws-subtabs ws-course-view-tabs" role="tablist">
+    <div class="ws-segmented ws-subtabs ws-course-view-tabs" role="tablist">
       <button class="ws-seg" type="button" data-course-view="generated" data-active="${active === "generated"}">Cours généré</button>
       <button class="ws-seg" type="button" data-course-view="imported" data-active="${active === "imported"}">Importé / notes</button>
     </div>` : "";
