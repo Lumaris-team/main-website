@@ -560,13 +560,16 @@ function parseCourseDays(raw, fallbackDate = "") {
   const parsed = parseMaybeJSON(raw);
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
     const entries = Object.entries(parsed);
-    if (entries.some(([key]) => validCourseDay(key)) || typeof parsed.legacy === "string") {
+    // "generated" = clé réservée au cours généré par l'IA, séparée des jours
+    // datés (contenu importé / rédigé à la main).
+    if (entries.some(([key]) => validCourseDay(key)) || typeof parsed.legacy === "string" || typeof parsed.generated === "string") {
       const days = {};
       for (const [key, content] of entries) {
         const date = validCourseDay(key);
         if (date && content != null) days[date] = typeof content === "string" ? content : JSON.stringify(content);
       }
       if (typeof parsed.legacy === "string" && parsed.legacy.trim()) days.legacy = parsed.legacy;
+      if (typeof parsed.generated === "string" && parsed.generated.trim()) days.generated = parsed.generated;
       return days;
     }
   }
@@ -1097,6 +1100,10 @@ function renderChrome() {
       b.dataset.active = b.dataset.subjectView === activeView ? "true" : "false";
     });
   }
+  // Outils de la matière ouverte (Chapitres / Lectures / Calculatrice…) —
+  // peuplés par renderSubjectDetail, visibles uniquement sur cette vue.
+  const toolTabs = $("#subjectToolTabs");
+  if (toolTabs) toolTabs.hidden = !(section() === "subjects" && state.view === "subject");
   // Templates / search / new button are task-subject only
   const isTimetable = section() === "timetable";
   const isNotes = section() === "notes";
@@ -1408,6 +1415,19 @@ function renderSubjectDetail() {
   }
   const activeTab = tabs.some((t) => t.key === state.subjectTab) ? state.subjectTab : "content";
 
+  // Les onglets outils vivent dans la toolbar (.ws-toolbar), à droite des
+  // onglets de section — comme les sous-onglets Tâches / Matières. Peuplés
+  // ici, avant tout return anticipé, pour ne jamais laisser ceux de la
+  // matière précédente.
+  const toolTabsEl = $("#subjectToolTabs");
+  if (toolTabsEl) {
+    toolTabsEl.innerHTML = tabs.length > 1
+      ? tabs.map((t) => `
+        <button class="ws-seg" type="button" data-subj-tab="${t.key}" data-active="${t.key === activeTab}">${esc(t.label)}</button>`).join("")
+      : "";
+    toolTabsEl.hidden = tabs.length <= 1;
+  }
+
   if (!allChs.length && !subjectTasks.length && tabs.length === 1) {
     return showEmpty("Aucun chapitre", "Ajoutez votre premier chapitre avec « + Chapitre ».");
   }
@@ -1464,19 +1484,10 @@ function renderSubjectDetail() {
       </div>`
     : `<div class="ws-group"><p class="ws-tools-hint">Aucune lecture pour le moment — créez un chapitre et activez « Lecture / livre » dans ses réglages.</p></div>`;
 
-  const tabBar = tabs.length > 1
-    ? `<div class="ws-segmented ws-subj-tabs" role="tablist">${tabs.map((t) => `
-        <button class="ws-seg" type="button" data-subj-tab="${t.key}" data-active="${t.key === activeTab}">${esc(t.label)}</button>`).join("")}</div>`
-    : "";
   const bodyHTML = activeTab === "readings" ? readingsHTML
     : activeTab === "content" ? contentHTML
     : `<div class="ws-group ws-subj-tool" data-tool-mount="${activeTab}"><div class="ws-tools-hint">Chargement…</div></div>`;
-  host.innerHTML = tabBar + bodyHTML;
-
-  host.querySelectorAll("[data-subj-tab]").forEach((b) => b.addEventListener("click", () => {
-    state.subjectTab = b.dataset.subjTab;
-    renderAll();
-  }));
+  host.innerHTML = bodyHTML;
   host.querySelector("[data-exam-templates]")?.addEventListener("click", () => openSubjectTemplatesModal(s));
   if (activeTab === "calculator") mountSubjectCalculator(host.querySelector('[data-tool-mount="calculator"]'));
   if (activeTab === "converter") mountSubjectConverter(host.querySelector('[data-tool-mount="converter"]'));
@@ -1566,11 +1577,13 @@ function renderChapterPage() {
       return ka.localeCompare(kb);
     });
 
-  const courseText = chapterCourseText(c);
-  const courseHTML = courseText
+  // Contenu du cours en bas de page — switcher « Cours généré / Importé »
+  // quand les deux existent, jamais affichés en même temps.
+  const courseView = chapterCourseViewHTML(c);
+  const courseHTML = (courseView.hasGen || courseView.hasImp)
     ? `<div class="ws-group">
         <div class="ws-group-head"><span>Contenu du cours</span></div>
-        <div class="ws-group-items"><div class="ws-course-day-content ws-course-full">${renderCourseMarkup(courseText)}</div></div>
+        <div class="ws-group-items"><div class="ws-course-day-content ws-course-full" data-course-view-host>${courseView.html}</div></div>
       </div>`
     : "";
 
@@ -1590,17 +1603,18 @@ function renderChapterPage() {
       </div>
     </div>
     ${chapterDashboardHTML(c)}
-    ${courseHTML}
     ${chapterTasks.length ? `
     <div class="ws-group">
       <div class="ws-group-head"><span>Tâches liées</span><span class="ws-group-count">${chapterTasks.length}</span></div>
       <div class="ws-group-items">
         ${chapterTasks.map((it) => taskRowHTML(it)).join("")}
       </div>
-    </div>` : ""}`;
+    </div>` : ""}
+    ${courseHTML}`;
 
   bindChapterDashboardTools(host, c);
   bindTaskRowEvents(host);
+  bindCourseViewTabs(host, c);
 
   host.querySelector("[data-open-course]")?.addEventListener("click", () => openChapterCourse(c, { book: isBook }));
   host.querySelector("[data-edit-chapter]")?.addEventListener("click", () => openEntityModal("chapter", c.lesson_id, c));
@@ -2366,10 +2380,21 @@ function activeSubtaskIds() {
   return out;
 }
 
-// Cours fusionné pour l'affichage : toutes les séances dans l'ordre
-// chronologique, sans découpage par date — « le cours » se lit d'un bloc.
+function chapterBodyDays(chapter) {
+  return parseCourseDays(chapter.body, chapter.session_date);
+}
+
+// Cours généré par l'IA — clé réservée "generated" dans le JSON des jours.
+function chapterGeneratedText(chapter) {
+  return String(chapterBodyDays(chapter).generated || "").trim();
+}
+
+// « Le cours » = le cours généré quand il existe, sinon tout le contenu
+// rédigé/importé — pour les contextes qui n'ont qu'un seul texte.
 function chapterCourseText(chapter) {
-  const days = parseCourseDays(chapter.body, chapter.session_date);
+  const generated = chapterGeneratedText(chapter);
+  if (generated) return generated;
+  const days = chapterBodyDays(chapter);
   const dated = Object.keys(days).filter(validCourseDay).sort();
   return [...dated.map((d) => days[d]), days.legacy]
     .map((s) => String(s ?? "").trim())
@@ -2377,19 +2402,88 @@ function chapterCourseText(chapter) {
     .join("\n\n");
 }
 
-function chapterCourseEntries(chapter) {
-  const days = parseCourseDays(chapter.body, chapter.session_date);
+// Contenu importé / rédigé à la main (jours datés + legacy + sources
+// brutes) — tout ce qui n'est PAS le cours généré.
+function chapterImportedEntries(chapter) {
+  const days = chapterBodyDays(chapter);
   const dated = Object.entries(days)
-    .filter(([day, content]) => day !== "legacy" && String(content || "").trim())
+    .filter(([day, content]) => day !== "generated" && day !== "legacy" && String(content || "").trim())
     .sort(([a], [b]) => b.localeCompare(a))
     .map(([day, content]) => ({
       label: new Date(`${day}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", year: "numeric", month: "long", day: "numeric" }),
       content,
     }));
-  return [
+  const entries = [
     ...dated,
     ...(String(days.legacy || "").trim() ? [{ label: "Date de cours inconnue", content: days.legacy }] : []),
   ];
+  if (String(chapter.raw_lessons || "").trim()) entries.push({ label: "Notes de cours importées", content: chapter.raw_lessons });
+  if (String(chapter.raw_recorded_lessons || "").trim()) entries.push({ label: "Transcription du cours", content: chapter.raw_recorded_lessons });
+  return entries;
+}
+
+// Entrées « cours » pour l'aperçu du tableau de bord et l'export : le cours
+// généré en premier quand il existe, puis les jours datés / sans date.
+function chapterCourseEntries(chapter) {
+  const days = chapterBodyDays(chapter);
+  const generated = String(days.generated || "").trim();
+  const dated = Object.entries(days)
+    .filter(([day, content]) => day !== "generated" && day !== "legacy" && String(content || "").trim())
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([day, content]) => ({
+      label: new Date(`${day}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", year: "numeric", month: "long", day: "numeric" }),
+      content,
+    }));
+  const entries = [
+    ...dated,
+    ...(String(days.legacy || "").trim() ? [{ label: "Date de cours inconnue", content: days.legacy }] : []),
+  ];
+  return generated ? [{ label: "Cours généré", content: generated }, ...entries] : entries;
+}
+
+// Onglet « cours » affiché — mémorisé par chapitre, partagé entre la page
+// chapitre et le lecteur de cours.
+let courseViewFor = null;
+let courseViewTab = "generated";
+
+// Vue « Contenu du cours » : switcher entre le cours généré par l'IA et le
+// contenu importé / mis en forme — jamais les deux en même temps.
+function chapterCourseViewHTML(chapter) {
+  const generated = chapterGeneratedText(chapter);
+  const imported = chapterImportedEntries(chapter);
+  const hasGen = !!generated;
+  const hasImp = imported.length > 0;
+  if (!hasGen && !hasImp) return { html: "", hasGen, hasImp };
+  if (courseViewFor !== String(chapter.lesson_id)) {
+    courseViewFor = String(chapter.lesson_id);
+    courseViewTab = hasGen ? "generated" : "imported";
+  }
+  const active = courseViewTab === "generated" && hasGen ? "generated" : "imported";
+  const tabs = hasGen && hasImp ? `
+    <div class="ws-subtabs ws-course-view-tabs" role="tablist">
+      <button class="ws-seg" type="button" data-course-view="generated" data-active="${active === "generated"}">Cours généré</button>
+      <button class="ws-seg" type="button" data-course-view="imported" data-active="${active === "imported"}">Importé / notes</button>
+    </div>` : "";
+  const body = active === "generated" && hasGen
+    ? `<div class="ws-course-day-content">${renderCourseMarkup(generated)}</div>`
+    : imported.map((e) => `
+      <section class="ws-course-imported-entry">
+        <h4 class="ws-course-imported-label">${esc(e.label)}</h4>
+        <div class="ws-course-day-content">${renderCourseMarkup(e.content)}</div>
+      </section>`).join("");
+  // .ws-course-view est en flex-column : le corps (order:1) passe avant les
+  // onglets (order:2) → le switcher est affiché en bas du contenu.
+  return { html: `<div class="ws-course-view">${tabs}<div class="ws-course-view-body">${body}</div></div>`, hasGen, hasImp, active };
+}
+
+function bindCourseViewTabs(host, chapter) {
+  host.querySelectorAll("[data-course-view]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      courseViewTab = btn.dataset.courseView;
+      const mount = host.querySelector("[data-course-view-host]");
+      if (mount) mount.innerHTML = chapterCourseViewHTML(chapter).html;
+    });
+  });
 }
 
 // Manually imported source material — never promoted as "the course".
@@ -2641,8 +2735,12 @@ function openChapterCourse(chapter, { book = false } = {}) {
   const foreignLang = flagOn(subject?.is_foreign_language);
   const kindLabel = isBook ? "Lecture" : "Cours";
   const courseText = chapterCourseText(chapter);
-  const courseHTML = courseText
-    ? `<article class="ws-course-reader-day"><div>${renderCourseMarkup(courseText)}</div></article>`
+  const courseView = chapterCourseViewHTML(chapter);
+  const hasAnyContent = courseView.hasGen || courseView.hasImp;
+  const courseHTML = hasAnyContent
+    ? `<div data-course-view-host>${courseView.html}</div>${!courseView.hasGen && !isBook
+        ? `<div class="ws-course-reader-empty"><button class="ws-btn ws-btn-primary" type="button" data-generate-course>${chapterIcon("sparkle")} Générer le cours</button></div>`
+        : ""}`
     : isBook
       ? `<div class="ws-course-reader-empty"><h3>Lecture vide</h3><p>Importe le contenu du livre depuis les réglages du chapitre.</p></div>`
       : `<div class="ws-course-reader-empty"><h3>Aucun cours généré</h3><p>Le cours affiché ici est celui construit par l'IA à partir de tes notes importées.</p><button class="ws-btn ws-btn-primary" type="button" data-generate-course>${chapterIcon("sparkle")} Générer le cours</button></div>`;
@@ -2664,7 +2762,7 @@ function openChapterCourse(chapter, { book = false } = {}) {
           <span class="ws-course-reader-actions">
             <button class="ws-btn ws-btn-ghost" type="button" data-mindmap>Carte mentale</button>
             ${isBook ? "" : `<button class="ws-btn ws-btn-ghost" type="button" data-editai title="Décris la modification — l'IA réécrit uniquement le nécessaire (cours, texte importé, flashcards)">Modifier avec l'IA</button>`}
-            ${isBook || !courseText ? "" : `<button class="ws-btn ws-btn-ghost" type="button" data-regen title="Remplace entièrement le cours par une nouvelle version générée — la version actuelle est archivée">Régénérer</button>`}
+            ${isBook || !hasAnyContent ? "" : `<button class="ws-btn ws-btn-ghost" type="button" data-regen title="Remplace entièrement le cours par une nouvelle version générée — la version actuelle est archivée">Régénérer</button>`}
             ${diagramAllowed ? `<button class="ws-btn ws-btn-ghost" type="button" data-diagram>Schéma</button>` : ""}
             ${foreignLang ? `<button class="ws-btn ws-btn-ghost" type="button" data-translations>Traductions</button>` : ""}
             ${hasLexicon(chapter) ? `<button class="ws-btn ws-btn-ghost" type="button" data-definitions>Lexique (${chapterLexicon(chapter).total})</button>` : ""}
@@ -2680,6 +2778,7 @@ function openChapterCourse(chapter, { book = false } = {}) {
     if (event.target.classList.contains("ws-modal-backdrop")) close();
   });
   root.querySelector("[data-generate-course]")?.addEventListener("click", () => onChapterTool("course", chapter));
+  bindCourseViewTabs(root, chapter);
   root.querySelector("[data-mindmap]")?.addEventListener("click", () => openMindMap(chapter));
   root.querySelector("[data-editai]")?.addEventListener("click", () => openEditCourseModal(chapter));
   root.querySelector("[data-regen]")?.addEventListener("click", () => onChapterTool("course", chapter));
@@ -4108,6 +4207,24 @@ async function openSubtaskGenerator(parent) {
   });
 }
 
+// Brouillon de formulaire — si une soumission (création / modification /
+// enregistrement) échoue, les valeurs collectées sont gardées en
+// localStorage : rouvrir le même formulaire les restaure, même après un
+// rechargement, jusqu'à ce qu'une requête réussisse.
+const FORM_DRAFT_PREFIX = "wsdraft:";
+function loadFormDraft(key) {
+  try {
+    const raw = window.localStorage.getItem(FORM_DRAFT_PREFIX + key);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+function saveFormDraft(key, payload) {
+  try { window.localStorage.setItem(FORM_DRAFT_PREFIX + key, JSON.stringify(payload)); } catch {}
+}
+function clearFormDraft(key) {
+  try { window.localStorage.removeItem(FORM_DRAFT_PREFIX + key); } catch {}
+}
+
 function openEntityModal(kind, id = null, existing = null, opts = {}) {
   const defs = {
     task: { title: id ? "Modifier la tâche" : "Nouvelle tâche", sections: TASK_SECTIONS, titleKey: "title", submit: id ? "Enregistrer" : "Créer la tâche" },
@@ -4123,6 +4240,14 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   const tpl = opts.useTemplate === false ? null : opts.template || state.template;
   const values = { ...(tpl?.payload || {}), ...(existing || {}) };
   delete values.task_id; delete values.lesson_id;
+  // Brouillon d'une soumission échouée — il prime sur le modèle et sur les
+  // valeurs existantes : c'est l'état exact où l'utilisateur s'était arrêté.
+  const draftKey = `${kind}:${id ? `e${id}` : "n"}`;
+  const draft = loadFormDraft(draftKey);
+  const draftTable = draft?.table && typeof draft.table === "string" ? draft.table : null;
+  if (draft?.fields && typeof draft.fields === "object") {
+    Object.assign(values, draft.fields);
+  }
   if (kind === "chapter" && !values.subject_id && state.currentSubject) values.subject_id = state.currentSubject.subject_id;
   if (kind === "chapter") {
     const courseDays = parseCourseDays(values.body, values.session_date);
@@ -4216,12 +4341,17 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
       let currentDay = editor.dataset.courseDate || "legacy";
       const dayKeys = () => {
         const keys = Object.keys(days);
-        if (currentDay !== "legacy" && !keys.includes(currentDay)) keys.push(currentDay);
-        return keys.sort((a, b) => a === "legacy" ? 1 : b === "legacy" ? -1 : a.localeCompare(b));
+        if (!keys.includes(currentDay)) keys.push(currentDay);
+        // "generated" = cours généré par l'IA — affiché en premier, jamais
+        // confondu avec un jour daté.
+        return keys.sort((a, b) =>
+          a === "generated" ? -1 : b === "generated" ? 1 :
+          a === "legacy" ? 1 : b === "legacy" ? -1 : a.localeCompare(b));
       };
+      const dayLabel = (d) => d === "legacy" ? "Sans date" : d === "generated" ? "Cours généré" : d;
       const renderChips = () => {
         chipsWrap.innerHTML = dayKeys().map((d) => `
-          <button type="button" class="ws-fchip${d === currentDay ? " is-sel" : ""}" data-cd-day="${esc(d)}">${esc(d === "legacy" ? "Sans date" : d)}</button>`).join("");
+          <button type="button" class="ws-fchip${d === currentDay ? " is-sel" : ""}" data-cd-day="${esc(d)}">${esc(dayLabel(d))}</button>`).join("");
         chipsWrap.querySelectorAll("[data-cd-day]").forEach((chip) => {
           chip.addEventListener("click", () => switchDay(chip.dataset.cdDay));
         });
@@ -4295,6 +4425,12 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   if (opts.presetTable) {
     const sel = root.querySelector("#m_kind");
     if (sel && [...sel.options].some((o) => o.value === opts.presetTable)) sel.value = opts.presetTable;
+  }
+  // Table du brouillon échoué (création de tâche) — sauf si l'appelant a
+  // imposé une table précise.
+  if (draftTable && !opts.table && !opts.presetTable) {
+    const sel = root.querySelector("#m_kind");
+    if (sel && [...sel.options].some((o) => o.value === draftTable)) sel.value = draftTable;
   }
   root.dataset.taskTable = initialTable;
   applyFieldVisibility(root);
@@ -4412,11 +4548,13 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
     btn.disabled = false; btn.textContent = old;
   });
 
+  let lastFields = null;
   root.querySelector("[data-submit]").addEventListener("click", async () => {
     const btn = root.querySelector("[data-submit]");
     btn.disabled = true; btn.textContent = "Enregistrement…";
     try {
       const fields = collect();
+      lastFields = fields;
       if (kind === "task") {
         const fallback = state.view === "recurring" ? "repeat_tasks" : state.view === "events" ? "events" : "tasks";
         const table = opts.table || root.querySelector("#m_kind")?.value || fallback;
@@ -4477,6 +4615,14 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
                 .then((r) => { toast(`${r.added ?? r.count} flashcards générées`); loadAll(); })
                 .catch((e) => toast(`Flashcards : ${e.message}`));
             }
+            // Chaque import de cours déclenche aussi les visuels : carte
+            // mentale toujours, schéma si la matière l'autorise — le mode
+            // « update » actualise l'existant au lieu de tout régénérer.
+            if (importedCourseSource) {
+              apiLearning("chapter-visuals", { lesson_id: id, update: true })
+                .then((r) => { if (r?.updated?.length) { toast("Carte mentale et schéma mis à jour"); loadAll(); } })
+                .catch(() => {});
+            }
           } else {
             // AI cleanup on pasted lesson text before saving — fixes recognition
             // errors and arranges sentences. Falls back to the raw text.
@@ -4505,21 +4651,36 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
                 .then((r) => { toast(`${r.count} flashcards générées`); loadAll(); })
                 .catch((e) => toast(`Flashcards : ${e.message}`));
             }
+            // Visuels après création : carte mentale + schéma, actualisés si
+            // le chapitre en avait déjà (ex. modèle prérempli).
+            if (newId && (importedCourseSource || hasSource)) {
+              apiLearning("chapter-visuals", { lesson_id: newId, update: true })
+                .then((r) => { if (r?.updated?.length) { toast("Carte mentale et schéma générés"); loadAll(); } })
+                .catch(() => {});
+            }
           }
         })();
         state.template = null;
+        // Le chapitre part en arrière-plan : le brouillon est écrit tout de
+        // suite et n'est effacé que si la sauvegarde aboutit — une erreur
+        // réseau laisse le formulaire rouvrable prérempli.
+        saveFormDraft(draftKey, { fields, table: formTable() });
         close();
         toast(id ? "Enregistrement du cours…" : "Ajout du cours…");
         saveChapter
-          .then(() => { toast(id ? "Cours enregistré" : "Cours ajouté"); loadAll(); })
+          .then(() => { clearFormDraft(draftKey); toast(id ? "Cours enregistré" : "Cours ajouté"); loadAll(); })
           .catch((e) => toast(`${e.message || "Échec — le cours n'a pas été enregistré"}`));
         return;
       }
       state.template = null;
+      clearFormDraft(draftKey);
       toast(id ? "Enregistré" : "Créé");
       close();
       await loadAll();
     } catch (e) {
+      // Requête en échec : on garde une copie des valeurs saisies pour
+      // préremplir le formulaire à la prochaine ouverture.
+      if (lastFields) saveFormDraft(draftKey, { fields: lastFields, table: formTable() });
       toast(e.message);
       btn.disabled = false; btn.textContent = defs.submit;
     }
@@ -4952,6 +5113,12 @@ function onChapterTool(tool, chapter) {
               .then((r) => { toast(`${r.added ?? r.count} flashcards générées`); loadAll(); })
               .catch((e) => toast(`Flashcards : ${e.message}`));
           }
+          // Visuels à chaque import : carte mentale + schéma, en mode
+          // actualisation — les branches/figures existantes sont conservées
+          // et enrichies au lieu d'être régénérées de zéro.
+          apiLearning("chapter-visuals", { lesson_id: lessonId, update: true })
+            .then((r) => { if (r?.updated?.length) { toast("Carte mentale et schéma mis à jour"); loadAll(); } })
+            .catch(() => {});
         })().catch((e) => {
           toast(`Import échoué : ${e.message || "erreur serveur"}`);
           loadAll();
@@ -4960,7 +5127,10 @@ function onChapterTool(tool, chapter) {
     });
   }
   if (tool === "course") {
-    const hasCourse = !!chapterCourseText(chapter).trim();
+    // « hasCourse » = un cours GÉNÉRÉ existe — le contenu importé seul ne
+    // doit pas déclencher le mode régénération (sinon le backend exclut le
+    // body de la source et répond « No raw content »).
+    const hasCourse = !!chapterGeneratedText(chapter);
     const go = async () => {
       const opts = await askKeyConcepts();
       await runCourseGeneration(lessonId, opts?.concepts || "", opts?.withDiagram !== false, opts?.instructions || "", hasCourse);
@@ -5258,6 +5428,14 @@ function bindUI() {
     state.currentChapter = null;
     state.template = null;
     closeDetail();
+    renderAll();
+  });
+
+  // Outils de la matière ouverte (Chapitres / Lectures / Calculatrice…).
+  $("#subjectToolTabs")?.addEventListener("click", (e) => {
+    const btn = e.target.closest(".ws-seg");
+    if (!btn) return;
+    state.subjectTab = btn.dataset.subjTab;
     renderAll();
   });
 

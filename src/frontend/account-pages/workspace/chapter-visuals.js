@@ -60,10 +60,26 @@ function openVisualModal({ title, body, wide = true }) {
 // ---------- mind map ----------
 
 const MM_NODE_W = 190;
-const MM_RING_STEP = 220; // distance radiale minimale entre deux anneaux
+const MM_RING_STEP = 110; // pas radial minimal entre deux anneaux
+const MM_RING_GAP = 36;   // marge verticale minimale entre nœuds d'anneaux voisins
 const MM_NODE_GAP = 34;   // marge horizontale entre nœuds d'un même anneau
 
 function mmNodeColor(n) { return colorOf(n?.color, n?.type === "root" ? "#8cecff" : "#7a7cff"); }
+
+// Estimation de la hauteur rendue d'un nœud : le layout radial est calculé
+// AVANT le rendu, donc on approxime à partir du contenu (titre + texte +
+// puces de liens). Sert à espacer les anneaux et dimensionner le canvas —
+// sans ça les nœuds hauts débordent et se chevauchent.
+function mmEstHeight(n) {
+  const title = String(n?.title || "");
+  const text = String(n?.text || "").replace(/[#*`>_~[\]()\\|:-]/g, " ");
+  const links = Array.isArray(n?.links) ? n.links : [];
+  let h = 18; // padding vertical
+  if (title.trim()) h += Math.min(3, Math.ceil(title.trim().length / 26)) * 15 + 3;
+  if (text.trim()) h += Math.min(16, Math.ceil(text.trim().length / 30)) * 15.5 + 6;
+  if (links.length) h += Math.min(4, Math.ceil(links.length / 2)) * 19 + 8;
+  return Math.min(h, 260);
+}
 
 // Nombre de feuilles d'un sous-arbre — pilote le partage angulaire.
 function mmLeafCount(node) {
@@ -103,6 +119,13 @@ function mmRadialPositions(spec) {
   // même anneau ne se chevauchent pas (distance à vol d'oiseau ≥ largeur
   // nœud + marge), et toujours ≥ anneau précédent + pas radial.
   const maxDepth = Math.max(0, ...byDepth.keys());
+  // Hauteur estimée max par anneau — le pas radial doit dégager la somme des
+  // demi-hauteurs des nœuds des deux anneaux, sinon ils se chevauchent.
+  const maxH = new Map();
+  for (const p of pos.values()) {
+    const h = mmEstHeight(p.node);
+    maxH.set(p.depth, Math.max(maxH.get(p.depth) || 0, h));
+  }
   const radius = [0];
   for (let d = 1; d <= maxDepth; d++) {
     const nodes = [...(byDepth.get(d) || [])].sort((a, b) => a.angle - b.angle);
@@ -115,10 +138,14 @@ function mmRadialPositions(spec) {
         need = Math.max(need, (MM_NODE_W + MM_NODE_GAP) / (2 * Math.sin(dth / 2)));
       }
     }
-    radius[d] = Math.max(need, (radius[d - 1] || 0) + MM_RING_STEP);
+    const ringNeed = (maxH.get(d - 1) || 0) / 2 + (maxH.get(d) || 0) / 2 + MM_RING_GAP;
+    radius[d] = Math.max(need, (radius[d - 1] || 0) + Math.max(MM_RING_STEP, ringNeed));
   }
   const maxR = radius[maxDepth] || 0;
-  const size = Math.ceil(2 * (maxR + MM_NODE_W / 2 + 70));
+  // Marge du canvas = moitié de la plus grande emprise d'un nœud (largeur ou
+  // hauteur estimée) + padding — sinon les nœuds des bords dépassent.
+  const maxHalf = Math.max(MM_NODE_W, ...[...pos.values()].map((p) => mmEstHeight(p.node))) / 2;
+  const size = Math.ceil(2 * (maxR + maxHalf + 60));
   const c = size / 2;
   for (const [path, p] of pos) {
     const r = radius[p.depth] || 0;
@@ -148,9 +175,11 @@ export function mindMapSVG(spec) {
     const color = mmNodeColor(n);
     const border = borderOf(n?.border);
     const borderCss = border === "none" ? "none" : `${border === "dashed" ? "2px dashed" : border === "dotted" ? "2px dotted" : "1.5px solid"} ${color}`;
+    const isLeaf = n?.type === "leaf";
+    const sizeCss = isLeaf ? "width:auto;min-width:110px;max-width:280px;" : `width:${MM_NODE_W}px;`;
     return `
       <div class="cv-mm-node cv-mm-${esc(n?.type || "node")}" data-path="${path}"
-           style="left:${p.x.toFixed(1)}px;top:${p.y.toFixed(1)}px;width:${MM_NODE_W}px;--c:${color};--f:${fillOf(n?.fill)};border:${borderCss};animation-delay:${Math.min(p.depth * 90, 900)}ms">
+           style="left:${p.x.toFixed(1)}px;top:${p.y.toFixed(1)}px;${sizeCss}--c:${color};--f:${fillOf(n?.fill)};border:${borderCss};animation-delay:${Math.min(p.depth * 90, 900)}ms">
         ${n?.title ? `<div class="cv-mm-title">${esc(n.title)}</div>` : ""}
         ${n?.text ? `<div class="cv-mm-text">${renderAiMarkup(String(n.text))}</div>` : ""}
         ${linkChips ? `<div class="cv-mm-links">${linkChips}</div>` : ""}
