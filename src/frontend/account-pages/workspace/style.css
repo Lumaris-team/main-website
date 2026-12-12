@@ -1544,6 +1544,10 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 .il-langpick-label { font-size: .8rem; color: var(--muted); }
 .il-hint { font-size: .78rem; color: var(--muted); }
 .il-preview-wrap { display: flex; flex-direction: column; gap: 8px; }
+.il-fmt { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.il-fmt-btn { min-width: 44px; font-weight: 800; user-select: none; -webkit-user-select: none; touch-action: none; }
+.il-fmt-btn.is-held { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.il-fmt code { font-size: .72rem; background: rgba(255,255,255,.06); padding: 1px 5px; border-radius: 5px; }
 .il-status { font-size: .8rem; color: var(--accent); min-height: 1.1em; }
 .il-preview {
   width: 100%;
@@ -1967,6 +1971,24 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
   cursor: pointer;
 }
 .ws-tpl-add:hover { background: rgba(140,236,255,.12); }
+
+/* Learning-method template cards (subject modal) — not sticky like .ws-group-head */
+.ws-tpl {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255,255,255,.025);
+}
+.ws-tpl-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.ws-tpl-name {
+  flex: 1; min-width: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255,255,255,.03);
+  color: var(--text);
+  font: inherit; font-size: .85rem;
+}
 
 /* ================= Visual polish ================= */
 .ws-title {
