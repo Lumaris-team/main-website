@@ -1,0 +1,65 @@
+/* Palette claire — activée via <html data-theme="light"> posé par
+   lib/settings.js. Les sélecteurs d'attribut ont une spécificité
+   supérieure aux :root des pages, et cette feuille est chargée après
+   les CSS des pages (injectée en fin de <head>). */
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  /* Fonds */
+  --bg: #eef1f8;
+  --bg-a: #eef1f8;
+  --bg-b: #f7f9fd;
+  --ink: #eef1f8;
+  --card: #ffffff;
+
+  /* Textes */
+  --paper: #1e1b2e;
+  --text: #1e1b2e;
+  --settings-text: #1e1b2e;
+  --muted: #5b5872;
+  --settings-muted: #5b5872;
+  --faint: rgba(30, 27, 46, 0.4);
+  --txt: #1e1b2e;
+  --mut: rgba(30, 27, 46, 0.6);
+
+  /* Panneaux / surfaces */
+  --panel: rgba(255, 255, 255, 0.72);
+  --panel-strong: rgba(255, 255, 255, 0.85);
+  --panel-2: rgba(255, 255, 255, 0.8);
+  --surface: rgba(255, 255, 255, 0.7);
+  --surface-strong: rgba(255, 255, 255, 0.88);
+  --settings-panel: rgba(255, 255, 255, 0.72);
+  --settings-input: rgba(255, 255, 255, 0.85);
+
+  /* Bordures */
+  --line: rgba(15, 23, 42, 0.12);
+  --settings-panel-border: rgba(15, 23, 42, 0.14);
+  --settings-input-border: rgba(15, 23, 42, 0.18);
+
+  /* Accents — teintes lisibles sur fond clair */
+  --accent: #0369a1;
+  --accent-soft: rgba(3, 105, 160, 0.12);
+  --accent-2: #6d28d9;
+  --cyan: #0369a1;
+  --violet: #6d28d9;
+  --acc: #0369a1;
+
+  /* Sémantiques */
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.12);
+  --bad: #dc2626;
+  --good: #059669;
+  --ok: #059669;
+  --warn: #d97706;
+}
+
+/* Surfaces « verre » : en clair, un blanc translucide reste lisible. */
+html[data-theme="light"] .ring-glass,
+html[data-theme="light"] .glass,
+html[data-theme="light"] [class*="glass"] {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+/* Le texte par défaut du body est posé en inline par settings.js via
+   var(--text) — rien à faire ici. */

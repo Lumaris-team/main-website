@@ -281,6 +281,7 @@ body {
 
 .settings-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 16px;
   width: 100%;
@@ -290,6 +291,12 @@ body {
 .settings-actions .button {
   min-width: 140px;
   width: auto;
+}
+
+.settings-save-status {
+  font-size: 0.82rem;
+  color: var(--muted, #9a98a6);
+  min-width: 0;
 }
 
 /* Settings sidebar styling is inherited from shared sidebar.css */

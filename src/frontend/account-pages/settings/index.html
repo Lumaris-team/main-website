@@ -21,7 +21,7 @@
     <link rel="stylesheet" href="/styles/sidebar.css">
     <link rel="stylesheet" href="/styles/block.css">
     <link rel="stylesheet" href="/pages/settings/style.css">
-    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261201-squircle"></script>
+    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261212-workspace"></script>
   </head>
   <body>
     <site-navbar site="client-worker" current="settings"></site-navbar>
@@ -64,9 +64,18 @@
               <h2>Personnalisation</h2>
             </div>
           </div>
-          <p class="settings-theme-desc">Arrière-plan, typographie et apparence générale. Les changements s'appliquent instantanément sur tout le dashboard.</p>
+          <p class="settings-theme-desc">Arrière-plan, typographie et apparence générale. Les changements sont visibles immédiatement, puis enregistrés avec le bouton Sauvegarder.</p>
 
           <div class="settings-list bento-block">
+            <div class="set-row">
+              <span class="set-label">Mode d'affichage</span>
+              <input type="hidden" id="themeMode" value="dark">
+              <div class="bg-toggle">
+                <button id="themeDark" type="button" class="bg-toggle-btn" data-value="dark">Sombre</button>
+                <button id="themeLight" type="button" class="bg-toggle-btn" data-value="light">Clair</button>
+              </div>
+            </div>
+
             <div class="set-row">
               <span class="set-label">Type d'arrière-plan</span>
               <input type="hidden" id="backgroundType" value="gradient">
@@ -110,17 +119,17 @@
                 <label class="color-field">
                   <span class="color-name">Couleur 1</span>
                   <div class="color-swatch" aria-hidden="true"></div>
-                  <input id="color1" class="field-input" type="color" value="#0b3f91">
+                  <input id="color1" class="field-input" type="color" value="#1C1C20">
                 </label>
                 <label class="color-field">
                   <span class="color-name">Couleur 2</span>
                   <div class="color-swatch" aria-hidden="true"></div>
-                  <input id="color2" class="field-input" type="color" value="#1c8cff">
+                  <input id="color2" class="field-input" type="color" value="#2548D8">
                 </label>
                 <label class="color-field">
                   <span class="color-name">Couleur 3</span>
                   <div class="color-swatch" aria-hidden="true"></div>
-                  <input id="color3" class="field-input" type="color" value="#8b5cf6">
+                  <input id="color3" class="field-input" type="color" value="#FF8A1F">
                 </label>
               </div>
             </div>
@@ -172,10 +181,14 @@
               <button id="resetSettings" class="button secondary" type="button">Réinitialiser</button>
               <div class="reset-menu" id="resetMenu" hidden>
                 <button type="button" data-reset="all">Tout réinitialiser</button>
+                <button type="button" data-reset="appearance">Apparence (thème)</button>
                 <button type="button" data-reset="background">Arrière-plan uniquement</button>
                 <button type="button" data-reset="typography">Typographie uniquement</button>
               </div>
             </div>
+            <button id="revertSettings" class="button secondary" type="button" disabled>Revenir en arrière</button>
+            <button id="saveSettingsBtn" class="button primary" type="button" disabled>Sauvegarder</button>
+            <span class="settings-save-status" id="settingsSaveStatus" role="status"></span>
           </div>
 
           <div class="settings-preview" id="settingsPreview">

@@ -1359,9 +1359,14 @@ export function openGlobalSynthesis({ subjectId = 0, subjectName = "" } = {}) {
 }
 
 async function renderGlobalSynthesis(modal, result, session) {
+  const difficulties = String(session.difficulties || "").trim();
   const summary = `<section class="ct-global-summary">
     <h3>Synthèse · ${esc(session.from || "")} → ${esc(session.through || "")}</h3>
     ${renderAiMarkup(session.summary || "")}
+    ${difficulties ? `<div class="ct-global-difficulties">
+      <h4>Ce qui ne va pas — points de vigilance</h4>
+      ${renderAiMarkup(difficulties)}
+    </div>` : ""}
     <p class="ct-note">${(session.lessons || []).length} séance(s) incluse(s) · méthode : Révision globale</p>
     ${Number(session.undated_count) ? `<p class="ct-note">ℹ ${Number(session.undated_count)} chapitre(s) avec un cours sans date fiable ne sont pas inclus.</p>` : ""}
   </section>`;
