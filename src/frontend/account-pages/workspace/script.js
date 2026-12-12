@@ -10,7 +10,8 @@ import {
   openLearningDashboard, openLearningSession, openLearnSession,
   openChapterEvaluations,
   REVIEW_CATEGORIES, startReviewMethod,
-  examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks, EXAM_PHASES,
+  examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks,
+  parseExamTemplates, examTemplateRows, EXAM_TEMPLATE_BASIC_KEY,
 } from "./chapter-tools.js";
 import {
   openMindMap, openChapterDiagram, chapterDiagramCard, openVisualsGallery,
@@ -72,6 +73,18 @@ async function apiSubjects(action, payload = {}) {
   const resp = data?.resp ?? data;
   if (resp?.error) throw new Error(resp.error);
   return resp;
+}
+
+// Generic workspace prefs (settings D1) — used for the shared basic exam template.
+async function apiWorkspacePrefs(action, payload = {}) {
+  const res = await authedFetch("/api/settings/workspace", {
+    method: action === "get" ? "GET" : action === "delete" ? "DELETE" : "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: action === "get" ? undefined : JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+  return data;
 }
 
 async function apiLearning(action, payload = {}) {
@@ -162,6 +175,9 @@ const state = {
   templates: { task: [], subject: [], chapter: [] },
   template: null,           // payload of the selected template (applied on next create)
   currentSubject: null,
+  subjectTab: "content",     // subject feature tab: content|readings|calculator|converter
+  subjectTabFor: null,
+  subjectView: "all",        // subject content view: all|mindmap|diagram|trash
   q: "",
   dayFilter: "",           // "YYYY-MM-DD" | "" — day selected in the general view
   attrFilter: null,        // { field, value, label } — quick filter set by clicking a chip
@@ -428,7 +444,6 @@ const SUBJECT_SECTIONS = [
       { key: "is_foreign_language", label: "Matière de langue étrangère", type: "toggle" },
       { key: "foreign_language", label: "Langue de la matière", type: "text", placeholder: "ex. anglais, espagnol, allemand… (nom ou code)" },
       { key: "icon_id", label: "Icône de la matière", type: "icon-picker" },
-      { key: "methods", label: "Méthodes", type: "chips", optionsFrom: "methods_id", multi: true, json: true },
     ],
   },
   {
@@ -1231,7 +1246,6 @@ function renderSubjects() {
     const withBody = chs.filter((c) => c.body).length;
     const withMastery = chs.map((c) => { try { const m = typeof c.mastery === "string" ? JSON.parse(c.mastery) : c.mastery; return m?.avg; } catch { return null; } }).filter((v) => v != null);
     const avgMastery = withMastery.length ? Math.round(withMastery.reduce((a, b) => a + b, 0) / withMastery.length) : null;
-    const methodsCount = jsonCount(s.methods);
     const attCount = attIds(s.attachements_id).length;
     return `
       <button class="ws-subject-card" type="button" data-id="${s.subject_id}">
@@ -1248,7 +1262,6 @@ function renderSubjects() {
           <span class="ws-chip">${chs.length} chapitre${chs.length > 1 ? "s" : ""}</span>
           <span class="ws-chip">${withBody} cours${withBody > 1 ? "s" : ""}</span>
           ${avgMastery != null ? `<span class="ws-chip ws-chip-mastery ${avgMastery < 40 ? "lo" : avgMastery < 65 ? "mid" : "hi"}" title="Maîtrise moyenne sur les chapitres">${avgMastery} %</span>` : ""}
-          ${methodsCount ? `<span class="ws-chip" title="${methodsCount} méthode${methodsCount > 1 ? "s" : ""}">${uiIcon("brain", 11)} ${methodsCount}</span>` : ""}
           ${attCount ? `<span class="ws-chip" title="${attCount} pièce${attCount > 1 ? "s" : ""} jointe${attCount > 1 ? "s" : ""}">${uiIcon("paperclip", 11)} ${attCount}</span>` : ""}
           ${s.teacher_notes ? `<span class="ws-chip" title="Attentes de la prof renseignées">${uiIcon("graduation", 11)}</span>` : ""}
         </div>
@@ -1325,20 +1338,42 @@ function renderSubjectDetail() {
   if (state.subjectTabFor !== String(s.subject_id)) {
     state.subjectTabFor = String(s.subject_id);
     state.subjectTab = "content";
+    state.subjectView = "all";
   }
   const activeTab = tabs.some((t) => t.key === state.subjectTab) ? state.subjectTab : "content";
+
+  // Second-level views — visual galleries + the subject's own trash.
+  const hasVisual = (c, kind) => {
+    const p = parseMaybeJSON(kind === "mindmap" ? c.mind_card : c.diagram);
+    return p != null && typeof p === "object" && Object.keys(p).length > 0;
+  };
+  const visualChapters = (kind) => allChs
+    .filter((c) => hasVisual(c, kind))
+    .slice()
+    .sort((a, b) => String(a.lesson_name || "").localeCompare(String(b.lesson_name || ""), "fr"));
+  const mindChs = visualChapters("mindmap");
+  const diagChs = visualChapters("diagram");
+  const subjTrash = (state.trashChapters || [])
+    .filter((c) => String(c.subject_id) === String(s.subject_id))
+    .slice()
+    .sort((a, b) => String(b.trashed_at || "").localeCompare(String(a.trashed_at || "")));
+  const subjViews = [
+    { key: "all", label: "Toutes" },
+    { key: "mindmap", label: `Cartes mentales${mindChs.length ? ` · ${mindChs.length}` : ""}` },
+    { key: "diagram", label: `Schémas animés${diagChs.length ? ` · ${diagChs.length}` : ""}` },
+    { key: "trash", label: `Corbeille${subjTrash.length ? ` · ${subjTrash.length}` : ""}` },
+  ];
+  const activeView = subjViews.some((v) => v.key === state.subjectView) ? state.subjectView : "all";
 
   if (!allChs.length && !subjectTasks.length && tabs.length === 1) {
     return showEmpty("Aucun chapitre", "Ajoutez votre premier chapitre avec « + Chapitre ».");
   }
 
   // Compact subject summary — same info density as the cards, without opening edit.
-  const sMethods = jsonCount(s.methods);
   const sAtt = attIds(s.attachements_id).length;
   const sChips = [
     s.ed_subject_code ? `<span class="ws-chip ws-chip-subject">${esc(s.ed_subject_code)}</span>` : "",
     s.ed_subject_name ? `<span class="ws-chip">ED · ${esc(s.ed_subject_name)}</span>` : "",
-    sMethods ? `<span class="ws-chip" title="${sMethods} méthode${sMethods > 1 ? "s" : ""} associée${sMethods > 1 ? "s" : ""}">${uiIcon("brain", 11)} ${sMethods}</span>` : "",
     sAtt ? `<span class="ws-chip" title="${sAtt} pièce${sAtt > 1 ? "s" : ""} jointe${sAtt > 1 ? "s" : ""}">${uiIcon("paperclip", 11)} ${sAtt}</span>` : "",
     s.teacher_notes ? `<span class="ws-chip" title="Attentes de la prof : ${esc(String(s.teacher_notes).slice(0, 120))}">${uiIcon("graduation", 11)} attentes prof</span>` : "",
   ].join("");
@@ -1351,6 +1386,12 @@ function renderSubjectDetail() {
       <p class="ws-tools-hint">Révision globale des cours datés, avec exercices rapides ou flashcards.</p>
     </div>
     <div class="ws-group"><div class="ws-group-items ws-subject-summary">${subjectIconHTML(s, "ws-subject-icon-lg")}${sChips}</div></div>
+    <div class="ws-group">
+      <div class="ws-tools">
+        <button class="ws-btn ws-btn-ghost" type="button" data-exam-templates>${uiIcon("clipboard", 13)} Templates d'évaluation${(() => { const n = parseExamTemplates(s.exam_templates).length; return n ? ` · ${n}` : ""; })()}</button>
+      </div>
+      <p class="ws-tools-hint">Plans de révision personnalisés pour les contrôles — choisissables à la création d'une évaluation (le template basique commun se règle dans les paramètres Lumaris).</p>
+    </div>
     ${globalChs.length ? `
     <div class="ws-group">
       <div class="ws-group-head"><span>Leçons globales</span><span class="ws-group-count">${globalChs.length}</span></div>
@@ -1386,15 +1427,35 @@ function renderSubjectDetail() {
     ? `<div class="ws-segmented ws-subj-tabs" role="tablist">${tabs.map((t) => `
         <button class="ws-seg" type="button" data-subj-tab="${t.key}" data-active="${t.key === activeTab}">${esc(t.label)}</button>`).join("")}</div>`
     : "";
-  const bodyHTML = activeTab === "content" ? contentHTML
-    : activeTab === "readings" ? readingsHTML
-    : `<div class="ws-group ws-subj-tool" data-tool-mount="${activeTab}"><div class="ws-tools-hint">Chargement…</div></div>`;
-  host.innerHTML = tabBar + bodyHTML;
+  const viewBar = `
+    <div class="ws-segmented ws-subj-tabs ws-subj-views" role="tablist">${subjViews.map((v) => `
+      <button class="ws-seg" type="button" data-subj-view="${v.key}" data-active="${v.key === activeView}">${esc(v.label)}</button>`).join("")}</div>`;
+  const bodyHTML = activeTab === "readings" ? readingsHTML
+    : activeTab !== "content" ? `<div class="ws-group ws-subj-tool" data-tool-mount="${activeTab}"><div class="ws-tools-hint">Chargement…</div></div>`
+    : activeView === "mindmap" ? subjectVisualsPanelHTML("mindmap", mindChs)
+    : activeView === "diagram" ? subjectVisualsPanelHTML("diagram", diagChs)
+    : activeView === "trash" ? subjectTrashPanelHTML(subjTrash)
+    : contentHTML;
+  host.innerHTML = tabBar + viewBar + bodyHTML;
 
   host.querySelectorAll("[data-subj-tab]").forEach((b) => b.addEventListener("click", () => {
     state.subjectTab = b.dataset.subjTab;
     renderAll();
   }));
+  host.querySelectorAll("[data-subj-view]").forEach((b) => b.addEventListener("click", () => {
+    state.subjectView = b.dataset.subjView;
+    if (state.subjectTab !== "content") state.subjectTab = "content";
+    renderAll();
+  }));
+  host.querySelectorAll("[data-subj-visual]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const c = state.chapters.find((x) => String(x.lesson_id) === b.dataset.subjVisual);
+      if (!c) return;
+      if (b.dataset.visualKind === "mindmap") openMindMap(c); else openChapterDiagram(c);
+    });
+  });
+  bindTrashChapterRows(host);
+  host.querySelector("[data-exam-templates]")?.addEventListener("click", () => openSubjectTemplatesModal(s));
   if (activeTab === "calculator") mountSubjectCalculator(host.querySelector('[data-tool-mount="calculator"]'));
   if (activeTab === "converter") mountSubjectConverter(host.querySelector('[data-tool-mount="converter"]'));
 
@@ -1441,50 +1502,31 @@ function renderSubjectDetail() {
   bindTaskRowEvents(host);
 }
 
-// Chapters trash — soft-deleted lessons restorable for 30 days (then the
-// midnight cron purges them). Rows mirror the task trash: restore + purge.
-function renderSubjectTrash() {
-  const host = $("#taskGroups");
-  const list = (state.trashChapters || [])
-    .filter((c) => matchesQText(c.lesson_name, c.lesson_description))
-    .slice()
-    .sort((a, b) => String(b.trashed_at || "").localeCompare(String(a.trashed_at || "")));
-
-  if (!list.length) {
-    host.innerHTML = "";
-    return showEmpty("Corbeille vide", "Les chapitres supprimés arrivent ici et restent restaurables 30 jours.");
-  }
-
-  const subjectName = (id) => state.subjects.find((x) => String(x.subject_id) === String(id))?.subject_name || "";
-  host.innerHTML = `
-    <div class="ws-group">
-      <div class="ws-group-head"><span>Chapitres supprimés</span><span class="ws-group-count">${list.length}</span></div>
-      <p class="ws-tools-hint">Suppressions définitives automatiques après 30 jours dans la corbeille.</p>
-      <div class="ws-group-items">
-        ${list.map((c) => {
-          const sName = subjectName(c.subject_id);
-          const when = c.trashed_at ? fmtDate(c.trashed_at) : "";
-          return `
-          <div class="ws-task is-trash" data-lesson="${c.lesson_id}">
-            <div class="ws-task-main">
-              <div class="ws-task-title">${esc(c.lesson_name || "Sans titre")}</div>
-              ${c.lesson_description ? `<div class="ws-task-sub">${esc(String(c.lesson_description).slice(0, 90))}${String(c.lesson_description).length > 90 ? "…" : ""}</div>` : ""}
-              <div class="ws-task-meta">
-                ${sName ? `<span class="ws-chip ws-chip-subject">${esc(sName)}</span>` : ""}
-                ${when ? `<span class="ws-chip ws-chip-due">${uiIcon("trash", 11)} ${esc(when)}</span>` : ""}
-                ${c.body ? `<span class="ws-chip">cours ${uiIcon("check", 11)}</span>` : ""}
-                ${c.flashcards && c.flashcards !== "[]" ? `<span class="ws-chip">flashcards</span>` : ""}
-              </div>
-            </div>
-            <div class="ws-task-actions">
-              <button class="ws-icon-btn ws-trash-restore" type="button" title="Restaurer">${uiIcon("undo", 14)}</button>
-              <button class="ws-icon-btn ws-task-del" type="button" title="Supprimer définitivement">${uiIcon("trash", 14)}</button>
-            </div>
-          </div>`;
-        }).join("")}
+function trashChapterRowHTML(c, showSubject = true) {
+  const sName = showSubject
+    ? (state.subjects.find((x) => String(x.subject_id) === String(c.subject_id))?.subject_name || "")
+    : "";
+  const when = c.trashed_at ? fmtDate(c.trashed_at) : "";
+  return `
+    <div class="ws-task is-trash" data-lesson="${c.lesson_id}">
+      <div class="ws-task-main">
+        <div class="ws-task-title">${esc(c.lesson_name || "Sans titre")}</div>
+        ${c.lesson_description ? `<div class="ws-task-sub">${esc(String(c.lesson_description).slice(0, 90))}${String(c.lesson_description).length > 90 ? "…" : ""}</div>` : ""}
+        <div class="ws-task-meta">
+          ${sName ? `<span class="ws-chip ws-chip-subject">${esc(sName)}</span>` : ""}
+          ${when ? `<span class="ws-chip ws-chip-due">${uiIcon("trash", 11)} ${esc(when)}</span>` : ""}
+          ${c.body ? `<span class="ws-chip">cours ${uiIcon("check", 11)}</span>` : ""}
+          ${c.flashcards && c.flashcards !== "[]" ? `<span class="ws-chip">flashcards</span>` : ""}
+        </div>
+      </div>
+      <div class="ws-task-actions">
+        <button class="ws-icon-btn ws-trash-restore" type="button" title="Restaurer">${uiIcon("undo", 14)}</button>
+        <button class="ws-icon-btn ws-task-del" type="button" title="Supprimer définitivement">${uiIcon("trash", 14)}</button>
       </div>
     </div>`;
+}
 
+function bindTrashChapterRows(host) {
   host.querySelectorAll(".ws-task.is-trash").forEach((el) => {
     const id = Number(el.dataset.lesson);
     el.querySelector(".ws-trash-restore")?.addEventListener("click", async (e) => {
@@ -1507,6 +1549,80 @@ function renderSubjectTrash() {
       } catch (err) { toast(err.message); }
     });
   });
+}
+
+function subjectTrashPanelHTML(list) {
+  if (!list.length) {
+    return `<div class="ws-group"><p class="ws-tools-hint">Corbeille vide pour cette matière — les chapitres supprimés arrivent ici et restent restaurables 30 jours.</p></div>`;
+  }
+  return `
+    <div class="ws-group">
+      <div class="ws-group-head"><span>Chapitres supprimés</span><span class="ws-group-count">${list.length}</span></div>
+      <p class="ws-tools-hint">Suppressions définitives automatiques après 30 jours dans la corbeille.</p>
+      <div class="ws-group-items">${list.map((c) => trashChapterRowHTML(c, false)).join("")}</div>
+    </div>`;
+}
+
+function subjectVisualsPanelHTML(kind, chs) {
+  const isMap = kind === "mindmap";
+  const icon = isMap ? uiIcon("brain", 18) : uiIcon("sparkles", 18);
+  const title = isMap ? "Cartes mentales" : "Schémas animés";
+  if (!chs.length) {
+    return `<div class="ws-group"><p class="ws-tools-hint">Aucune${isMap ? " carte mentale" : " visualisation"} pour cette matière — génère d'abord un cours.</p></div>`;
+  }
+  return `
+    <div class="ws-group">
+      <div class="ws-group-head"><span>${title}</span><span class="ws-group-count">${chs.length}</span></div>
+      <p class="ws-tools-hint">${isMap ? "Cartes mentales générées depuis les cours — clique pour ouvrir." : "Schémas animés générés depuis les cours — clique pour ouvrir."}</p>
+      <div class="ws-group-items cv-gallery-list">
+        ${chs.map((c) => {
+          const spec = parseMaybeJSON(isMap ? c.mind_card : c.diagram);
+          let vTitle = "";
+          if (spec && typeof spec === "object") {
+            vTitle = (spec.type === "root" && spec.title) || "";
+            if (!vTitle) {
+              const first = Array.isArray(spec.nodes) ? spec.nodes.find((n) => n?.title) : null;
+              vTitle = first?.title || "";
+            }
+          }
+          const sub = c.lesson_name && c.lesson_name !== vTitle ? c.lesson_name : "";
+          return `
+          <button class="cv-gallery-item" type="button" data-subj-visual="${c.lesson_id}" data-visual-kind="${kind}">
+            <span class="cv-gallery-icon">${icon}</span>
+            <span class="cv-gallery-text">
+              <span class="cv-gallery-title">${esc(vTitle || c.lesson_name || "Sans titre")}</span>
+              ${sub ? `<span class="cv-gallery-sub">${esc(sub)}</span>` : ""}
+            </span>
+            <span class="cv-gallery-go">→</span>
+          </button>`;
+        }).join("")}
+      </div>
+    </div>`;
+}
+
+// Chapters trash — soft-deleted lessons restorable for 30 days (then the
+// midnight cron purges them). Rows mirror the task trash: restore + purge.
+function renderSubjectTrash() {
+  const host = $("#taskGroups");
+  const list = (state.trashChapters || [])
+    .filter((c) => matchesQText(c.lesson_name, c.lesson_description))
+    .slice()
+    .sort((a, b) => String(b.trashed_at || "").localeCompare(String(a.trashed_at || "")));
+
+  if (!list.length) {
+    host.innerHTML = "";
+    return showEmpty("Corbeille vide", "Les chapitres supprimés arrivent ici et restent restaurables 30 jours.");
+  }
+
+  host.innerHTML = `
+    <div class="ws-group">
+      <div class="ws-group-head"><span>Chapitres supprimés</span><span class="ws-group-count">${list.length}</span></div>
+      <p class="ws-tools-hint">Suppressions définitives automatiques après 30 jours dans la corbeille.</p>
+      <div class="ws-group-items">
+        ${list.map((c) => trashChapterRowHTML(c)).join("")}
+      </div>
+    </div>`;
+  bindTrashChapterRows(host);
 }
 
 // Type-to-confirm gate for chapter deletion — the name must be typed exactly.
@@ -4000,7 +4116,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
 
   const close = () => { root.hidden = true; root.innerHTML = ""; };
   root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
-  root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(); });
+  // No backdrop-close: this form holds unsaved input — only Annuler/✕/Escape-safe buttons close it.
 
   let chapterDayCtl = null;
   if (kind === "chapter") {
@@ -4344,10 +4460,174 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   });
 }
 
+// ================= Subject exam templates =================
+// subjects.exam_templates : JSON [{name, items:[{title,desc,offset,action,method}]}]
+// offset = jours relatifs à la date de l'évaluation (négatif = avant le jour J).
+function openSubjectTemplatesModal(subject) {
+  const root = $("#modalRoot");
+  root.hidden = false;
+  let templates = parseExamTemplates(subject.exam_templates);
+  let view = "list"; // "list" | template index
+  const methods = state.meta.methods || [];
+
+  const close = () => { root.hidden = true; root.innerHTML = ""; };
+  const persist = async () => {
+    const json = JSON.stringify(templates);
+    subject.exam_templates = json;
+    await apiSubjects("update-subject", { subject_id: subject.subject_id, fields: { exam_templates: json } });
+    const fresh = state.subjects.find((x) => Number(x.subject_id) === Number(subject.subject_id));
+    if (fresh) fresh.exam_templates = json;
+  };
+
+  const itemRowHTML = (it, i) => `
+    <div class="ct-exam-row" data-trow>
+      <div class="ct-exam-row-main">
+        <input type="text" class="ct-exam-title" data-f="title" value="${esc(it.title)}" placeholder="Titre de l'étape">
+        <label class="ws-field" style="width:110px"><span class="ws-field-label">Jour</span>
+          <input type="number" class="ct-exam-offset" data-f="offset" value="${it.offset ?? 0}" step="1" title="Décalage en jours par rapport à l'évaluation (ex. -7 = une semaine avant)"></label>
+      </div>
+      <input type="text" class="ct-exam-desc" data-f="desc" value="${esc(it.desc)}" placeholder="Détails pour la tâche (optionnel)">
+      <div class="ct-exam-row-meta">
+        <select class="ct-exam-action" data-f="action" title="Action chapitre liée">
+          <option value="">Action —</option>
+          ${LINKED_ACTIONS.map((a) => `<option value="${esc(a.value)}" ${a.value === it.action ? "selected" : ""}>${esc(a.label)}</option>`).join("")}
+        </select>
+        <select class="ct-exam-method" data-f="method" title="Méthode">
+          <option value="">Méthode —</option>
+          ${methods.map((m) => `<option value="${esc(m.method_id)}" ${String(m.method_id) === String(it.method) ? "selected" : ""}>${esc(m.name || `#${m.method_id}`)}</option>`).join("")}
+        </select>
+        <button class="ws-icon-btn" type="button" data-trow-del title="Retirer l'étape">${uiIcon("x", 13)}</button>
+      </div>
+    </div>`;
+
+  const collectItems = (rowsEl) => [...rowsEl.querySelectorAll("[data-trow]")].map((row) => ({
+    title: row.querySelector('[data-f="title"]').value.trim(),
+    desc: row.querySelector('[data-f="desc"]').value.trim(),
+    offset: Number(row.querySelector('[data-f="offset"]').value) || 0,
+    action: row.querySelector('[data-f="action"]').value,
+    method: row.querySelector('[data-f="method"]').value,
+  })).filter((r) => r.title);
+
+  const renderList = () => {
+    view = "list";
+    root.innerHTML = `
+      <div class="ws-modal-backdrop">
+        <div class="ws-modal ws-modal-form" role="dialog" aria-modal="true">
+          <div class="ws-modal-head">
+            <h2>Templates d'évaluation — ${esc(subject.subject_name || "matière")}</h2>
+            <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
+          </div>
+          <div class="ws-modal-body">
+            ${templates.length ? templates.map((t, i) => `
+              <div class="ws-group" style="margin-bottom:10px">
+                <div class="ws-group-head">
+                  <input type="text" class="tt-name" data-tt-name="${i}" value="${esc(t.name)}" placeholder="Nom du template">
+                  <span class="ws-group-count">${t.items?.length || 0} étape${(t.items?.length || 0) > 1 ? "s" : ""}</span>
+                </div>
+                <div class="ws-tools" style="gap:6px">
+                  <button class="ws-btn ws-btn-ghost" type="button" data-tt-edit="${i}">Modifier les étapes</button>
+                  <button class="ws-btn ws-btn-ghost" type="button" data-tt-dup="${i}">Dupliquer</button>
+                  <button class="ws-btn ws-btn-ghost" type="button" data-tt-del="${i}">Supprimer</button>
+                </div>
+              </div>`).join("")
+            : `<p class="ws-tools-hint">Aucun template — le template basique (réglages Lumaris) sera proposé à la création d'évaluation.</p>`}
+            <div class="ws-tools"><button class="ws-btn ws-btn-ghost" type="button" data-tt-add>+ Nouveau template</button></div>
+          </div>
+          <div class="ws-modal-foot">
+            <button class="ws-btn ws-btn-primary" type="button" data-close>Fermer</button>
+          </div>
+        </div>
+      </div>`;
+    bindList();
+  };
+
+  const bindList = () => {
+    root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
+    root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(); });
+    root.querySelectorAll("[data-tt-name]").forEach((inp) => inp.addEventListener("change", async () => {
+      templates[Number(inp.dataset.ttName)].name = inp.value.trim() || `Template ${Number(inp.dataset.ttName) + 1}`;
+      inp.value = templates[Number(inp.dataset.ttName)].name;
+      await persist().catch((e) => toast(e.message));
+    }));
+    root.querySelector("[data-tt-add]")?.addEventListener("click", async () => {
+      templates.push({ name: `Template ${templates.length + 1}`, items: [] });
+      await persist().catch((e) => toast(e.message)); renderList();
+    });
+    root.querySelectorAll("[data-tt-edit]").forEach((b) => b.addEventListener("click", () => renderEditor(Number(b.dataset.ttEdit))));
+    root.querySelectorAll("[data-tt-dup]").forEach((b) => b.addEventListener("click", async () => {
+      const i = Number(b.dataset.ttDup);
+      templates.splice(i + 1, 0, JSON.parse(JSON.stringify(templates[i])));
+      templates[i + 1].name = `${templates[i].name} (copie)`;
+      await persist().catch((e) => toast(e.message)); renderList();
+    }));
+    root.querySelectorAll("[data-tt-del]").forEach((b) => b.addEventListener("click", async () => {
+      const i = Number(b.dataset.ttDel);
+      if (!(await lumarisConfirm(`Supprimer le template « ${templates[i].name} » ?`))) return;
+      templates.splice(i, 1);
+      await persist().catch((e) => toast(e.message)); renderList();
+    }));
+  };
+
+  const renderEditor = (idx) => {
+    view = idx;
+    const t = templates[idx];
+    if (!t) return renderList();
+    root.innerHTML = `
+      <div class="ws-modal-backdrop">
+        <div class="ws-modal ws-modal-form" role="dialog" aria-modal="true">
+          <div class="ws-modal-head">
+            <h2>${esc(t.name)} — étapes</h2>
+            <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
+          </div>
+          <div class="ws-modal-body">
+            <p class="ws-tools-hint">Chaque étape devient une tâche datée avant l'évaluation — « Jour » est le décalage en jours (ex. -7 = une semaine avant, 0 = le jour J). Les dates exactes se choisissent à la création de l'évaluation.</p>
+            <div class="ct-exam">
+              <div class="ct-exam-head">
+                <span class="ws-field-label">Étapes du template</span>
+                <button class="ws-btn ws-btn-ghost" type="button" data-tadd>+ Ajouter une étape</button>
+              </div>
+              <div class="ct-exam-list" data-trows>${(t.items || []).map(itemRowHTML).join("")}</div>
+            </div>
+          </div>
+          <div class="ws-modal-foot">
+            <button class="ws-btn ws-btn-ghost" type="button" data-back>← Templates</button>
+            <button class="ws-btn ws-btn-primary" type="button" data-tsave>Enregistrer</button>
+          </div>
+        </div>
+      </div>`;
+    const rowsEl = root.querySelector("[data-trows]");
+    root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
+    root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(); });
+    root.querySelector("[data-back]").addEventListener("click", renderList);
+    root.querySelector("[data-tadd]").addEventListener("click", () => {
+      rowsEl.insertAdjacentHTML("beforeend", itemRowHTML({ title: "", desc: "", offset: -1, action: "", method: "" }));
+    });
+    rowsEl.addEventListener("click", (e) => {
+      const del = e.target.closest("[data-trow-del]");
+      if (del) del.closest("[data-trow]")?.remove();
+    });
+    root.querySelector("[data-tsave]").addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true; btn.textContent = "Enregistrement…";
+      try {
+        t.items = collectItems(rowsEl);
+        await persist();
+        toast(`Template « ${t.name} » enregistré`);
+        renderList();
+      } catch (err) {
+        toast(err.message);
+        btn.disabled = false; btn.textContent = "Enregistrer";
+      }
+    });
+  };
+
+  renderList();
+}
+
 // ================= Evaluation (contrôle / examen) creation =================
 // Creates a dated event carrying the exam config (notation /x, max duration),
 // flags the chapter as awaiting evaluation, then offers the prep plan.
-function openEvaluationModal() {
+async function openEvaluationModal() {
   const root = $("#modalRoot");
   root.hidden = false;
 
@@ -4380,6 +4660,7 @@ function openEvaluationModal() {
           <div class="ct-exam">
             <div class="ct-exam-head">
               <span class="ws-field-label">Plan de préparation — le contrôle pilote les dates</span>
+              <select id="ev_template" class="ct-exam-template" title="Template de préparation"><option value="basic">Template basique</option></select>
               <button class="ws-btn ws-btn-ghost" type="button" data-add-row>+ Ajouter une étape</button>
             </div>
             <div class="ct-exam-list" data-rows>${examPlanListHTML(examPlanDefaults(defaultDate))}</div>
@@ -4395,7 +4676,7 @@ function openEvaluationModal() {
 
   const close = () => { root.hidden = true; root.innerHTML = ""; };
   root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
-  root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(); });
+  // No backdrop-close: the plan rows are unsaved input — only Annuler/✕ close it.
 
   const subjSel = root.querySelector("#ev_subject");
   const chSel = root.querySelector("#ev_chapter");
@@ -4411,6 +4692,40 @@ function openEvaluationModal() {
   subjSel.addEventListener("change", syncChapters);
   syncChapters();
 
+  // ---- exam template selector: basic (shared, settings) + subject templates ----
+  const rowsEl = root.querySelector("[data-rows]");
+  const tplSel = root.querySelector("#ev_template");
+  const dateEl = root.querySelector("#ev_date");
+  let basicItems = null;
+  try {
+    const prefs = await apiWorkspacePrefs("get");
+    const v = prefs?.prefs?.[EXAM_TEMPLATE_BASIC_KEY]?.value;
+    basicItems = Array.isArray(v) ? v : (Array.isArray(v?.items) ? v.items : null);
+  } catch { basicItems = null; }
+  const applyTemplate = (key) => {
+    const examDate = dateEl.value || defaultDate;
+    let rows;
+    if (key === "basic") {
+      rows = basicItems?.length ? examTemplateRows({ items: basicItems }, examDate) : examPlanDefaults(examDate);
+    } else {
+      const sub = state.subjects.find((s) => String(s.subject_id) === subjSel.value);
+      const t = parseExamTemplates(sub?.exam_templates)[Number(key)];
+      rows = t ? examTemplateRows(t, examDate) : [];
+    }
+    rowsEl.innerHTML = examPlanListHTML(rows);
+  };
+  const syncTemplates = () => {
+    const sub = state.subjects.find((s) => String(s.subject_id) === subjSel.value);
+    const tpls = sub ? parseExamTemplates(sub.exam_templates) : [];
+    tplSel.innerHTML = `<option value="basic">Template basique</option>` +
+      tpls.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join("");
+    tplSel.value = "basic";
+    applyTemplate("basic");
+  };
+  subjSel.addEventListener("change", syncTemplates);
+  tplSel.addEventListener("change", () => applyTemplate(tplSel.value));
+  syncTemplates();
+
   const autoTitle = () => {
     const ch = state.chapters.find((c) => String(c.lesson_id) === chSel.value);
     const sub = state.subjects.find((s) => String(s.subject_id) === subjSel.value);
@@ -4422,15 +4737,14 @@ function openEvaluationModal() {
   titleEl.addEventListener("input", () => { titleEl.dataset.touched = "1"; });
 
   // ---- prep plan rows: exam date drives untouched dates, rows add/remove ----
-  const rowsEl = root.querySelector("[data-rows]");
-  const dateEl = root.querySelector("#ev_date");
   dateEl.addEventListener("change", () => {
     const iso = dateEl.value;
     if (!iso) return;
-    rowsEl.querySelectorAll("[data-row]").forEach((row, i) => {
-      const off = EXAM_PHASES[i]?.offset;
+    rowsEl.querySelectorAll("[data-row]").forEach((row) => {
+      const raw = row.dataset.offset;
+      const off = raw === "" || raw == null ? undefined : Number(raw);
       const d = row.querySelector(".ct-exam-date");
-      if (off !== undefined && d && !d.dataset.touched) {
+      if (off !== undefined && !Number.isNaN(off) && d && !d.dataset.touched) {
         const dt = new Date(`${iso}T12:00:00`);
         dt.setDate(dt.getDate() + off);
         d.value = dt.toISOString().slice(0, 10);
