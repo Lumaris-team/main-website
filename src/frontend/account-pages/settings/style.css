@@ -1310,3 +1310,30 @@ body {
 .cred-field-label { font-size: .78rem; opacity: .7; }
 .cred-field .set-value { display: flex; align-items: center; gap: 8px; }
 .cred-field .cred-input { flex: 1; min-width: 0; }
+
+/* ===== Exam template editor (settings) ===== */
+.etpl { display: flex; flex-direction: column; gap: 10px; }
+.etpl-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.etpl-list { display: flex; flex-direction: column; gap: 8px; }
+.etpl-row {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px 12px; border-radius: 12px;
+  background: rgba(255,255,255,.03); border: 1px solid var(--line, rgba(255,255,255,.08));
+}
+.etpl-main { display: flex; gap: 8px; align-items: flex-end; }
+.etpl-title { flex: 1; min-width: 0; }
+.etpl-offset { display: flex; flex-direction: column; gap: 2px; font-size: .72rem; opacity: .7; width: 76px; }
+.etpl-offset input { width: 100%; }
+.etpl-desc { width: 100%; }
+.etpl-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.etpl-meta select { flex: 1 1 140px; min-width: 120px; }
+.etpl-del {
+  margin-left: auto; border: none; background: transparent; cursor: pointer;
+  color: inherit; opacity: .6; display: inline-flex; padding: 4px;
+}
+.etpl-del:hover { opacity: 1; color: #fb7185; }
+.etpl-foot { display: flex; gap: 8px; }
+.etpl .field-input, .etpl input[type="text"], .etpl input[type="number"], .etpl select {
+  background: rgba(255,255,255,.05); border: 1px solid var(--line, rgba(255,255,255,.12));
+  border-radius: 10px; color: inherit; padding: 8px 10px; font: inherit;
+}

@@ -1861,7 +1861,7 @@ export function examDatePlus(iso, days) {
 
 function examRowHTML(p, methods, actions) {
   return `
-    <div class="ct-exam-row" data-row>
+    <div class="ct-exam-row" data-row data-offset="${p.offset ?? ""}">
       <div class="ct-exam-row-main">
         <input type="text" class="ct-exam-title" value="${esc(p.title)}" placeholder="Titre de l'étape">
         ${lumarisDateField({ id: "", value: p.date, mode: "date", inputClass: "ct-exam-date" })}
@@ -1889,6 +1889,7 @@ export function examPlanDefaults(examDate, chapterName = "") {
     date: examDatePlus(examDate || base, p.offset),
     action: p.action,
     method: "",
+    offset: p.offset,
   }));
 }
 
@@ -1933,6 +1934,49 @@ export async function createExamPlanTasks(items, chapter, examDate) {
   return created;
 }
 
+// ---------- exam templates ----------
+// subjects.exam_templates : JSON array [{name, items:[{title,desc,offset,action,method}]}]
+// offset = jours relatifs à la date de l'évaluation (négatif = avant).
+// Le template « basique » est commun à toutes les matières : workspace_prefs
+// setting "exam_template_basic" (éditable dans les settings Lumaris).
+export const EXAM_TEMPLATE_BASIC_KEY = "exam_template_basic";
+
+export function parseExamTemplates(raw) {
+  let parsed = raw;
+  if (typeof parsed === "string") {
+    try { parsed = JSON.parse(parsed); } catch { return []; }
+  }
+  if (!Array.isArray(parsed)) return [];
+  return parsed
+    .filter((t) => t && typeof t === "object")
+    .map((t) => ({
+      name: String(t.name || "Template"),
+      items: (Array.isArray(t.items) ? t.items : [])
+        .filter((it) => it && typeof it === "object" && String(it.title || "").trim())
+        .map((it) => ({
+          title: String(it.title || ""),
+          desc: String(it.desc || ""),
+          offset: Number(it.offset) || 0,
+          action: String(it.action || ""),
+          method: String(it.method || ""),
+        })),
+    }));
+}
+
+// Rows prêtes pour examPlanListHTML : offset conservé pour le recalcul des dates.
+export function examTemplateRows(template, examDate) {
+  const items = Array.isArray(template?.items) ? template.items : [];
+  const base = examDate || new Date().toISOString().slice(0, 10);
+  return items.map((it) => ({
+    title: String(it.title || ""),
+    desc: String(it.desc || ""),
+    date: examDatePlus(base, Number(it.offset) || 0),
+    action: String(it.action || ""),
+    method: String(it.method || ""),
+    offset: Number(it.offset) || 0,
+  })).filter((r) => r.title);
+}
+
 export function openExamPlan(chapter) {
   const examIso = chapter.tests_date ? String(chapter.tests_date).slice(0, 10) : "";
   const defaultDate = examIso || examDatePlus(new Date().toISOString().slice(0, 10), 7);
@@ -1963,9 +2007,10 @@ export function openExamPlan(chapter) {
       examInput.addEventListener("change", () => {
         const iso = examInput.value;
         if (!iso) return;
-        rowsEl.querySelectorAll("[data-row]").forEach((row, i) => {
-          const off = EXAM_PHASES[i]?.offset;
-          if (off !== undefined) {
+        rowsEl.querySelectorAll("[data-row]").forEach((row) => {
+          const raw = row.dataset.offset;
+          const off = raw === "" || raw == null ? undefined : Number(raw);
+          if (off !== undefined && !Number.isNaN(off)) {
             const d = row.querySelector(".ct-exam-date");
             if (d && !d.dataset.touched) d.value = examDatePlus(iso, off);
           }

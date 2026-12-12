@@ -735,6 +735,8 @@ async function initSettingsPage() {
       initWorkspaceAdmin(section);
       const { initAiPrefs } = await import("./ai-prefs.js");
       initAiPrefs().catch((e) => console.warn("AI prefs failed to load:", e));
+      const { initExamTemplate } = await import("./exam-template.js");
+      initExamTemplate().catch((e) => console.warn("Exam template failed to load:", e));
     }
   } catch (e) {
     console.warn("Workspace admin failed to load:", e);
