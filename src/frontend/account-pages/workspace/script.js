@@ -10,12 +10,12 @@ import {
   openLearningDashboard, openLearningSession, openLearnSession,
   openChapterEvaluations,
   REVIEW_CATEGORIES, startReviewMethod,
-  examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks,
+  examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks, openExamPlan,
   parseExamTemplates, examTemplateRows, EXAM_TEMPLATE_BASIC_KEY,
 } from "./chapter-tools.js";
 import {
   openMindMap, openChapterDiagram, chapterDiagramCard, openVisualsGallery,
-  refreshChapterVisuals, setVisualsApi,
+  refreshChapterVisuals, setVisualsApi, mindMapSVG, drawMindMapEdges,
 } from "./chapter-visuals.js";
 import {
   chapterLexicon, hasLexicon, openChapterDefinitions, setDefinitionsApi,
@@ -163,7 +163,7 @@ const TASK_VIEWS = {
   afterclass: { tables: ["tasks", "events", "repeat_tasks", "repeat_events"], title: "Après-cours", filter: (row) => Number(row.after_class), empty: ["Rien à faire après le cours", "Cochez « Après le cours » sur une tâche pour la retrouver ici."] },
   trash: { tables: ["trash_tasks", "trash_events"], title: "Corbeille", empty: ["Corbeille vide", "Les éléments supprimés arrivent ici."] },
 };
-const SUBJECT_VIEWS = ["subjects", "subject", "subject-trash"];
+const SUBJECT_VIEWS = ["subjects", "subject", "subject-trash", "chapter"];
 
 const state = {
   view: "afterclass",      // tasks section: all|repeat|events|afterclass|trash — subjects: subjects|subject
@@ -175,9 +175,10 @@ const state = {
   templates: { task: [], subject: [], chapter: [] },
   template: null,           // payload of the selected template (applied on next create)
   currentSubject: null,
+  currentChapter: null,      // lesson_id of the open chapter page
   subjectTab: "content",     // subject feature tab: content|readings|calculator|converter
   subjectTabFor: null,
-  subjectView: "all",        // subject content view: all|mindmap|diagram|trash
+  subjectsView: "all",       // subjects section sub-tab: all|mindmap|diagram|trash
   q: "",
   dayFilter: "",           // "YYYY-MM-DD" | "" — day selected in the general view
   attrFilter: null,        // { field, value, label } — quick filter set by clicking a chip
@@ -1054,12 +1055,16 @@ function renderAll() {
 
 function renderChrome() {
   const titles = {
-    subjects: "Matières", subject: state.currentSubject?.subject_name || "Matière",
+    subjects: "Matières",
+    mindmap: "Cartes mentales", diagram: "Schémas animés",
+    subject: state.currentSubject?.subject_name || "Matière",
+    chapter: state.chapters.find((c) => String(c.lesson_id) === String(state.currentChapter))?.lesson_name || "Chapitre",
     timetable: "Emploi du temps", notes: "Notes",
     all: "Toutes", recurring: "Récurrentes", events: "Événements", afterclass: "Après-cours", trash: "Corbeille",
     "subject-trash": "Corbeille",
   };
-  $("#pageTitle").textContent = titles[state.view] || "Workspace";
+  const viewKey = state.view === "subjects" && ["mindmap", "diagram"].includes(state.subjectsView) ? state.subjectsView : state.view;
+  $("#pageTitle").textContent = titles[viewKey] || "Workspace";
 
   // Top-level section tabs (Tasks | Subjects)
   document.querySelectorAll("#sectionTabs .ws-seg").forEach((b) => {
@@ -1069,10 +1074,20 @@ function renderChrome() {
   const taskTabs = $("#taskTabs");
   const isTasks = section() === "tasks";
   taskTabs.hidden = !isTasks;
+  // Subject sub-tabs — shown on the subjects list and its trash view.
+  const subjectTabs = $("#subjectTabs");
+  const showSubjectTabs = section() === "subjects" && (state.view === "subjects" || state.view === "subject-trash");
+  subjectTabs.hidden = !showSubjectTabs;
+  if (showSubjectTabs) {
+    const activeView = state.view === "subject-trash" ? "trash" : (state.subjectsView === "trash" ? "all" : state.subjectsView);
+    subjectTabs.querySelectorAll(".ws-seg").forEach((b) => {
+      b.dataset.active = b.dataset.subjectView === activeView ? "true" : "false";
+    });
+  }
   // Templates / search / new button are task-subject only
   const isTimetable = section() === "timetable";
   const isNotes = section() === "notes";
-  $("#templateMenu").style.display = isTimetable || isNotes || state.view === "subject-trash" ? "none" : "";
+  $("#templateMenu").style.display = isTimetable || isNotes || state.view === "subject-trash" || (state.view === "subjects" && state.subjectsView !== "all") ? "none" : "";
   $(".ws-search").style.display = isTimetable ? "none" : "";
   const dayBtn = document.querySelector(".ws-dayfilter");
   // « Après-cours » est déjà filtré par after_class — le filtre jour n'a pas de sens.
@@ -1112,21 +1127,29 @@ function renderChrome() {
 
   // Breadcrumb for subject/chapter drill-down
   const bc = $("#breadcrumb");
-  if (state.view === "subject" && state.currentSubject) {
+  const openChapter = state.view === "chapter" ? state.chapters.find((c) => String(c.lesson_id) === String(state.currentChapter)) : null;
+  const bcSubject = openChapter ? state.subjects.find((x) => String(x.subject_id) === String(openChapter.subject_id)) : null;
+  if ((state.view === "subject" && state.currentSubject) || (state.view === "chapter" && openChapter)) {
     bc.hidden = false;
+    const subjName = state.view === "subject" ? (state.currentSubject.subject_name || "Matière") : (bcSubject?.subject_name || "Matière");
     bc.innerHTML = `
       <button class="ws-crumb" type="button" data-nav="subjects">Matières</button>
       <span class="ws-crumb-sep">/</span>
-      <span class="ws-crumb-current">${esc(state.currentSubject.subject_name || "Matière")}</span>`;
+      ${state.view === "chapter" ? `<button class="ws-crumb" type="button" data-nav="subject">${esc(subjName)}</button><span class="ws-crumb-sep">/</span>` : ""}
+      <span class="ws-crumb-current">${esc(state.view === "subject" ? subjName : (openChapter.lesson_name || "Chapitre"))}</span>`;
     bc.querySelector('[data-nav="subjects"]').addEventListener("click", () => {
-      state.view = "subjects"; state.currentSubject = null; closeDetail(); renderAll();
+      state.view = "subjects"; state.currentSubject = null; state.currentChapter = null; closeDetail(); renderAll();
+    });
+    bc.querySelector('[data-nav="subject"]')?.addEventListener("click", () => {
+      if (!bcSubject) return;
+      state.currentSubject = bcSubject; state.view = "subject"; state.currentChapter = null; closeDetail(); renderAll();
     });
   } else {
     bc.hidden = true;
   }
 
   // Contextual primary actions visibility
-  $("#newBtn").textContent = state.view === "subject" ? "+ Chapitre" : state.view === "subjects" ? "+ Matière" : "+ Nouveau";
+  $("#newBtn").textContent = state.view === "subject" ? "+ Chapitre" : state.view === "chapter" ? "+ Tâche" : state.view === "subjects" ? "+ Matière" : "+ Nouveau";
   const newHidden = ["trash", "subject-trash", "timetable", "notes"].includes(state.view);
   $("#newBtn").style.display = newHidden ? "none" : "";
   const ng = $("#newGroup");
@@ -1152,6 +1175,10 @@ function renderStats() {
   } else if (state.view === "subject" && state.currentSubject) {
     const chs = chaptersOf(state.currentSubject.subject_id);
     html = [[chs.length, "chapitres"], [chs.filter((c) => c.body).length, "avec cours"]];
+  } else if (state.view === "chapter") {
+    const ch = state.chapters.find((c) => String(c.lesson_id) === String(state.currentChapter));
+    const linked = ch ? ACTIVE_TASK_TABLES.reduce((n, t) => n + (state.tables[t] || []).filter((r) => Number(r.chapter_id) === Number(ch.lesson_id)).length, 0) : 0;
+    html = ch ? [[linked, "tâches liées"], [ch.tests_date ? `test ${String(ch.tests_date).slice(0, 10)}` : "—", "prochain test"]] : [[0, "chapitre"]];
   } else if (state.view === "subject-trash") {
     html = [[state.trashChapters.length, "chapitres à la corbeille"]];
   } else {
@@ -1168,7 +1195,8 @@ function renderStats() {
 // ================= Content router =================
 function renderContent() {
   $("#taskGroups").innerHTML = "";
-  $("#subjectGrid").hidden = state.view !== "subjects";
+  const subjVisualView = state.view === "subjects" && ["mindmap", "diagram"].includes(state.subjectsView);
+  $("#subjectGrid").hidden = state.view !== "subjects" || subjVisualView;
   $("#timetableView").hidden = state.view !== "timetable";
   $("#notesView").hidden = state.view !== "notes";
   if (state.view === "timetable") {
@@ -1179,8 +1207,13 @@ function renderContent() {
     $("#emptyState").hidden = true;
     return renderNotes(state.q);
   }
-  if (state.view === "subjects") return renderSubjects();
+  if (state.view === "subjects") {
+    if (state.subjectsView === "mindmap") return renderSubjectsVisuals("mindmap");
+    if (state.subjectsView === "diagram") return renderSubjectsVisuals("diagram");
+    return renderSubjects();
+  }
   if (state.view === "subject") return renderSubjectDetail();
+  if (state.view === "chapter") return renderChapterPage();
   if (state.view === "subject-trash") return renderSubjectTrash();
   return renderTaskGroups();
 }
@@ -1194,6 +1227,68 @@ function matchesQText(...vals) {
 // ================= Subjects =================
 function chaptersOf(subjectId) {
   return state.chapters.filter((c) => String(c.subject_id) === String(subjectId));
+}
+
+// Subjects section sub-views — every chapter's mind maps / animated diagrams
+// across ALL subjects, gallery-style rows (same look as the modal gallery).
+function renderSubjectsVisuals(kind) {
+  const host = $("#taskGroups");
+  const isMap = kind === "mindmap";
+  const icon = isMap ? uiIcon("brain", 18) : uiIcon("sparkles", 18);
+  const label = isMap ? "cartes mentales" : "schémas animés";
+  const chapters = state.chapters.filter((c) => {
+    const p = parseMaybeJSON(isMap ? c.mind_card : c.diagram);
+    if (!p || typeof p !== "object" || !Object.keys(p).length) return false;
+    const s = state.subjects.find((x) => String(x.subject_id) === String(c.subject_id));
+    return matchesQText(c.lesson_name, c.lesson_description, s?.subject_name);
+  }).slice().sort((a, b) => {
+    const sa = subjectName(a.subject_id) || "", sb = subjectName(b.subject_id) || "";
+    return sa.localeCompare(sb, "fr") || String(a.lesson_name || "").localeCompare(String(b.lesson_name || ""), "fr");
+  });
+
+  if (!chapters.length) {
+    host.innerHTML = "";
+    return showEmpty(isMap ? "Aucune carte mentale" : "Aucun schéma animé",
+      `Génère d'abord un cours — les ${label} apparaîtront ici.`);
+  }
+
+  host.innerHTML = `
+    <div class="ws-group">
+      <div class="ws-group-head"><span>${isMap ? "Cartes mentales" : "Schémas animés"}</span><span class="ws-group-count">${chapters.length}</span></div>
+      <p class="ws-tools-hint">Tous les ${label} générés depuis les cours — clique pour ouvrir.</p>
+      <div class="ws-group-items cv-gallery-list">
+        ${chapters.map((c) => {
+          const spec = parseMaybeJSON(isMap ? c.mind_card : c.diagram);
+          let vTitle = "";
+          if (spec && typeof spec === "object") {
+            vTitle = (spec.type === "root" && spec.title) || "";
+            if (!vTitle) {
+              const first = Array.isArray(spec.nodes) ? spec.nodes.find((n) => n?.title) : null;
+              vTitle = first?.title || "";
+            }
+          }
+          const sName = subjectName(c.subject_id);
+          const sub = [sName, c.lesson_name && c.lesson_name !== vTitle ? c.lesson_name : ""].filter(Boolean).join(" · ");
+          return `
+          <button class="cv-gallery-item" type="button" data-vis-ch="${c.lesson_id}" data-vis-kind="${kind}">
+            <span class="cv-gallery-icon">${icon}</span>
+            <span class="cv-gallery-text">
+              <span class="cv-gallery-title">${esc(vTitle || c.lesson_name || "Sans titre")}</span>
+              ${sub ? `<span class="cv-gallery-sub">${esc(sub)}</span>` : ""}
+            </span>
+            <span class="cv-gallery-go">→</span>
+          </button>`;
+        }).join("")}
+      </div>
+    </div>`;
+
+  host.querySelectorAll("[data-vis-ch]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const c = state.chapters.find((x) => String(x.lesson_id) === b.dataset.visCh);
+      if (!c) return;
+      if (b.dataset.visKind === "mindmap") openMindMap(c); else openChapterDiagram(c);
+    });
+  });
 }
 
 function renderSubjects() {
@@ -1211,36 +1306,7 @@ function renderSubjects() {
       <div class="ws-subject-ed">Revoir les cours datés de toutes les matières avec des exercices rapides ou des flashcards.</div>
       <div class="ws-subject-foot"><span class="ws-chip">Rappel actif</span><span class="ws-chip">Période au choix</span></div>
     </button>`;
-  const mindMaps = state.chapters.filter((c) => { try { return c.mind_card && JSON.parse(c.mind_card); } catch { return !!c.mind_card; } }).length;
-  const diagrams = state.chapters.filter((c) => { try { return c.diagram && JSON.parse(c.diagram); } catch { return !!c.diagram; } }).length;
-  const visualCard = (kind, icon, name, count, desc) => `
-    <button class="ws-subject-card ws-synthesis-card" type="button" data-visuals="${kind}">
-      <div class="ws-subject-top">
-        <span class="ws-subject-initial">${icon}</span>
-        <div class="ws-subject-head">
-          <span class="ws-subject-name">${name}</span>
-          <span class="ws-chip ws-chip-subject">${count}</span>
-        </div>
-      </div>
-      <div class="ws-subject-ed">${desc}</div>
-      <div class="ws-subject-foot"><span class="ws-chip">Toutes matières</span><span class="ws-chip">Clique pour ouvrir</span></div>
-    </button>`;
-  const trashCount = state.trashChapters.length;
-  const trashCard = `
-    <button class="ws-subject-card ws-synthesis-card" type="button" data-subject-trash>
-      <div class="ws-subject-top">
-        <span class="ws-subject-initial">${uiIcon("trash", 18)}</span>
-        <div class="ws-subject-head">
-          <span class="ws-subject-name">Corbeille</span>
-          <span class="ws-chip ws-chip-subject">${trashCount}</span>
-        </div>
-      </div>
-      <div class="ws-subject-ed">Chapitres supprimés — restaurables pendant 30 jours.</div>
-      <div class="ws-subject-foot"><span class="ws-chip">Récupération</span><span class="ws-chip">Purge auto 30 j</span></div>
-    </button>`;
-  grid.innerHTML = synthesisCard + trashCard
-    + visualCard("mindmap", uiIcon("brain", 18), "Cartes mentales", mindMaps, "Toutes les cartes mentales générées, avec leurs titres.")
-    + visualCard("diagram", "◇", "Schémas animés", diagrams, "Tous les schémas générés, avec leurs titres.")
+  grid.innerHTML = synthesisCard
     + list.map((s) => {
     const chs = chaptersOf(s.subject_id);
     const withBody = chs.filter((c) => c.body).length;
@@ -1269,19 +1335,6 @@ function renderSubjects() {
   }).join("");
 
   grid.querySelector("[data-global-synthesis]")?.addEventListener("click", () => openGlobalSynthesis());
-  grid.querySelector("[data-subject-trash]")?.addEventListener("click", () => {
-    state.view = "subject-trash";
-    state.currentSubject = null;
-    state.template = null;
-    closeDetail();
-    renderAll();
-  });
-  grid.querySelectorAll("[data-visuals]").forEach((el) => {
-    el.addEventListener("click", (e) => {
-      e.stopPropagation();
-      openVisualsGallery(el.dataset.visuals);
-    });
-  });
   if (!list.length) showEmpty("Aucune matière", "Créez votre première matière avec « + Matière ».");
   grid.querySelectorAll(".ws-subject-card").forEach((el) => {
     el.addEventListener("click", (e) => {
@@ -1295,6 +1348,7 @@ function renderSubjects() {
       if (s) {
         state.currentSubject = s;
         state.view = "subject";
+        state.currentChapter = null;
         state.template = null;
         closeDetail();
         renderAll();
@@ -1338,32 +1392,8 @@ function renderSubjectDetail() {
   if (state.subjectTabFor !== String(s.subject_id)) {
     state.subjectTabFor = String(s.subject_id);
     state.subjectTab = "content";
-    state.subjectView = "all";
   }
   const activeTab = tabs.some((t) => t.key === state.subjectTab) ? state.subjectTab : "content";
-
-  // Second-level views — visual galleries + the subject's own trash.
-  const hasVisual = (c, kind) => {
-    const p = parseMaybeJSON(kind === "mindmap" ? c.mind_card : c.diagram);
-    return p != null && typeof p === "object" && Object.keys(p).length > 0;
-  };
-  const visualChapters = (kind) => allChs
-    .filter((c) => hasVisual(c, kind))
-    .slice()
-    .sort((a, b) => String(a.lesson_name || "").localeCompare(String(b.lesson_name || ""), "fr"));
-  const mindChs = visualChapters("mindmap");
-  const diagChs = visualChapters("diagram");
-  const subjTrash = (state.trashChapters || [])
-    .filter((c) => String(c.subject_id) === String(s.subject_id))
-    .slice()
-    .sort((a, b) => String(b.trashed_at || "").localeCompare(String(a.trashed_at || "")));
-  const subjViews = [
-    { key: "all", label: "Toutes" },
-    { key: "mindmap", label: `Cartes mentales${mindChs.length ? ` · ${mindChs.length}` : ""}` },
-    { key: "diagram", label: `Schémas animés${diagChs.length ? ` · ${diagChs.length}` : ""}` },
-    { key: "trash", label: `Corbeille${subjTrash.length ? ` · ${subjTrash.length}` : ""}` },
-  ];
-  const activeView = subjViews.some((v) => v.key === state.subjectView) ? state.subjectView : "all";
 
   if (!allChs.length && !subjectTasks.length && tabs.length === 1) {
     return showEmpty("Aucun chapitre", "Ajoutez votre premier chapitre avec « + Chapitre ».");
@@ -1379,18 +1409,16 @@ function renderSubjectDetail() {
   ].join("");
 
   const contentHTML = `
-    <div class="ws-group ws-global-synthesis-block">
+    <div class="ws-group ws-subject-head">
+      <div class="ws-subject-head-row">
+        ${subjectIconHTML(s, "ws-subject-icon-lg")}
+        <div class="ws-subject-head-chips">${sChips}</div>
+      </div>
       <div class="ws-tools">
         <button class="ws-btn ws-btn-primary" type="button" data-global-synthesis>${uiIcon("refresh", 13)} Synthèse de cette matière</button>
+        <button class="ws-btn ws-btn-ghost" type="button" data-exam-templates>${uiIcon("clipboard", 13)} Méthodes d'apprentissage${(() => { const n = parseExamTemplates(s.exam_templates).length; return n ? ` · ${n}` : ""; })()}</button>
       </div>
-      <p class="ws-tools-hint">Révision globale des cours datés, avec exercices rapides ou flashcards.</p>
-    </div>
-    <div class="ws-group"><div class="ws-group-items ws-subject-summary">${subjectIconHTML(s, "ws-subject-icon-lg")}${sChips}</div></div>
-    <div class="ws-group">
-      <div class="ws-tools">
-        <button class="ws-btn ws-btn-ghost" type="button" data-exam-templates>${uiIcon("clipboard", 13)} Templates d'évaluation${(() => { const n = parseExamTemplates(s.exam_templates).length; return n ? ` · ${n}` : ""; })()}</button>
-      </div>
-      <p class="ws-tools-hint">Plans de révision personnalisés pour les contrôles — choisissables à la création d'une évaluation (le template basique commun se règle dans les paramètres Lumaris).</p>
+      <p class="ws-tools-hint">Révision globale des cours datés, avec exercices rapides ou flashcards — les méthodes d'apprentissage se choisissent à la création d'un contrôle (le template basique commun se règle dans les paramètres Lumaris).</p>
     </div>
     ${globalChs.length ? `
     <div class="ws-group">
@@ -1427,34 +1455,15 @@ function renderSubjectDetail() {
     ? `<div class="ws-segmented ws-subj-tabs" role="tablist">${tabs.map((t) => `
         <button class="ws-seg" type="button" data-subj-tab="${t.key}" data-active="${t.key === activeTab}">${esc(t.label)}</button>`).join("")}</div>`
     : "";
-  const viewBar = `
-    <div class="ws-segmented ws-subj-tabs ws-subj-views" role="tablist">${subjViews.map((v) => `
-      <button class="ws-seg" type="button" data-subj-view="${v.key}" data-active="${v.key === activeView}">${esc(v.label)}</button>`).join("")}</div>`;
   const bodyHTML = activeTab === "readings" ? readingsHTML
-    : activeTab !== "content" ? `<div class="ws-group ws-subj-tool" data-tool-mount="${activeTab}"><div class="ws-tools-hint">Chargement…</div></div>`
-    : activeView === "mindmap" ? subjectVisualsPanelHTML("mindmap", mindChs)
-    : activeView === "diagram" ? subjectVisualsPanelHTML("diagram", diagChs)
-    : activeView === "trash" ? subjectTrashPanelHTML(subjTrash)
-    : contentHTML;
-  host.innerHTML = tabBar + viewBar + bodyHTML;
+    : activeTab === "content" ? contentHTML
+    : `<div class="ws-group ws-subj-tool" data-tool-mount="${activeTab}"><div class="ws-tools-hint">Chargement…</div></div>`;
+  host.innerHTML = tabBar + bodyHTML;
 
   host.querySelectorAll("[data-subj-tab]").forEach((b) => b.addEventListener("click", () => {
     state.subjectTab = b.dataset.subjTab;
     renderAll();
   }));
-  host.querySelectorAll("[data-subj-view]").forEach((b) => b.addEventListener("click", () => {
-    state.subjectView = b.dataset.subjView;
-    if (state.subjectTab !== "content") state.subjectTab = "content";
-    renderAll();
-  }));
-  host.querySelectorAll("[data-subj-visual]").forEach((b) => {
-    b.addEventListener("click", () => {
-      const c = state.chapters.find((x) => String(x.lesson_id) === b.dataset.subjVisual);
-      if (!c) return;
-      if (b.dataset.visualKind === "mindmap") openMindMap(c); else openChapterDiagram(c);
-    });
-  });
-  bindTrashChapterRows(host);
   host.querySelector("[data-exam-templates]")?.addEventListener("click", () => openSubjectTemplatesModal(s));
   if (activeTab === "calculator") mountSubjectCalculator(host.querySelector('[data-tool-mount="calculator"]'));
   if (activeTab === "converter") mountSubjectConverter(host.querySelector('[data-tool-mount="converter"]'));
@@ -1482,7 +1491,7 @@ function renderSubjectDetail() {
   host.querySelectorAll(".ws-task.ws-chapter").forEach((el) => {
     el.addEventListener("click", () => {
       const c = state.chapters.find((x) => String(x.lesson_id) === el.dataset.id);
-      if (c) openDetail({ kind: "chapter", row: { ...c } });
+      if (c) openChapterPage(c);
     });
     const del = el.querySelector(".ws-task-del");
     del?.addEventListener("click", async (e) => {
@@ -1500,6 +1509,110 @@ function renderSubjectDetail() {
   host.querySelector("[data-global-synthesis]")?.addEventListener("click", () =>
     openGlobalSynthesis({ subjectId: s.subject_id, subjectName: s.subject_name }));
   bindTaskRowEvents(host);
+}
+
+// ================= Chapter page =================
+// A chapter opens as a full page (like a subject), not the side detail panel.
+function openChapterPage(c) {
+  if (!c) return;
+  state.view = "chapter";
+  state.currentChapter = c.lesson_id;
+  const s = state.subjects.find((x) => String(x.subject_id) === String(c.subject_id));
+  if (s) state.currentSubject = s;
+  state.template = null;
+  state.selected = null;
+  closeDetail();
+  renderAll();
+}
+
+function renderChapterPage() {
+  const host = $("#taskGroups");
+  $("#emptyState").hidden = true;
+  const c = state.chapters.find((x) => String(x.lesson_id) === String(state.currentChapter));
+  if (!c) {
+    // Chapter gone (deleted/restored elsewhere) — fall back to its subject.
+    state.view = "subject";
+    state.currentChapter = null;
+    if (!state.currentSubject) { state.view = "subjects"; state.currentSubject = null; }
+    return state.view === "subject" ? renderSubjectDetail() : renderSubjects();
+  }
+  const s = subjectOfChapter(c);
+  const isBook = flagOn(c.is_book);
+  const kindLabel = isBook ? "Lecture" : "Chapitre";
+
+  // Tasks linked to this chapter — same rows/bindings as the subject page.
+  const hiddenSubs = activeSubtaskIds();
+  const chapterTasks = ACTIVE_TASK_TABLES.flatMap((t) => (state.tables[t] || [])
+    .filter((r) => Number(r.chapter_id) === Number(c.lesson_id) && !hiddenSubs.has(Number(r.task_id)))
+    .map((r) => ({ table: t, row: r })))
+    .sort((a, b) => {
+      const da = a.row.is_done ? 1 : 0, db = b.row.is_done ? 1 : 0;
+      if (da !== db) return da - db;
+      const ka = String(a.row.next_date || a.row.remind_date || "9999");
+      const kb = String(b.row.next_date || b.row.remind_date || "9999");
+      return ka.localeCompare(kb);
+    });
+
+  const courseDays = parseCourseDays(c.body, c.session_date);
+  const hasCourse = Object.values(courseDays).some((v) => String(v ?? "").trim());
+  const courseHTML = hasCourse
+    ? `<div class="ws-group">
+        <div class="ws-group-head"><span>Contenu du cours</span><span class="ws-group-count">${Object.keys(courseDays).filter((k) => k !== "legacy").length || 1}</span></div>
+        <div class="ws-group-items ws-course-days">${Object.entries(courseDays)
+          .filter(([, v]) => String(v ?? "").trim())
+          .sort(([a], [b]) => a === "legacy" ? 1 : b === "legacy" ? -1 : b.localeCompare(a))
+          .map(([day, content]) => `
+            <section class="ws-course-day">
+              <h4>${day === "legacy" ? "Date de cours inconnue" : esc(new Date(`${day}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))}</h4>
+              <div class="ws-course-day-content">${renderAiMarkup(content)}</div>
+            </section>`).join("")}
+        </div>
+      </div>`
+    : "";
+
+  host.innerHTML = `
+    <div class="ws-group ws-chapter-head">
+      <div class="ws-subject-head-row">
+        <div class="ws-subject-head-chips">
+          ${s ? `<button class="ws-chip ws-chip-subject ws-chip-go" type="button" data-goto-subject title="Ouvrir la matière">${esc(s.subject_name || "Matière")}</button>` : ""}
+          ${chapterChipsHTML(c)}
+        </div>
+      </div>
+      ${c.lesson_description ? `<p class="ws-chapter-desc">${esc(c.lesson_description)}</p>` : ""}
+      <div class="ws-tools">
+        <button class="ws-btn ws-btn-primary" type="button" data-open-course>${uiIcon("book", 13)} ${isBook ? "Lire la lecture" : "Lire le cours"}</button>
+        <button class="ws-btn ws-btn-ghost" type="button" data-edit-chapter>${uiIcon("edit", 13)} Modifier</button>
+        <button class="ws-btn ws-btn-ghost is-danger" type="button" data-del-chapter>${uiIcon("trash", 13)} Supprimer</button>
+      </div>
+    </div>
+    ${chapterDashboardHTML(c)}
+    ${courseHTML}
+    ${chapterTasks.length ? `
+    <div class="ws-group">
+      <div class="ws-group-head"><span>Tâches liées</span><span class="ws-group-count">${chapterTasks.length}</span></div>
+      <div class="ws-group-items">
+        ${chapterTasks.map((it) => taskRowHTML(it)).join("")}
+      </div>
+    </div>` : ""}`;
+
+  bindChapterDashboardTools(host, c);
+  bindTaskRowEvents(host);
+
+  host.querySelector("[data-open-course]")?.addEventListener("click", () => openChapterCourse(c, { book: isBook }));
+  host.querySelector("[data-edit-chapter]")?.addEventListener("click", () => openEntityModal("chapter", c.lesson_id, c));
+  host.querySelector("[data-goto-subject]")?.addEventListener("click", () => {
+    if (s) { state.view = "subject"; state.currentChapter = null; closeDetail(); renderAll(); }
+  });
+  host.querySelector("[data-del-chapter]")?.addEventListener("click", async () => {
+    try {
+      const confirmed = await confirmDeleteChapter(c);
+      if (confirmed === false || confirmed === null) return;
+      await apiSubjects("delete-chapter", { lesson_id: Number(c.lesson_id) });
+      toast(`${kindLabel} déplacé${isBook ? "e" : ""} à la corbeille`);
+      state.currentChapter = null;
+      await loadAll();
+    } catch (err) { toast(err.message); }
+  });
 }
 
 function trashChapterRowHTML(c, showSubject = true) {
@@ -1551,55 +1664,6 @@ function bindTrashChapterRows(host) {
   });
 }
 
-function subjectTrashPanelHTML(list) {
-  if (!list.length) {
-    return `<div class="ws-group"><p class="ws-tools-hint">Corbeille vide pour cette matière — les chapitres supprimés arrivent ici et restent restaurables 30 jours.</p></div>`;
-  }
-  return `
-    <div class="ws-group">
-      <div class="ws-group-head"><span>Chapitres supprimés</span><span class="ws-group-count">${list.length}</span></div>
-      <p class="ws-tools-hint">Suppressions définitives automatiques après 30 jours dans la corbeille.</p>
-      <div class="ws-group-items">${list.map((c) => trashChapterRowHTML(c, false)).join("")}</div>
-    </div>`;
-}
-
-function subjectVisualsPanelHTML(kind, chs) {
-  const isMap = kind === "mindmap";
-  const icon = isMap ? uiIcon("brain", 18) : uiIcon("sparkles", 18);
-  const title = isMap ? "Cartes mentales" : "Schémas animés";
-  if (!chs.length) {
-    return `<div class="ws-group"><p class="ws-tools-hint">Aucune${isMap ? " carte mentale" : " visualisation"} pour cette matière — génère d'abord un cours.</p></div>`;
-  }
-  return `
-    <div class="ws-group">
-      <div class="ws-group-head"><span>${title}</span><span class="ws-group-count">${chs.length}</span></div>
-      <p class="ws-tools-hint">${isMap ? "Cartes mentales générées depuis les cours — clique pour ouvrir." : "Schémas animés générés depuis les cours — clique pour ouvrir."}</p>
-      <div class="ws-group-items cv-gallery-list">
-        ${chs.map((c) => {
-          const spec = parseMaybeJSON(isMap ? c.mind_card : c.diagram);
-          let vTitle = "";
-          if (spec && typeof spec === "object") {
-            vTitle = (spec.type === "root" && spec.title) || "";
-            if (!vTitle) {
-              const first = Array.isArray(spec.nodes) ? spec.nodes.find((n) => n?.title) : null;
-              vTitle = first?.title || "";
-            }
-          }
-          const sub = c.lesson_name && c.lesson_name !== vTitle ? c.lesson_name : "";
-          return `
-          <button class="cv-gallery-item" type="button" data-subj-visual="${c.lesson_id}" data-visual-kind="${kind}">
-            <span class="cv-gallery-icon">${icon}</span>
-            <span class="cv-gallery-text">
-              <span class="cv-gallery-title">${esc(vTitle || c.lesson_name || "Sans titre")}</span>
-              ${sub ? `<span class="cv-gallery-sub">${esc(sub)}</span>` : ""}
-            </span>
-            <span class="cv-gallery-go">→</span>
-          </button>`;
-        }).join("")}
-      </div>
-    </div>`;
-}
-
 // Chapters trash — soft-deleted lessons restorable for 30 days (then the
 // midnight cron purges them). Rows mirror the task trash: restore + purge.
 function renderSubjectTrash() {
@@ -1637,7 +1701,7 @@ async function confirmDeleteChapter(chapter) {
   return await lumarisConfirm("Déplacer ce chapitre à la corbeille ? Il reste restaurable pendant 30 jours.");
 }
 
-function chapterRowHTML(c) {
+function chapterChipsHTML(c) {
   const hasBody = !!(c.body && String(c.body).trim());
   const hasFlash = !!(c.flashcards && String(c.flashcards).trim() && c.flashcards !== "[]");
   // Mastery — running average across learn sessions (0-100).
@@ -1662,7 +1726,7 @@ function chapterRowHTML(c) {
     }).length;
   })();
 
-  const chips = [
+  return [
     c.lesson_scope === "global" ? `<span class="ws-chip ws-chip-global" title="Leçon globale — permanente toute l'année">leçon globale</span>` : "",
     c.is_method ? `<span class="ws-chip ws-chip-method">méthode</span>` : "",
     c.is_yearly ? `<span class="ws-chip">annuel</span>` : "",
@@ -1680,12 +1744,15 @@ function chapterRowHTML(c) {
     methodsCount ? `<span class="ws-chip" title="${methodsCount} méthode${methodsCount > 1 ? "s" : ""} associée${methodsCount > 1 ? "s" : ""}">${uiIcon("brain", 11)} ${methodsCount}</span>` : "",
     c.teacher_notes ? `<span class="ws-chip" title="Attentes de la prof renseignées">${uiIcon("graduation", 11)}</span>` : "",
   ].join("");
+}
+
+function chapterRowHTML(c) {
   return `
     <div class="ws-task ws-chapter" data-id="${c.lesson_id}">
       <div class="ws-task-main">
         <div class="ws-task-title">${esc(c.lesson_name || "Sans titre")}</div>
         ${c.lesson_description ? `<div class="ws-task-sub">${esc(String(c.lesson_description).slice(0, 110))}${String(c.lesson_description).length > 110 ? "…" : ""}</div>` : ""}
-        <div class="ws-task-meta">${chips}</div>
+        <div class="ws-task-meta">${chapterChipsHTML(c)}</div>
       </div>
       <button class="ws-icon-btn ws-task-del" type="button" title="Supprimer le chapitre">${uiIcon("trash", 14)}</button>
     </div>`;
@@ -1896,12 +1963,12 @@ function gotoFromChip(chip, { table, id }) {
 
   if (action === "subject") {
     const s = state.subjects.find((x) => String(x.subject_id) === String(chip.dataset.gotoId));
-    if (s) { state.currentSubject = s; state.view = "subject"; state.template = null; closeDetail(); renderAll(); }
+    if (s) { state.currentSubject = s; state.view = "subject"; state.currentChapter = null; state.template = null; closeDetail(); renderAll(); }
     return;
   }
   if (action === "chapter") {
     const c = state.chapters.find((x) => String(x.lesson_id) === String(chip.dataset.gotoId));
-    if (c) openDetail({ kind: "chapter", row: { ...c } });
+    if (c) openChapterPage(c);
     return;
   }
   if (action === "detail") {
@@ -2610,6 +2677,57 @@ function openChapterCourse(chapter, { book = false } = {}) {
   }));
 }
 
+function bindChapterDashboardTools(wrap, chapter) {
+  wrap.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => onChapterTool(b.dataset.tool, chapter)));
+  wrap.querySelectorAll("[data-dashboard-scroll]").forEach((button) => button.addEventListener("click", () => {
+    wrap.querySelector(`#${button.dataset.dashboardScroll}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }));
+  wrap.querySelectorAll("[data-method-category]").forEach((button) => button.addEventListener("click", () => {
+    const selected = button.dataset.methodCategory;
+    wrap.querySelectorAll("[data-method-category]").forEach((tab) => {
+      const isSelected = tab.dataset.methodCategory === selected;
+      tab.classList.toggle("is-active", isSelected);
+      tab.setAttribute("aria-selected", String(isSelected));
+    });
+    wrap.querySelectorAll("[data-method-panel]").forEach((panel) => {
+      panel.hidden = panel.dataset.methodPanel !== selected;
+    });
+  }));
+  wrap.querySelectorAll("[data-method-key]").forEach((button) => button.addEventListener("click", () => {
+    const key = button.dataset.methodKey;
+    if (key === "flashcards") return onChapterTool("session-review", chapter);
+    if (key === "activities") return onChapterTool("quiz", chapter);
+    startReviewMethod(chapter, key);
+  }));
+  apiLearning("sessions", { lesson_id: chapter.lesson_id }).then((data) => {
+    if (!wrap.isConnected) return;
+    const active = Array.isArray(data.sessions) ? data.sessions : [];
+    const history = Array.isArray(data.history) ? data.history : [];
+    wrap.querySelector("[data-session-count]").textContent = String(Number(data.session_count) || 0);
+    wrap.querySelector("[data-session-points]").textContent = String(Number(data.points_total) || 0);
+    const activityNames = { exercise: "Exercices", review: "Flashcards", test: "Quiz", guided: "Apprentissage guidé" };
+    const recent = [
+      ...active.map((session) => ({ session, active: true })),
+      ...history.map((session) => ({ session, active: false })),
+    ].slice(0, 4);
+    wrap.querySelector("[data-session-list]").innerHTML = recent.length
+      ? recent.map(({ session, active: isActive }) => {
+        const date = session.saved_at || session.completed_at || session.created_at || "";
+        const score = session.score == null || !Number.isFinite(Number(session.score)) ? "" : `${Math.round(Number(session.score))}%`;
+        const status = isActive ? (session.status === "awaiting_save" ? "Bilan à enregistrer" : "À reprendre") : String(date).slice(0, 10);
+        return `<article class="ws-dashboard-session">
+          <span class="ws-dashboard-session-marker${isActive ? " is-active" : ""}"></span>
+          <span class="ws-dashboard-session-copy"><strong>${esc(activityNames[session.activity_type] || session.method || "Séance")}</strong><small>${esc(status)}</small></span>
+          <span class="ws-dashboard-session-score">${esc(score)}</span>
+        </article>`;
+      }).join("")
+      : `<p class="ws-dashboard-empty">Aucune séance enregistrée pour ce chapitre.</p>`;
+  }).catch((error) => {
+    if (!wrap.isConnected) return;
+    wrap.querySelector("[data-session-list]").innerHTML = `<p class="ws-dashboard-empty">Progression indisponible : ${esc(error.message)}</p>`;
+  });
+}
+
 function renderDetail() {
   const sel = state.selected;
   const cfg = detailConfig();
@@ -2643,54 +2761,7 @@ function renderDetail() {
   if (cfg.tools) {
     html = `${chapterDashboardHTML(row)}${html}`;
     wrap.innerHTML = html;
-    wrap.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => onChapterTool(b.dataset.tool, sel.row)));
-    wrap.querySelectorAll("[data-dashboard-scroll]").forEach((button) => button.addEventListener("click", () => {
-      wrap.querySelector(`#${button.dataset.dashboardScroll}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }));
-    wrap.querySelectorAll("[data-method-category]").forEach((button) => button.addEventListener("click", () => {
-      const selected = button.dataset.methodCategory;
-      wrap.querySelectorAll("[data-method-category]").forEach((tab) => {
-        const isSelected = tab.dataset.methodCategory === selected;
-        tab.classList.toggle("is-active", isSelected);
-        tab.setAttribute("aria-selected", String(isSelected));
-      });
-      wrap.querySelectorAll("[data-method-panel]").forEach((panel) => {
-        panel.hidden = panel.dataset.methodPanel !== selected;
-      });
-    }));
-    wrap.querySelectorAll("[data-method-key]").forEach((button) => button.addEventListener("click", () => {
-      const key = button.dataset.methodKey;
-      if (key === "flashcards") return onChapterTool("session-review", sel.row);
-      if (key === "activities") return onChapterTool("quiz", sel.row);
-      startReviewMethod(sel.row, key);
-    }));
-    apiLearning("sessions", { lesson_id: row.lesson_id }).then((data) => {
-      if (!wrap.isConnected) return;
-      const active = Array.isArray(data.sessions) ? data.sessions : [];
-      const history = Array.isArray(data.history) ? data.history : [];
-      wrap.querySelector("[data-session-count]").textContent = String(Number(data.session_count) || 0);
-      wrap.querySelector("[data-session-points]").textContent = String(Number(data.points_total) || 0);
-      const activityNames = { exercise: "Exercices", review: "Flashcards", test: "Quiz", guided: "Apprentissage guidé" };
-      const recent = [
-        ...active.map((session) => ({ session, active: true })),
-        ...history.map((session) => ({ session, active: false })),
-      ].slice(0, 4);
-      wrap.querySelector("[data-session-list]").innerHTML = recent.length
-        ? recent.map(({ session, active: isActive }) => {
-          const date = session.saved_at || session.completed_at || session.created_at || "";
-          const score = session.score == null || !Number.isFinite(Number(session.score)) ? "" : `${Math.round(Number(session.score))}%`;
-          const status = isActive ? (session.status === "awaiting_save" ? "Bilan à enregistrer" : "À reprendre") : String(date).slice(0, 10);
-          return `<article class="ws-dashboard-session">
-            <span class="ws-dashboard-session-marker${isActive ? " is-active" : ""}"></span>
-            <span class="ws-dashboard-session-copy"><strong>${esc(activityNames[session.activity_type] || session.method || "Séance")}</strong><small>${esc(status)}</small></span>
-            <span class="ws-dashboard-session-score">${esc(score)}</span>
-          </article>`;
-        }).join("")
-        : `<p class="ws-dashboard-empty">Aucune séance enregistrée pour ce chapitre.</p>`;
-    }).catch((error) => {
-      if (!wrap.isConnected) return;
-      wrap.querySelector("[data-session-list]").innerHTML = `<p class="ws-dashboard-empty">Progression indisponible : ${esc(error.message)}</p>`;
-    });
+    bindChapterDashboardTools(wrap, sel.row);
     return;
   }
   if (sel.kind === "task" && !cfg.isTrash) {
@@ -2826,16 +2897,14 @@ function renderDetail() {
   wrap.querySelector("[data-goto-chapter]")?.addEventListener("click", () => {
     const ch = state.chapters.find((c) => String(c.lesson_id) === String(row.chapter_id));
     if (!ch) return;
-    const s = state.subjects.find((x) => String(x.subject_id) === String(ch.subject_id));
-    if (s) { state.currentSubject = s; state.view = "subject"; state.template = null; }
-    renderAll();
-    openDetail({ kind: "chapter", row: { ...ch } });
+    openChapterPage(ch);
   });
   wrap.querySelector("[data-goto-subject]")?.addEventListener("click", () => {
     const subj = state.subjects.find((x) => String(x.subject_id) === String(row.subject_id));
     if (!subj) return;
     state.currentSubject = subj;
     state.view = "subject";
+    state.currentChapter = null;
     state.template = null;
     closeDetail();
     renderAll();
@@ -4514,7 +4583,7 @@ function openSubjectTemplatesModal(subject) {
       <div class="ws-modal-backdrop">
         <div class="ws-modal ws-modal-form" role="dialog" aria-modal="true">
           <div class="ws-modal-head">
-            <h2>Templates d'évaluation — ${esc(subject.subject_name || "matière")}</h2>
+            <h2>Méthodes d'apprentissage — ${esc(subject.subject_name || "matière")}</h2>
             <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
           </div>
           <div class="ws-modal-body">
@@ -4590,7 +4659,7 @@ function openSubjectTemplatesModal(subject) {
             </div>
           </div>
           <div class="ws-modal-foot">
-            <button class="ws-btn ws-btn-ghost" type="button" data-back>← Templates</button>
+            <button class="ws-btn ws-btn-ghost" type="button" data-back>← Méthodes</button>
             <button class="ws-btn ws-btn-primary" type="button" data-tsave>Enregistrer</button>
           </div>
         </div>
@@ -5105,7 +5174,9 @@ function bindUI() {
     const btn = e.target.closest(".ws-seg");
     if (!btn) return;
     state.view = btn.dataset.section === "subjects" ? "subjects" : btn.dataset.section === "timetable" ? "timetable" : btn.dataset.section === "notes" ? "notes" : "all";
+    if (btn.dataset.section === "subjects") state.subjectsView = "all";
     state.currentSubject = null;
+    state.currentChapter = null;
     state.template = null;
     closeDetail();
     renderAll();
@@ -5115,6 +5186,20 @@ function bindUI() {
     const btn = e.target.closest(".ws-seg");
     if (!btn) return;
     state.view = btn.dataset.view;
+    state.currentChapter = null;
+    closeDetail();
+    renderAll();
+  });
+
+  $("#subjectTabs").addEventListener("click", (e) => {
+    const btn = e.target.closest(".ws-seg");
+    if (!btn) return;
+    const v = btn.dataset.subjectView;
+    state.subjectsView = v;
+    state.view = v === "trash" ? "subject-trash" : "subjects";
+    state.currentSubject = null;
+    state.currentChapter = null;
+    state.template = null;
     closeDetail();
     renderAll();
   });
@@ -5250,6 +5335,10 @@ function bindUI() {
   $("#newBtn").addEventListener("click", () => {
     if (state.view === "subjects") return openEntityModal("subject", null, null, { template: state.template });
     if (state.view === "subject") return openEntityModal("chapter", null, state.currentSubject ? { subject_id: state.currentSubject.subject_id } : null, { template: state.template });
+    if (state.view === "chapter") {
+      const ch = state.chapters.find((c) => String(c.lesson_id) === String(state.currentChapter));
+      return openEntityModal("task", null, ch ? { chapter_id: String(ch.lesson_id), subject_id: ch.subject_id } : null, { template: state.template });
+    }
     if (["all", "recurring", "events", "afterclass"].includes(state.view)) {
       return openCreateChooser({
         onPick: (key) => {
@@ -5387,6 +5476,7 @@ function init() {
     getScope: () => ({
       scope: section(),
       subjectId: state.view === "subject" ? state.currentSubject?.subject_id ?? null : null,
+      lessonId: state.selected?.kind === "chapter" ? state.selected.row?.lesson_id ?? null : null,
     }),
   });
   bindUI();

@@ -119,19 +119,21 @@ function mmAssignPositions(layout) {
 
 export function mindMapSVG(spec) {
   if (!spec || typeof spec !== "object") return "";
-  // Build layout
-  const tree = mmLayout(spec);
+  // Build layout — mmLayout returns {w,h} only for childless specs, so fall
+  // back to a single-node tree to keep positions finite.
+  const layout = mmLayout(spec);
+  const tree = layout.tree || { node: spec, depth: 0, slot: 0, w: 1, kids: [] };
   const pos = new Map();
   let maxDepth = 0;
   const walk = (item, path) => {
-    maxDepth = Math.max(maxDepth, item.depth);
-    const x = item.slot * MM_SLOT_W + (MM_SLOT_W - MM_NODE_W) / 2;
-    const y = item.depth * MM_LEVEL_H + 12;
-    pos.set(path, { x, y, node: item.node, depth: item.depth });
+    maxDepth = Math.max(maxDepth, item.depth || 0);
+    const x = (item.slot || 0) * MM_SLOT_W + (MM_SLOT_W - MM_NODE_W) / 2;
+    const y = (item.depth || 0) * MM_LEVEL_H + 12;
+    pos.set(path, { x, y, node: item.node, depth: item.depth || 0 });
     (item.kids || []).forEach((k, i) => walk(k, `${path}.${i}`));
   };
   walk(tree, "0");
-  const W = Math.max(1, tree.w) * MM_SLOT_W + 20;
+  const W = Math.max(1, layout.w || tree.w || 1) * MM_SLOT_W + 20;
   const H = (maxDepth + 1) * MM_LEVEL_H + 20;
 
   // Node elements (absolute)
@@ -269,14 +271,23 @@ const KIND_ICON = {
 
 export function diagramHTML(spec) {
   if (!spec || typeof spec !== "object") return "";
-  const W = Math.max(400, Number(spec.width) || 1000);
-  const H = Math.max(300, Number(spec.height) || 640);
+  const W = Math.min(2400, Math.max(400, Number(spec.width) || 1000));
+  const H = Math.min(1800, Math.max(300, Number(spec.height) || 640));
   const nodes = Array.isArray(spec.nodes) ? spec.nodes : [];
   const edges = Array.isArray(spec.edges) ? spec.edges : [];
   const labels = Array.isArray(spec.labels) ? spec.labels : [];
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-  const px = (v) => `${(Number(v) || 0) * 100}%`;
-  const pxn = (v, dim) => `${(Number(v) || 0) * dim}`;
+  // Specs are meant to be 0–1 fractions, but the AI sometimes emits
+  // percentages (50.125 = 50%) or stray huge values — normalize to 0–1 so
+  // SVG paths never contain absurd coordinates.
+  const unit = (v) => {
+    let n = Number(v);
+    if (!Number.isFinite(n)) return 0;
+    if (n > 1.5) n = n / 100;
+    return Math.min(1, Math.max(0, n));
+  };
+  const px = (v) => `${unit(v) * 100}%`;
+  const pxn = (v, dim) => unit(v) * dim;
 
   // Node anchors for edges (center of each side)
   const anchor = (n, side) => {

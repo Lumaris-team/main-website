@@ -1392,7 +1392,10 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 
 /* ================= Chapter rows ================= */
 .ws-chapter .ws-task-main { cursor: pointer; }
-.ws-subject-summary { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 2px 10px; }
+.ws-subject-head-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.ws-subject-head-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.ws-chapter-head { padding-bottom: 4px; }
+.ws-chapter-desc { margin: -4px 0 12px; color: var(--muted); font-size: .92rem; line-height: 1.5; max-width: 720px; }
 .ws-chip-method { color: #c4b5fd; border-color: rgba(196,181,253,.3); }
 .ws-chip-global { color: #fcd34d; border-color: rgba(252,211,77,.35); }
 .ws-chip-course { color: #6ee7a0; border-color: rgba(110,231,160,.3); }
@@ -3622,7 +3625,7 @@ a.ws-linkchip:hover {
 .ws-ai-btn.is-open { color: #8cecff; border-color: rgba(140,236,255,.45); background: rgba(140,236,255,.08); }
 
 .ws-ai-panel {
-  position: fixed; top: 14px; right: 14px; bottom: 14px; z-index: 60;
+  position: fixed; top: calc(var(--navbar-height) + 14px); right: 14px; bottom: 14px; z-index: 60;
   width: min(420px, calc(100vw - 28px));
   display: flex; flex-direction: column;
   background: rgba(13, 16, 28, .55);

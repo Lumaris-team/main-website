@@ -95,6 +95,7 @@ export function initAssistant({ apiLearning, getScope }) {
     try {
       const payload = { scope: scopeInfo.scope, question };
       if (scopeInfo.subjectId) payload.subject_id = scopeInfo.subjectId;
+      if (scopeInfo.lessonId) payload.lesson_id = scopeInfo.lessonId;
       const res = await deps.apiLearning("assistant", payload);
       const answer = String(res?.answer || "").trim() || "(réponse vide)";
       pending.innerHTML = `<div class="ws-ai-a">${renderAiMarkup(answer)}</div>`;

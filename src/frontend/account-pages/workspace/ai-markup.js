@@ -177,6 +177,39 @@ function renderBlock(block, specials) {
     return `<h${level}>${renderInline(heading[2])}</h${level}>`;
   }
 
+  // AI output often packs "### Title\n> quote\nplain text" in a single block
+  // (no blank line between). Headings and blockquotes must be split out
+  // line-by-line or they render as literal markup.
+  if (lines.some((line) => /^(#{1,4})\s/.test(line.trim()) || /^\s*>/.test(line))) {
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const h = lines[i].trim().match(/^(#{1,4})\s+(.*)$/);
+      if (h) {
+        const level = Math.min(h[1].length + 1, 5);
+        out.push(`<h${level}>${renderInline(h[2])}</h${level}>`);
+        i++;
+        continue;
+      }
+      if (/^\s*>/.test(lines[i])) {
+        const quote = [];
+        while (i < lines.length && /^\s*>/.test(lines[i])) {
+          quote.push(lines[i].replace(/^\s*> ?/, ""));
+          i++;
+        }
+        out.push(`<blockquote>${quote.map(renderInline).join("<br>")}</blockquote>`);
+        continue;
+      }
+      const run = [];
+      while (i < lines.length && !/^(#{1,4})\s/.test(lines[i].trim()) && !/^\s*>/.test(lines[i])) {
+        run.push(lines[i]);
+        i++;
+      }
+      out.push(renderBlock(run.join("\n"), specials));
+    }
+    return out.join("");
+  }
+
   if (looksLikeTable(lines)) {
     const table = tableHTML(lines);
     if (table) return table;

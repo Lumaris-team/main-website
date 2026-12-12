@@ -215,9 +215,9 @@ const INSTALL_STEPS = {
     "Reviens ici et clique <strong>« Vérifier »</strong>",
   ],
   safari: [
-    "Safari ne permet pas la capture automatique du GTK — la connexion en un clic n'y est pas possible.",
-    "L'extension Safari existe néanmoins (règles CORS) : ouvre <code>ed-unblock-extension/safari-app/Lumaris ED Connect/Lumaris ED Connect.xcodeproj</code> dans Xcode, choisis la cible <strong>macOS</strong> ou <strong>iOS</strong>, et lance l'app une fois pour activer l'extension dans Réglages Système → Extensions.",
-    "Sur iPhone/iPad : utilise l'app Lumaris — elle fait la connexion nativement, sans extension.",
+    "<strong>Le plus simple : fais cette connexion depuis un autre navigateur.</strong> Ouvre Lumaris dans Chrome, Edge, Firefox ou Opera, suis le guide d'installation de l'extension (2 minutes), connecte-toi une fois — la session est enregistrée côté serveur et Safari en profitera aussi.",
+    "Sur <strong>iPhone/iPad</strong> : pas besoin de Safari ni d'extension — ouvre l'app Lumaris, va dans Emploi du temps, et utilise « Reconnecter ÉcoleDirecte » : la connexion se fait nativement.",
+    "Si tu veux quand même utiliser Safari sur Mac : l'extension existe mais Apple exige de la compiler. Ouvre <code>ed-unblock-extension/safari-app/Lumaris ED Connect/Lumaris ED Connect.xcodeproj</code> dans Xcode, choisis la cible <strong>LumarisEDConnect (macOS)</strong>, lance-la une fois (▶), puis active l'extension dans Réglages Système → Confidentialité et sécurité → Extensions → Safari.",
   ],
 };
 
@@ -227,7 +227,9 @@ function installGuideHTML(browser) {
     <div class="edc-install">
       <p class="edc-lead"><strong>Extension requise.</strong> ÉcoleDirecte bloque nos serveurs — la connexion passe par l'extension <strong>Lumaris ED Connect</strong>, qui fait le login (identifiants + QCM) directement dans ton navigateur :</p>
       <ol class="edc-steps">${steps.map((s) => `<li>${s}</li>`).join("")}</ol>
-      <p class="edc-note">L'extension est dans le dossier <code>ed-unblock-extension/${browser === "chrome" ? "chrome" : browser}</code> du projet. Une fois installée, entre tes identifiants ci-dessous et tout se fait en un clic.</p>
+      <p class="edc-note">${browser === "safari"
+        ? "Sur Safari, la connexion la plus simple passe par un autre navigateur ou par l'app iOS — voir les étapes ci-dessus."
+        : `L'extension est dans le dossier <code>ed-unblock-extension/${browser === "chrome" ? "chrome" : browser}</code> du projet. Une fois installée, entre tes identifiants ci-dessous et tout se fait en un clic.`}</p>
       <button class="ws-btn ws-btn-ghost" type="button" data-recheck>Vérifier l'installation</button>
       <p class="edc-note">Sur iPhone/iPad : utilise l'app Lumaris — elle fait la connexion nativement, sans extension.</p>
     </div>`;
