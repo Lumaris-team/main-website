@@ -2480,8 +2480,14 @@ function bindCourseViewTabs(host, chapter) {
   host.querySelectorAll("[data-course-view]").forEach((btn) => {
     btn.addEventListener("click", () => {
       courseViewTab = btn.dataset.courseView;
-      const mount = host.querySelector("[data-course-view-host]");
-      if (mount) mount.innerHTML = chapterCourseViewHTML(chapter).html;
+      // closest() depuis le bouton : fonctionne que le handler soit bindé sur
+      // la modale ou sur le conteneur lui-même (re-bind après re-render).
+      const mount = btn.closest("[data-course-view-host]");
+      if (!mount) return;
+      // Le HTML est ré-engendré en entier (onglets + corps) → les nouveaux
+      // boutons doivent être re-bindés, sinon un seul clic fonctionne.
+      mount.innerHTML = chapterCourseViewHTML(chapter).html;
+      bindCourseViewTabs(mount, chapter);
     });
   });
 }
@@ -3069,11 +3075,12 @@ function fieldHTML(f, value, ctx = {}) {
       <div class="ws-fchips cd-days" data-cd-days>${dayKeys.map((d) => `
         <button type="button" class="ws-fchip${d === currentDay ? " is-sel" : ""}" data-cd-day="${esc(d)}">${esc(d === "legacy" ? "Sans date" : d)}</button>`).join("")}</div>
       <div class="cd-add">
-        <input type="date" data-cd-new aria-label="Nouvelle date de séance">
+        <input type="date" data-cd-new aria-label="Date du jour de cours">
         <button class="ws-btn ws-btn-ghost" type="button" data-cd-add>+ Ajouter un jour</button>
+        <button class="ws-btn ws-btn-ghost" type="button" data-cd-rename title="Déplace le jour affiché vers la date choisie — fonctionne pour tout contenu, importé ou non">Renommer la date</button>
       </div>
       <textarea id="${id}" rows="${f.rows || 10}" placeholder="${esc(f.placeholder || "")}">${esc(value ?? "")}</textarea>
-      <span class="ws-field-hint">Choisissez un jour pour ajouter ou modifier le cours de cette journée — « + Ajouter un jour » crée une date supplémentaire. Les autres dates restent conservées.</span>
+      <span class="ws-field-hint">Choisissez un jour pour ajouter ou modifier le cours de cette journée — « + Ajouter un jour » crée une date, « Renommer la date » déplace le jour affiché vers la date saisie. Les autres dates restent conservées.</span>
     </div>`;
   } else if (f.type === "textarea") {
     input = `<textarea id="${id}" rows="${f.rows || 3}" placeholder="${esc(f.placeholder || "")}">${esc(value ?? "")}</textarea>`;
@@ -4417,6 +4424,30 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
         switchDay(d);
         if (newDayInput) newDayInput.value = "";
       });
+      // Renommer la date du jour affiché : le contenu est déplacé sous la
+      // nouvelle clé — fusionné si le jour cible existe déjà. Marche pour
+      // « Sans date » aussi (lui donne une vraie date) ; jamais pour le cours
+      // généré qui n'a pas de date.
+      const renameDayBtn = root.querySelector("[data-cd-rename]");
+      renameDayBtn?.addEventListener("click", () => {
+        if (currentDay === "generated") { toast("Le cours généré n'a pas de date — régénère-le depuis les sources."); return; }
+        const target = validCourseDay(newDayInput?.value || "");
+        if (!target) { toast("Choisis la nouvelle date dans le champ date."); return; }
+        if (target === currentDay) { toast("Cette date est déjà celle du jour affiché."); return; }
+        const content = String(bodyField.value || days[currentDay] || "").trim();
+        delete days[currentDay];
+        if (content) {
+          days[target] = days[target] && String(days[target]).trim()
+            ? `${String(days[target]).replace(/\s+$/, "")}\n\n${content}`
+            : content;
+        }
+        currentDay = target;
+        bodyField.value = days[target] || "";
+        if (newDayInput) newDayInput.value = "";
+        persist();
+        renderChips();
+        toast(`Jour déplacé au ${target}`);
+      });
       newDayInput?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addDayBtn?.click(); } });
       renderChips();
     }
@@ -4618,10 +4649,18 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
             // Chaque import de cours déclenche aussi les visuels : carte
             // mentale toujours, schéma si la matière l'autorise — le mode
             // « update » actualise l'existant au lieu de tout régénérer.
+            // À la toute fin du processus : génération automatique du cours
+            // si le chapitre n'en a pas encore (jamais de régénération auto).
             if (importedCourseSource) {
               apiLearning("chapter-visuals", { lesson_id: id, update: true })
                 .then((r) => { if (r?.updated?.length) { toast("Carte mentale et schéma mis à jour"); loadAll(); } })
-                .catch(() => {});
+                .catch(() => {})
+                .finally(() => maybeAutoGenerateCourse(id, {
+                  ...existing,
+                  subject_id: fields.subject_id,
+                  body: fields.body ?? existing?.body,
+                  session_date: fields.session_date ?? existing?.session_date,
+                }));
             }
           } else {
             // AI cleanup on pasted lesson text before saving — fixes recognition
@@ -4652,11 +4691,17 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
                 .catch((e) => toast(`Flashcards : ${e.message}`));
             }
             // Visuels après création : carte mentale + schéma, actualisés si
-            // le chapitre en avait déjà (ex. modèle prérempli).
+            // le chapitre en avait déjà (ex. modèle prérempli). À la toute
+            // fin : génération automatique du cours s'il n'existe pas encore.
             if (newId && (importedCourseSource || hasSource)) {
               apiLearning("chapter-visuals", { lesson_id: newId, update: true })
                 .then((r) => { if (r?.updated?.length) { toast("Carte mentale et schéma générés"); loadAll(); } })
-                .catch(() => {});
+                .catch(() => {})
+                .finally(() => maybeAutoGenerateCourse(newId, {
+                  subject_id: fields.subject_id,
+                  body: fields.body,
+                  session_date: fields.session_date,
+                }));
             }
           }
         })();
@@ -5115,10 +5160,16 @@ function onChapterTool(tool, chapter) {
           }
           // Visuels à chaque import : carte mentale + schéma, en mode
           // actualisation — les branches/figures existantes sont conservées
-          // et enrichies au lieu d'être régénérées de zéro.
+          // et enrichies au lieu d'être régénérées de zéro. À la toute fin :
+          // génération automatique du cours s'il n'existe pas encore.
           apiLearning("chapter-visuals", { lesson_id: lessonId, update: true })
             .then((r) => { if (r?.updated?.length) { toast("Carte mentale et schéma mis à jour"); loadAll(); } })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => maybeAutoGenerateCourse(lessonId, {
+              ...chapter,
+              body: fields.body ?? chapter.body,
+              session_date: fields.session_date ?? chapter.session_date,
+            }));
         })().catch((e) => {
           toast(`Import échoué : ${e.message || "erreur serveur"}`);
           loadAll();
@@ -5374,6 +5425,24 @@ async function runCourseGeneration(lessonId, keyConcepts = "", withDiagram = tru
   } catch (e) {
     modal.setStatus(`Erreur : ${e.message}`);
     toast(e.message);
+  }
+}
+
+// Après un import de cours : si le chapitre n'a encore AUCUN cours généré,
+// on lance la génération complète en arrière-plan (plan → sections →
+// visuels/lexique côté worker). Un cours existant — clé "generated" ou job
+// déjà terminé, y compris l'ancien format mélangé aux jours datés — n'est
+// JAMAIS régénéré automatiquement : la régénération reste manuelle.
+async function maybeAutoGenerateCourse(lessonId, chapterLike = {}) {
+  try {
+    const days = parseCourseDays(chapterLike.body, chapterLike.session_date);
+    if (String(days.generated || "").trim()) return;
+    const st = await apiLearning("course-status", { lesson_id: lessonId });
+    if (st?.job?.status === "done") return;
+    const subj = subjectOfChapter(chapterLike);
+    await runCourseGeneration(lessonId, "", flagOn(subj?.chapters_diagram), "", false);
+  } catch (e) {
+    toast(`Génération automatique du cours : ${e.message || "erreur"}`);
   }
 }
 

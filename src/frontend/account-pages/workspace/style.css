@@ -824,6 +824,7 @@ body {
 .cd-add {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 10px;
 }
@@ -1797,8 +1798,8 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
   letter-spacing: .04em;
   text-transform: uppercase;
 }
-.ws-course-reader-body .ws-course-view { width: min(100%, 1000px); margin: 0 auto; }
-.ws-course-reader-body .ws-course-view .ws-ai-markup { font-size: clamp(1rem, 1.3vw, 1.15rem); line-height: 1.8; }
+.ws-course-reader-body .ws-course-view { width: min(100%, 1100px); margin: 0 auto; }
+.ws-course-reader-body .ws-course-view .ws-ai-markup { font-size: clamp(.8rem, 1.05vw, .92rem); line-height: 1.65; }
 
 /* Manually imported source notes — discreet, collapsed by default */
 .ws-course-sources-bar { width: min(100%, 1000px); margin: 18px auto 0; text-align: center; }
