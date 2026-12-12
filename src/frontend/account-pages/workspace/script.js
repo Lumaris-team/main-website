@@ -10,7 +10,7 @@ import {
   openLearningDashboard, openLearningSession, openLearnSession,
   openChapterEvaluations,
   REVIEW_CATEGORIES, startReviewMethod,
-  examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks, openExamPlan,
+  examPlanDefaults, examPlanListHTML, collectExamPlanRows, createExamPlanTasks,
   parseExamTemplates, examTemplateRows, EXAM_TEMPLATE_BASIC_KEY,
 } from "./chapter-tools.js";
 import {
