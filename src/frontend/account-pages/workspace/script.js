@@ -688,7 +688,10 @@ function dueBucket(iso) {
   const now = new Date();
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const startTomorrow = new Date(startToday); startTomorrow.setDate(startTomorrow.getDate() + 1);
-  const startWeek = new Date(startToday); startWeek.setDate(startWeek.getDate() + 7);
+  // « Cette semaine » = lundi → dimanche : borne = lundi prochain 00:00.
+  const dow = (now.getDay() + 6) % 7; // 0 = lundi … 6 = dimanche
+  const startWeek = new Date(startToday);
+  startWeek.setDate(startToday.getDate() + (7 - dow));
   if (d < startToday) return "overdue";
   if (d < startTomorrow) return "today";
   if (d < startWeek) return "week";
