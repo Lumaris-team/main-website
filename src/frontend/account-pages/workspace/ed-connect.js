@@ -19,9 +19,11 @@ export function isEdCold(data) {
 }
 
 const ED_API = "https://api.ecoledirecte.com/v3";
-const ED_VER = "4.75.0";
+// Version de l'app mobile ED — doit être récente : doubleauth refuse les
+// tokens émis sous une version trop ancienne (code 520).
+const ED_VER = "4.101.4";
 // Même User-Agent que le worker ED (edUserAgent() dans informations.ts).
-const ED_UA = "Lumaris-Dashboard/1.0 (+https://lumaris.fr)";
+const ED_UA = "Lumaris-Dashboard/1.0";
 
 export function edExtensionReady() {
   return !!window.__LUMARIS_ED_CONNECT;
@@ -38,16 +40,23 @@ export function edExtensionGtkAuto() {
 // Miroir de edPost côté worker : renvoie { json, xToken } où xToken est le
 // header de réponse « x-token » (exposé par l'extension via
 // Access-Control-Expose-Headers) — comme tokenFromHeader dans edLogin.
-async function edPost(url, { token, body }) {
+async function edPost(url, { token, twoFaToken, body }) {
   const headers = {
     "Content-Type": "application/x-www-form-urlencoded",
     "User-Agent": ED_UA,
     "Accept": "application/json, text/plain, */*",
   };
   if (token) headers["X-Token"] = token;
+  // Le 2FA-Token émis par le login 250 est exigé sur doubleauth.awp.
+  if (twoFaToken) headers["2FA-Token"] = twoFaToken;
   const res = await fetch(url, { method: "POST", headers, body });
   const json = await res.json().catch(() => ({}));
-  return { json, xToken: res.headers.get("x-token") || "" };
+  return {
+    json,
+    xToken: res.headers.get("x-token") || "",
+    twoFaToken: res.headers.get("2fa-token") || "",
+    xGtk: res.headers.get("x-gtk") || "",
+  };
 }
 
 function waitEdGtk(timeoutMs = 10000) {
@@ -82,13 +91,24 @@ async function edFetchGtk() {
 // Miroir de edLogin() : POST login.awp avec data={identifiant,motdepasse,
 // isRelogin,uuid[,fa]} — X-Gtk/Cookie injectés par l'extension, X-Token lu
 // depuis le header de réponse (fallback json.token comme le worker).
-async function edLogin(user, pass, { gtk, isRelogin = false, fa = null }) {
-  const payload = { identifiant: user, motdepasse: pass, isRelogin, uuid: "" };
+async function edLogin(user, pass, { gtk, isRelogin = false, fa = null, cn = null, cv = null }) {
+  const payload = { identifiant: user, motdepasse: pass, isReLogin: isRelogin, uuid: "" };
+  // cn/cv au niveau racine EN PLUS de fa[] — comme le client web ED.
+  if (cn) payload.cn = cn;
+  if (cv) payload.cv = cv;
   if (Array.isArray(fa) && fa.length > 0) payload.fa = fa;
-  const { json, xToken } = await edPost(`${ED_API}/login.awp?v=${ED_VER}`, {
+  const res = await edPost(`${ED_API}/login.awp?v=${ED_VER}`, {
     body: new URLSearchParams({ data: JSON.stringify(payload) }).toString(),
   });
-  return { json, token: xToken || json.token || "", gtk, cookies: window.__LUMARIS_ED_COOKIES || [] };
+  const { json, xToken, twoFaToken, xGtk } = res;
+  const dataToken = json?.data?.token || "";
+  return {
+    json,
+    token: xToken || json.token || dataToken,
+    twoFaToken,
+    gtk,
+    cookies: window.__LUMARIS_ED_COOKIES || [],
+  };
 }
 
 const b64e = (s) => btoa(unescape(encodeURIComponent(s)));
@@ -109,14 +129,23 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
   let session = first;
 
   if (first.json.code === 250) {
-    if (!first.token) throw new Error(`Token absent sur le login 250: ${JSON.stringify(first.json)}`);
+    const pendingToken = first.token || first.json?.data?.token || "";
+    if (!pendingToken) throw new Error(`Token absent sur le login 250: ${JSON.stringify(first.json)}`);
+    // data.totp=true → 2FA par application (code à 6 chiffres), pas le
+    // questionnaire à choix — doubleauth.awp répondrait 520 « token invalide ».
+    if (first.json?.data?.totp === true) {
+      throw new Error("ÉcoleDirecte exige une vérification par application (TOTP) — désactive-la dans les réglages ED ou reconnecte-toi sur ecoledirecte.com");
+    }
     onStatus?.("Vérification 2FA demandée…");
 
-    // verbe=get — mêmes headers/erreurs que EDinformations.
-    const challenge = (await edPost(`${ED_API}/connexion/doubleauth.awp?verbe=get`, {
-      token: first.token,
+    // verbe=get — X-Token (du login) + 2FA-Token exigés ; X-Token tourne à
+    // chaque réponse et est recapturé pour la suite.
+    const challengeRes = await edPost(`${ED_API}/connexion/doubleauth.awp?verbe=get&v=${ED_VER}`, {
+      token: pendingToken,
+      twoFaToken: first.twoFaToken,
       body: new URLSearchParams({ data: JSON.stringify({}) }).toString(),
-    })).json;
+    });
+    const challenge = challengeRes.json;
     if (challenge.code === 520) {
       throw new Error(`Token invalide pendant l'accès au QCM: ${JSON.stringify(challenge).slice(0, 200)}`);
     }
@@ -134,11 +163,16 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
     const selected = await onQcm(propositions, question);
     if (!selected) throw new Error("Vérification 2FA annulée.");
 
-    // verbe=post + relogin fa — miroir de completeQCMLogin.
-    const qcmJson = (await edPost(`${ED_API}/connexion/doubleauth.awp?verbe=post`, {
-      token: first.token,
+    // verbe=post + relogin fa — cn/cv au niveau racine ET dans fa[], comme le
+    // client web ED (fa seul fait rejeter le challenge).
+    const curToken = challengeRes.xToken || pendingToken;
+    const curTwoFa = challengeRes.twoFaToken || first.twoFaToken || "";
+    const qcmRes = await edPost(`${ED_API}/connexion/doubleauth.awp?verbe=post&v=${ED_VER}`, {
+      token: curToken,
+      twoFaToken: curTwoFa,
       body: new URLSearchParams({ data: JSON.stringify({ choix: b64e(selected) }) }).toString(),
-    })).json;
+    });
+    const qcmJson = qcmRes.json;
     if (qcmJson.code !== 200 || !qcmJson.data?.cn || !qcmJson.data?.cv) {
       throw new Error(`Échec QCM: ${JSON.stringify(qcmJson)}`);
     }
@@ -148,14 +182,16 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
     if (gtk2) { gtk = gtk2.gtk; cookies = gtk2.cookies; }
     session = await edLogin(user, pass, {
       gtk, isRelogin: false,
-      fa: [{ cn: qcmJson.data.cn, cv: qcmJson.data.cv }],
+      cn: qcmJson.data.cn,
+      cv: qcmJson.data.cv,
+      fa: [{ cn: qcmJson.data.cn, cv: qcmJson.data.cv, uniq: false }],
     });
   }
 
   if (session.json.code !== 200) {
     throw new Error(session.json.message || `Login failed with code ${session.json.code}`);
   }
-  const token = session.token || session.json.token;
+  const token = session.token || session.json.token || session.json?.data?.token;
   const eleveId = session.json.data?.accounts?.[0]?.id;
   if (!token || !eleveId) throw new Error("Session ÉcoleDirecte incomplète — réessaie.");
 
@@ -167,13 +203,13 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
     body: new URLSearchParams({ data: body || "{}" }).toString(),
   })).json;
   const payloads = {};
-  payloads.timetable = await get(`${ED_API}/eleves/${eleveId}/emploidutemps.awp?verbe=get`,
+  payloads.timetable = await get(`${ED_API}/eleves/${eleveId}/emploidutemps.awp?verbe=get&v=${ED_VER}`,
     JSON.stringify({ dateDebut: `${yr}-09-01`, dateFin: `${yr + 1}-08-31`, avecTrous: true }));
-  payloads.homeworks = await get(`${ED_API}/Eleves/${eleveId}/cahierdetexte.awp?verbe=get`,
+  payloads.homeworks = await get(`${ED_API}/Eleves/${eleveId}/cahierdetexte.awp?verbe=get&v=${ED_VER}`,
     JSON.stringify({ anneeScolaire: "" }));
   payloads.grades = {
-    notes: await get(`${ED_API}/eleves/${eleveId}/notes.awp?verbe=get`, '{"anneeScolaire":""}'),
-    timeline: await get(`${ED_API}/eleves/${eleveId}/timeline.awp?verbe=get`, "{}"),
+    notes: await get(`${ED_API}/eleves/${eleveId}/notes.awp?verbe=get&v=${ED_VER}`, '{"anneeScolaire":""}'),
+    timeline: await get(`${ED_API}/eleves/${eleveId}/timeline.awp?verbe=get&v=${ED_VER}`, "{}"),
   };
   return { token, gtk, cookies, eleveId, json: session.json, informations: session.json, payloads };
 }

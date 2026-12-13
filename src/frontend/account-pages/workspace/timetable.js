@@ -6,10 +6,10 @@ import { icon as uiIcon } from "/lib/ui-icons.js";
 // answered automatically server-side from the worker's secrets). This
 // module only asks for the timetable and renders the week grids.
 
-const DAY_ORDER = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const DAY_ORDER = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
 const DAY_LABELS = {
   lundi: "Lundi", mardi: "Mardi", mercredi: "Mercredi",
-  jeudi: "Jeudi", vendredi: "Vendredi", samedi: "Samedi",
+  jeudi: "Jeudi", vendredi: "Vendredi", samedi: "Samedi", dimanche: "Dimanche",
 };
 
 let lastData = null; // { semaineA, semaineB }
@@ -68,7 +68,7 @@ function cachedTimetableWeeks(cached) {
   const courses = Array.isArray(raw) ? raw : (Array.isArray(raw?.cours) ? raw.cours : null);
   if (!courses?.length) return null;
 
-  const DAY_INDEX = { 1: "lundi", 2: "mardi", 3: "mercredi", 4: "jeudi", 5: "vendredi", 6: "samedi" };
+  const DAY_INDEX = { 0: "dimanche", 1: "lundi", 2: "mardi", 3: "mercredi", 4: "jeudi", 5: "vendredi", 6: "samedi" };
   const out = { semaineA: {}, semaineB: {}, _cached_at: at };
   for (const w of ["semaineA", "semaineB"]) for (const d of DAY_ORDER) out[w][d] = [];
 
