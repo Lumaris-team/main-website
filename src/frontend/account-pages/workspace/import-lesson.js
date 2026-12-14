@@ -244,7 +244,13 @@ function quadFromNorm(corners, w, h) {
 
 // ================= Modal shell =================
 
-export function openImportModal({ onImport, initialTab = "text", initialSessionDate = "", subject = null, aiContext = null }) {
+export function openImportModal({ onImport, initialTab = "text", initialSessionDate = "", subject = null, aiContext = null, draftKey = "" } = {}) {
+  // Brouillon persisté par chapitre/cours : fermer la fenêtre conserve tout
+  // (onglet actif, textes extraits, consignes, options) — rouvrir restaure
+  // exactement là où on en était. Effacé uniquement après un import réussi.
+  let draft = null;
+  if (draftKey) { try { draft = JSON.parse(sessionStorage.getItem(draftKey) || "null"); } catch {} }
+  const VALID_TABS = ["text", "pdf", "voice", "link", "files", "camera"];
   const root = document.createElement("div");
   root.className = "ws-modal-root il-root";
   root.innerHTML = `
@@ -303,11 +309,37 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
   const importBtn = root.querySelector("#ilImport");
   const instrEl = root.querySelector("#ilInstructions");
   let cleanup = null;
-  let activeTab = initialTab;
+  let imported = false;
+  // Restauration des champs du pied de modal depuis le brouillon.
+  if (draft) {
+    if (draft.instructions) instrEl.value = draft.instructions;
+    const ws = root.querySelector("#ilWebSearch"); if (ws && draft.web_search) ws.value = draft.web_search;
+    const tgt = root.querySelector("#ilTarget"); if (tgt && draft.target) tgt.value = draft.target;
+    const sess = root.querySelector("#ilSession"); if (sess && draft.session_date) sess.value = draft.session_date;
+    const fg = root.querySelector("#ilFlashgen"); if (fg && draft.flashgen === false) fg.checked = false;
+  }
+  const persistDraft = () => {
+    if (!draftKey || imported) return;
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({
+        tab: activeTab,
+        contributions,
+        instructions: instrEl?.value || "",
+        web_search: root.querySelector("#ilWebSearch")?.value || "",
+        target: root.querySelector("#ilTarget")?.value || "",
+        session_date: root.querySelector("#ilSession")?.value || "",
+        flashgen: !!root.querySelector("#ilFlashgen")?.checked,
+      }));
+    } catch {}
+  };
+  let activeTab = VALID_TABS.includes(draft?.tab) ? draft.tab : initialTab;
 
   // Each tab contributes its own extracted text — imports combine ALL of them.
   const TAB_ORDER = ["text", "pdf", "voice", "link", "files", "camera"];
   const contributions = {};
+  if (draft?.contributions && typeof draft.contributions === "object") {
+    for (const t of TAB_ORDER) if (typeof draft.contributions[t] === "string") contributions[t] = draft.contributions[t];
+  }
   const combinedText = () => TAB_ORDER
     .map((t) => String(contributions[t] || "").trim())
     .filter(Boolean)
@@ -323,7 +355,7 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
     cleanup = null;
     if (typeof fn === "function") { try { fn(); } catch {} }
   };
-  const close = () => { runCleanup(); document.removeEventListener("keydown", escH); root.remove(); };
+  const close = () => { persistDraft(); runCleanup(); document.removeEventListener("keydown", escH); root.remove(); };
   root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
   root.querySelector(".ws-modal-backdrop").addEventListener("click", close);
   function escH(e) { if (e.key === "Escape") close(); }
@@ -342,6 +374,8 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
         web_search: root.querySelector("#ilWebSearch")?.value || "",
         source: activeTab,
       });
+      imported = true;
+      try { if (draftKey) sessionStorage.removeItem(draftKey); } catch {}
       close();
     } catch (e) {
       importBtn.disabled = false;

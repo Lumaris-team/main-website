@@ -13,6 +13,27 @@ export function setChapterApi(apis) { api = apis; }
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+// Réponse structurée → HTML lisible. Jamais de JSON brut : on formate les
+// formes connues (Vrai/Faux, texte, trous, listes), repli sur clé: valeur.
+function answerToHtml(answer) {
+  if (answer == null || answer === "") return `<p class="ct-note">Pas de corrigé fourni.</p>`;
+  if (typeof answer !== "object") return renderAiMarkup(String(answer));
+  if ("value" in answer && typeof answer.value === "boolean") {
+    const just = typeof answer.justification === "string" ? answer.justification.trim() : "";
+    return renderAiMarkup(`**${answer.value ? "Vrai" : "Faux"}.**${just ? ` ${just}` : ""}`);
+  }
+  const txt = answer.text ?? answer.answer ?? answer.solution ?? answer.correct;
+  if (typeof txt === "string" && txt.trim()) return renderAiMarkup(txt);
+  if (Array.isArray(answer.blanks) && answer.blanks.length)
+    return renderAiMarkup(answer.blanks.map((b) => `- ${typeof b === "string" ? b : JSON.stringify(b)}`).join("\n"));
+  if (Array.isArray(answer.items) && answer.items.length)
+    return renderAiMarkup(answer.items.map((b, i) => `${i + 1}. ${typeof b === "string" ? b : (b?.text ?? b?.label ?? JSON.stringify(b))}`).join("\n"));
+  const entries = Object.entries(answer).filter(([, v]) => v != null && v !== "" && typeof v !== "object");
+  if (entries.length)
+    return renderAiMarkup(entries.map(([k, v]) => `- **${k}** : ${v}`).join("\n"));
+  return `<pre class="ct-answer-json">${esc(JSON.stringify(answer, null, 2))}</pre>`;
+}
+
 // ---------- modal helper ----------
 function openModal({ title, body, foot = "", wide = false, onMount } = {}) {
   const root = document.getElementById("modalRoot");
@@ -404,7 +425,7 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
         ${question.learn ? `<div class="ct-note">${esc(question.learn)}</div>` : ""}
         ${questionHtml}
         ${isReview ? `
-          ${revealed ? `<div class="ct-learning-answer">${renderAiMarkup(question.answer)}</div>` : `<button class="ws-btn ws-btn-ghost" type="button" data-reveal>Afficher la réponse</button>`}
+          ${revealed ? `<div class="ct-learning-answer">${answerToHtml(question.answer)}</div>` : `<button class="ws-btn ws-btn-ghost" type="button" data-reveal>Afficher la réponse</button>`}
           ${question.hint ? `<div class="ct-note">Indice : ${renderAiMarkup(question.hint)}</div>` : ""}` : interactive ? `
           <div data-component-host></div>` : `
           <textarea data-answer rows="4" placeholder="Écris ta réponse…"></textarea>`}
@@ -635,6 +656,21 @@ export function startReviewMethod(chapter, key, opts = {}) {
   return openLearnSession(chapter, key, null, opts);
 }
 
+// État « nœud franchi » pour les méthodes sans séance serveur (documents
+// générés) — les séances interactives sont suivies via learning_sessions.
+const pathDoneKey = (lessonId) => `lumaris-path-done:${lessonId}`;
+function markPathDone(lessonId, key) {
+  try {
+    const o = JSON.parse(localStorage.getItem(pathDoneKey(lessonId)) || "{}");
+    o[key] = Date.now();
+    localStorage.setItem(pathDoneKey(lessonId), JSON.stringify(o));
+  } catch {}
+}
+function pathDoneSet(lessonId) {
+  try { return new Set(Object.keys(JSON.parse(localStorage.getItem(pathDoneKey(lessonId)) || "{}"))); }
+  catch { return new Set(); }
+}
+
 export function openReviewMenu(chapter) {
   const flashCards = parseJSONField(chapter.flashcards)?.cards;
   const hasFlash = !!flashCards?.length;
@@ -664,6 +700,7 @@ export function openReviewMenu(chapter) {
     return null;
   };
   const disabledFor = (key) => (key === "flashcards" && !hasFlash) || (key === "activities" && !hasActs);
+
   // Mastery block — per-notion scores accumulated by learn sessions.
   let masteryHTML = "";
   let weakNotions = [];
@@ -685,30 +722,139 @@ export function openReviewMenu(chapter) {
     }
   } catch {}
 
-  openModal({
-    title: `Révision — ${chapter.lesson_name || "chapitre"}`,
+  // Icônes limitées à celles de lib/ui-icons.js.
+  const METHOD_ICONS = {
+    feynman: "graduation", guided: "brain", chunking: "list", examples: "flask",
+    analogies: "link", socratic: "brain", dual_coding: "image", active_recall: "zap",
+    spaced: "timer", targeted: "target", cumulative: "book", interleaving: "refresh",
+    leitner: "clipboard", smart_plan: "clipboard",
+    skim: "search", scan: "search", keywords: "star",
+    outline_read: "list", synth_read: "book", reactivation: "zap",
+    quick_check: "check-square", open_questions: "edit", true_false: "check",
+    fill_blanks: "edit", reverse_questions: "undo", restatement: "book",
+    diagnose: "microscope", activities: "timer",
+    course_outline: "list", mindmap: "atom", concept_map: "link", table: "list",
+    timeline: "timer", logic_tree: "list", glossary: "book",
+    priorities: "star",
+    exercises: "zap", direct_application: "target", problems: "warning",
+    transfer: "external", pbl: "flask", learning_from_errors: "warning", synthesis_exercises: "atom",
+    case_study: "folder", oral: "volume",
+    summary: "clipboard", fiches: "book", fiche_theme: "star", fiche_definitions: "book",
+    fiche_formulas: "atom", fiche_method: "list", fiche_errors: "warning", fiche_chrono: "timer",
+    flashcards: "zap", immediate_recall: "zap", blurting: "cloud", mini_test: "check-square",
+    today_fiche: "clipboard", prerequisites: "book",
+    error_analysis: "microscope", gap_prediction: "target",
+    global_synthesis: "graduation",
+  };
+  const methodIcon = (key) => METHOD_ICONS[key] || "book";
+
+  const renderPath = (modal, sessData) => {
+    const body = modal.el.querySelector(".ws-modal-body");
+    const history = Array.isArray(sessData?.history) ? sessData.history : [];
+    const points = Number(sessData?.points_total) || 0;
+    const sessionCount = Number(sessData?.session_count) || 0;
+    // Méthodes déjà pratiquées : method des séances + mapping activity_type.
+    const TYPE_TO_METHOD = { review: "flashcards", exercise: "exercises", test: "activities", guided: "guided" };
+    const doneSet = pathDoneSet(chapter.lesson_id);
+    for (const s of history) {
+      if (s?.method) doneSet.add(s.method);
+      if (s?.activity_type && TYPE_TO_METHOD[s.activity_type]) doneSet.add(TYPE_TO_METHOD[s.activity_type]);
+    }
+
+    // Aplati le parcours dans l'ordre d'affichage.
+    const flat = [];
+    REVIEW_CATEGORIES.forEach((cat, ci) => cat.methods.forEach((m, mi) => flat.push({ cat: ci, mi, ...m })));
+    let currentSet = false;
+    const nodes = flat.map((m, gi) => {
+      const locked = disabledFor(m.key);
+      const done = !locked && doneSet.has(m.key);
+      let state = "todo";
+      if (locked) state = "locked";
+      else if (done) state = "done";
+      else if (!currentSet) { state = "current"; currentSet = true; }
+      return { ...m, gi, state, locked };
+    });
+    const available = nodes.filter((n) => n.state !== "locked");
+    const doneCount = nodes.filter((n) => n.state === "done").length;
+    const pct = available.length ? Math.round((doneCount / available.length) * 100) : 0;
+
+    const unitTitle = (t) => t.replace(/^\d+\s*·\s*/, "");
+    body.innerHTML = `
+      ${masteryHTML}
+      <div class="ct-path">
+        <div class="ct-path-head">
+          <div class="ct-path-chap"><strong>${esc(chapter.lesson_name || "Chapitre")}</strong><span>Parcours d'apprentissage</span></div>
+          <div class="ct-path-stats">
+            <div class="ct-path-pct"><b>${pct} %</b><span>${doneCount}/${available.length} nœuds</span></div>
+            <div class="ct-path-pct"><b>${points}</b><span>points</span></div>
+            <div class="ct-path-pct"><b>${sessionCount}</b><span>séances</span></div>
+          </div>
+        </div>
+        <div class="ct-path-bar"><i style="width:${pct}%"></i></div>
+        <div class="ct-path-track" data-track>
+          <svg class="ct-path-svg" data-svg aria-hidden="true"></svg>
+          ${REVIEW_CATEGORIES.map((cat, ci) => {
+            const catNodes = nodes.filter((n) => n.cat === ci);
+            const catDone = catNodes.filter((n) => n.state === "done").length;
+            const catAvail = catNodes.filter((n) => n.state !== "locked").length;
+            return `
+            <div class="ct-unit">
+              <div class="ct-unit-banner"><span class="ct-unit-num">Unité ${ci + 1}</span><strong>${esc(unitTitle(cat.title))}</strong><em>${catDone}/${catAvail}</em></div>
+              <div class="ct-unit-nodes">
+                ${catNodes.map((n) => `
+                <button class="ct-pnode pos-${n.gi % 3}" type="button" data-pick="${n.key}" ${n.locked ? "disabled" : ""} title="${esc(descFor(n.key) ?? n.desc)}">
+                  <span class="ct-node ct-node-${n.state}">${n.state === "done" ? uiIcon("check", 26) : uiIcon(methodIcon(n.key), 26)}</span>
+                  <span class="ct-node-label">${esc(n.label)}</span>
+                </button>`).join("")}
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+        <p class="ct-path-hint">Le nœud cerclé est le prochain à faire — les nœuds dorés sont déjà pratiqués.</p>
+      </div>`;
+
+    // Sentier : courbe sinueuse reliant les centres des nœuds, comme le
+    // parcours Duolingo. Dessiné après layout pour avoir les vraies positions.
+    requestAnimationFrame(() => {
+      const track = body.querySelector("[data-track]");
+      const svg = body.querySelector("[data-svg]");
+      if (!track || !svg) return;
+      const tr = track.getBoundingClientRect();
+      const pts = [...track.querySelectorAll(".ct-pnode")].map((el) => {
+        const r = el.querySelector(".ct-node").getBoundingClientRect();
+        return { x: r.left - tr.left + r.width / 2, y: r.top - tr.top + r.height / 2 };
+      });
+      if (pts.length < 2) return;
+      svg.setAttribute("width", track.scrollWidth);
+      svg.setAttribute("height", track.scrollHeight);
+      svg.setAttribute("viewBox", `0 0 ${track.scrollWidth} ${track.scrollHeight}`);
+      let d = `M ${pts[0].x} ${pts[0].y}`;
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i - 1], c = pts[i];
+        const ym = (p.y + c.y) / 2;
+        d += ` C ${p.x} ${ym}, ${c.x} ${ym}, ${c.x} ${c.y}`;
+      }
+      svg.innerHTML = `<path d="${d}" fill="none" stroke="rgba(140,236,255,.28)" stroke-width="10" stroke-linecap="round" stroke-dasharray="2 26"/>`;
+    });
+
+    body.querySelector("[data-gaps]")?.addEventListener("click", () => openGapActions(chapter, weakNotions));
+    body.querySelectorAll("[data-pick]:not(:disabled)").forEach((b) => b.addEventListener("click", () => {
+      modal.close();
+      startReviewMethod(chapter, b.dataset.pick);
+    }));
+  };
+
+  const modal = openModal({
+    title: `Parcours — ${chapter.lesson_name || "chapitre"}`,
     wide: true,
-    body: masteryHTML + REVIEW_CATEGORIES.map((cat) => `
-      <div class="ct-rev-cat">
-        <div class="ct-rev-cat-title">${cat.title}</div>
-        <div class="ct-choice-grid ct-choice-grid-3">${cat.methods.map((m) => {
-          const desc = descFor(m.key) ?? m.desc;
-          const disabled = disabledFor(m.key);
-          return `
-          <button class="ct-choice ${disabled ? "is-disabled" : ""}" type="button" data-pick="${m.key}" ${disabled ? "disabled" : ""}>
-            <span class="ct-choice-label">${m.label}</span>
-            <span class="ct-choice-desc">${esc(desc)}</span>
-          </button>`;
-        }).join("")}</div>
-      </div>`).join(""),
+    body: `<div class="ct-gen-loading"><div class="ct-gen-spinner"></div><p>Chargement du parcours…</p></div>`,
     onMount(m) {
-      m.el.querySelector("[data-gaps]")?.addEventListener("click", () => openGapActions(chapter, weakNotions));
-      m.el.querySelectorAll("[data-pick]:not(:disabled)").forEach((b) => b.addEventListener("click", () => {
-        m.close();
-        startReviewMethod(chapter, b.dataset.pick);
-      }));
+      api.apiLearning("sessions", { lesson_id: chapter.lesson_id })
+        .then((data) => { if (m.el.isConnected) renderPath(m, data); })
+        .catch(() => { if (m.el.isConnected) renderPath(m, null); });
     },
   });
+  return modal;
 }
 
 // Turn weak notions (lacunes) into durable resources: Quizlet/site links,
@@ -772,19 +918,26 @@ function openGapActions(chapter, weak) {
 export function openEditCourseModal(chapter) {
   const hasBody = !!String(chapter.body || "").trim();
   const hasRaw = !!(String(chapter.raw_lessons || "").trim() || String(chapter.raw_recorded_lessons || "").trim());
+  // Brouillon persisté par chapitre : fermer la fenêtre conserve la
+  // consigne et les cibles — rouvrir restaure exactement là où on en était.
+  const draftKey = `lumaris-editcourse:${chapter.lesson_id}`;
+  let draft = null;
+  try { draft = JSON.parse(sessionStorage.getItem(draftKey) || "null"); } catch {}
+  const draftTargets = Array.isArray(draft?.targets) ? draft.targets : null;
+  const tgt = (name, def) => (draftTargets ? draftTargets.includes(name) : def);
   openModal({
     title: `Retoucher le cours — ${chapter.lesson_name || "chapitre"}`,
     wide: true,
     body: `
       <p class="ct-note">Explique le problème ou la modification souhaitée — y compris sur le <strong>texte importé</strong> (notes, vocal, PDF). L'IA réécrit <strong>uniquement le nécessaire</strong> — tout le reste du cours est conservé tel quel. Elle vérifie aussi si les flashcards sont impactées.</p>
       <label class="ws-field ws-field-wide"><span class="ws-field-label">Problème / modification souhaitée</span>
-        <textarea data-instruction rows="5" placeholder="ex. La section sur les dérivées contient une erreur à la formule 3, il faut la corriger ; ou : ajoute un exemple concret sur…"></textarea>
+        <textarea data-instruction rows="5" placeholder="ex. La section sur les dérivées contient une erreur à la formule 3, il faut la corriger ; ou : ajoute un exemple concret sur…">${esc(draft?.instruction || "")}</textarea>
       </label>
       <div class="ws-field"><span class="ws-field-label">Éléments modifiables</span>
         <div class="ct-edit-targets">
-          <label class="ct-edit-target"><input type="checkbox" data-target="body" ${hasBody ? "checked" : ""} ${hasBody ? "" : "disabled"}> Cours généré</label>
-          <label class="ct-edit-target"><input type="checkbox" data-target="raw_lessons" ${hasRaw ? "checked" : ""} ${hasRaw ? "" : "disabled"}> Texte importé (notes brutes)</label>
-          <label class="ct-edit-target"><input type="checkbox" data-target="flashcards" checked> Flashcards (si concernées)</label>
+          <label class="ct-edit-target"><input type="checkbox" data-target="body" ${hasBody && tgt("body", true) ? "checked" : ""} ${hasBody ? "" : "disabled"}> Cours généré</label>
+          <label class="ct-edit-target"><input type="checkbox" data-target="raw_lessons" ${hasRaw && tgt("raw_lessons", true) ? "checked" : ""} ${hasRaw ? "" : "disabled"}> Texte importé (notes brutes)</label>
+          <label class="ct-edit-target"><input type="checkbox" data-target="flashcards" ${tgt("flashcards", true) ? "checked" : ""}> Flashcards (si concernées)</label>
         </div>
         ${!hasBody && !hasRaw ? '<p class="ct-note">Ce chapitre ne contient encore ni cours ni texte brut — importe d\'abord une leçon.</p>' : ""}
       </div>`,
@@ -792,6 +945,17 @@ export function openEditCourseModal(chapter) {
       <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
       <button class="ws-btn ws-btn-primary" type="button" data-go>Appliquer la modification</button>`,
     onMount(m) {
+      // Sauvegarde du brouillon à chaque modification.
+      const saveDraft = () => {
+        try {
+          sessionStorage.setItem(draftKey, JSON.stringify({
+            instruction: m.el.querySelector("[data-instruction]")?.value || "",
+            targets: [...m.el.querySelectorAll("[data-target]:checked")].map((c) => c.dataset.target),
+          }));
+        } catch {}
+      };
+      m.el.querySelector(".ws-modal-body").addEventListener("input", saveDraft);
+      m.el.querySelector(".ws-modal-body").addEventListener("change", saveDraft);
       m.el.querySelector("[data-go]").addEventListener("click", async () => {
         const instruction = m.el.querySelector("[data-instruction]").value.trim();
         if (!instruction) { api.toast?.("Décris d'abord la modification"); return; }
@@ -807,6 +971,7 @@ export function openEditCourseModal(chapter) {
             instruction,
             targets,
           });
+          try { sessionStorage.removeItem(draftKey); } catch {}
           m.close();
           const applied = Array.isArray(res.applied) && res.applied.length ? res.applied.join(" + ") : "rien";
           const flash = res.flashcards && res.flashcards !== "not_requested" ? ` — flashcards : ${res.flashcards}` : "";
@@ -847,6 +1012,7 @@ export function openLearnSession(chapter, methodKey, resumedSession = null, opts
         (async () => {
           try {
             const res = await api.apiLearning("learn", { lesson_id: chapter.lesson_id, method: methodKey });
+            markPathDone(chapter.lesson_id, methodKey);
             const body = m.el.querySelector(".ws-modal-body");
             body.innerHTML = `
               <div class="ct-material">
@@ -1444,8 +1610,14 @@ async function renderGlobalSynthesis(modal, result, session) {
   const exercises = Array.isArray(session.exercises) ? session.exercises : [];
   if (!exercises.length) throw new Error("Aucun exercice n'a été produit pour cette synthèse.");
   let index = 0;
-  let revealed = false;
   let exComponent = null;
+  // Réponse notée par l'IA (comme le runner d'activités) ou corrigé juste révélé.
+  let exFb = null;
+  let exRevealed = false;
+  let exBusy = false;
+  let exDraft = "";
+  const gradable = (ex) => ex && ex.answer !== undefined && ex.answer !== null;
+
   const draw = () => {
     exComponent?.destroy?.();
     exComponent = null;
@@ -1463,24 +1635,31 @@ async function renderGlobalSynthesis(modal, result, session) {
     } else {
       qHtml = `<div>${renderAiMarkup(exercise.question || "")}</div>`;
     }
-    const answerHtml = typeof exercise.answer === "object" && exercise.answer !== null
-      ? `<pre class="ct-answer-json">${esc(JSON.stringify(exercise.answer, null, 2))}</pre>`
-      : renderAiMarkup(exercise.answer || "");
+    const showAnswer = !!exFb || exRevealed;
     result.innerHTML = `${summary}
       <div class="ct-global-card${qFormat && qFormat !== "RichText" ? ` ct-q-${esc(qFormat.toLowerCase())}` : ""}">
         <div class="ct-flash-smart"><span>Exercice ${index + 1}/${exercises.length}</span><span>${esc(exercise.source_date || "")}</span></div>
         <div class="ct-global-card-face">
           ${qHtml}
-          ${revealed
-            ? `<div class="ct-global-answer">${answerHtml}
-                ${exercise.hint ? `<p><strong>Indice :</strong> ${renderAiMarkup(exercise.hint)}</p>` : ""}
-                ${exercise.explanation ? `<p><strong>Correction :</strong> ${renderAiMarkup(exercise.explanation)}</p>` : ""}</div>`
-            : (exercise.activity?.component ? `<div data-ex-component></div>` : "")}
+          ${showAnswer ? `<div class="ct-global-answer">${answerToHtml(exercise.answer)}
+              ${exercise.hint ? `<p><strong>Indice :</strong> ${renderAiMarkup(exercise.hint)}</p>` : ""}
+              ${exercise.explanation ? `<p><strong>Correction :</strong> ${renderAiMarkup(exercise.explanation)}</p>` : ""}</div>` : ""}
+          ${!showAnswer ? (exercise.activity?.component
+            ? `<div data-ex-component></div>`
+            : `<textarea data-ex-answer class="ct-ex-answer" rows="3" placeholder="Écris ta réponse — l'IA la corrigera…">${esc(exDraft)}</textarea>`) : ""}
+          ${exFb ? `<div class="ar-feedback ${exFb.correct ? "ok" : "ko"}">
+            <div class="ar-fb-head">${exFb.correct ? `${uiIcon("check", 13)} Correct` : `${uiIcon("x", 13)} À retravailler`}${exFb.score != null ? ` · ${exFb.score}/100` : ""}</div>
+            <div class="ar-fb-comment">${renderAiMarkup(exFb.comment || "")}</div>
+            ${exFb.hint ? `<div class="ar-fb-hint">${uiIcon("bulb", 13)} ${renderAiMarkup(exFb.hint)}</div>` : ""}
+          </div>` : ""}
         </div>
         <div class="ct-flash-actions">
-          ${revealed ? `<button class="ws-btn ws-btn-primary" type="button" data-next-exercise>${index + 1 === exercises.length ? "Terminer" : "Exercice suivant"}</button>` : `<button class="ws-btn ws-btn-primary" type="button" data-reveal-exercise>Voir la réponse</button>`}
+          ${!showAnswer
+            ? `${gradable(exercise) ? `<button class="ws-btn ws-btn-ghost" type="button" data-skip-ex>Voir le corrigé</button>` : ""}
+               <button class="ws-btn ws-btn-primary" type="button" data-check-ex ${exBusy || !gradable(exercise) ? "disabled" : ""}>${exBusy ? "Correction…" : "Valider"}</button>`
+            : `<button class="ws-btn ws-btn-primary" type="button" data-next-exercise>${index + 1 === exercises.length ? "Terminer" : "Exercice suivant"}</button>`}
         </div>
-        <div class="ct-flash-progress"><div class="ct-flash-bar" style="width:${Math.round(index / exercises.length * 100)}%"></div></div>
+        <div class="ct-flash-progress"><div class="ct-flash-bar" style="width:${Math.round((index + (showAnswer ? 1 : 0)) / exercises.length * 100)}%"></div></div>
       </div>`;
     const host = result.querySelector("[data-ex-component]");
     if (host) {
@@ -1488,14 +1667,53 @@ async function renderGlobalSynthesis(modal, result, session) {
       host.appendChild(exComponent.node);
     }
   };
-  result.addEventListener("click", (event) => {
-    if (event.target.closest("[data-reveal-exercise]")) { revealed = true; draw(); return; }
-    if (!event.target.closest("[data-next-exercise]")) return;
-    index++;
-    revealed = false;
-    if (index >= exercises.length) {
-      result.innerHTML = `${summary}<div class="ct-done"><div class="ct-done-icon">${uiIcon("check", 26)}</div><p>${exercises.length} exercices terminés</p></div>`;
-    } else draw();
+
+  result.addEventListener("click", async (event) => {
+    if (event.target.closest("[data-skip-ex]")) { exRevealed = true; draw(); return; }
+    if (event.target.closest("[data-next-exercise]")) {
+      index++;
+      exFb = null; exRevealed = false; exBusy = false; exDraft = "";
+      if (index >= exercises.length) {
+        result.innerHTML = `${summary}<div class="ct-done"><div class="ct-done-icon">${uiIcon("check", 26)}</div><p>${exercises.length} exercices terminés</p></div>`;
+      } else draw();
+      return;
+    }
+    const checkBtn = event.target.closest("[data-check-ex]");
+    if (!checkBtn || exBusy) return;
+    const exercise = exercises[index];
+    // Réponse : composant interactif ou champ libre — comme le runner d'activités.
+    let answer = "";
+    if (exercise.activity?.component && exComponent) {
+      try { answer = exComponent.getAnswer() || {}; } catch { answer = {}; }
+    } else {
+      const ta = result.querySelector("[data-ex-answer]");
+      answer = ta?.value ?? "";
+      exDraft = answer;
+    }
+    const isEmpty = answer == null || answer === "" ||
+      (typeof answer === "object" && Object.values(answer).every((v) =>
+        v == null || v === "" || v === -1 || (Array.isArray(v) && !v.length)));
+    if (isEmpty) { api.toast?.("Réponds à l'exercice d'abord."); return; }
+    exBusy = true;
+    draw();
+    try {
+      const fb = await api.apiLearning("feedback", {
+        component: exercise.activity?.component || "FreeText",
+        instruction: exercise.question || exercise.instruction || "",
+        expected: exercise.answer,
+        answer,
+        context: exercise.explanation || "",
+      });
+      exFb = { correct: !!fb.correct, score: fb.score ?? null, comment: fb.comment || "", hint: fb.hint || null };
+    } catch (error) {
+      api.toast?.(`Correction impossible : ${error.message}`);
+    } finally {
+      exBusy = false;
+      draw();
+    }
+  });
+  result.addEventListener("input", (event) => {
+    if (event.target.matches?.("[data-ex-answer]")) exDraft = event.target.value;
   });
   draw();
 }

@@ -31,7 +31,6 @@ import { lumarisAlert, lumarisConfirm, lumarisPrompt, lumarisTypeConfirm } from 
 import "/lib/select.js"; // auto-enhances every native <select> into a Lumaris dropdown
 import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, prefetchHomeworks, parseEdBlocks, presetLabel, edHomeworkOptions, classDaysFor } from "./ed-blocks.js";
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
-import { initAssistant } from "./ai-assistant.js";
 import { SUBJECT_ICON_CANON, SUBJECT_ICON_PICKER, SUBJECT_ICON_MAX } from "./subject-icon-map.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
 
@@ -4619,6 +4618,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
     initialSessionDate: root.querySelector("#f_session_date")?.value || dayKeyOf(new Date()),
     subject: subjectOfChapter({ subject_id: values.subject_id || state.currentSubject?.subject_id }),
     aiContext: { lesson_id: id || undefined, subject_id: values.subject_id || state.currentSubject?.subject_id || undefined },
+    draftKey: `lumaris-import:${id ?? `new-${values.subject_id || state.currentSubject?.subject_id || "x"}`}`,
     onImport: async (target, text, meta = {}) => {
       if (target === "body") {
         // Direct course-day import — the session date picks/creates the day.
@@ -5262,6 +5262,7 @@ function onChapterTool(tool, chapter) {
       initialSessionDate: String(chapter.session_date || "").slice(0, 10) || dayKeyOf(new Date()),
       subject: subjectOfChapter(chapter),
       aiContext: { lesson_id: chapter.lesson_id, subject_id: chapter.subject_id },
+      draftKey: `lumaris-import:${chapter.lesson_id}`,
       onImport: (target, text, meta = {}) => {
         // Everything runs in the background — the modal closes immediately and
         // progress/success/failure is reported through toasts.
@@ -5329,21 +5330,36 @@ function onChapterTool(tool, chapter) {
     // doit pas déclencher le mode régénération (sinon le backend exclut le
     // body de la source et répond « No raw content »).
     const hasCourse = !!chapterGeneratedText(chapter);
-    const go = async () => {
-      const opts = await askKeyConcepts();
-      await runCourseGeneration(lessonId, opts?.concepts || "", opts?.withDiagram !== false, opts?.instructions || "", hasCourse);
-    };
-    // A chapter that already has a course gets a FULL regeneration: the old
-    // course is replaced (archived server-side, restorable) — never appended.
-    return confirmGenerate({
-      title: hasCourse ? "Régénérer le cours" : "Générer le cours",
-      minutes: estimateMinutes(chapter, "course"),
-      detail: hasCourse
-        ? "Le cours actuel sera entièrement remplacé par une nouvelle version générée à partir des mêmes sources. La version actuelle est archivée et pourra être restaurée."
-        : "Le cours est construit par étapes à partir du contenu du chapitre.",
-      confirmLabel: hasCourse ? "Régénérer le cours" : "Générer le cours",
-      onGo: go,
-    });
+    // Une génération est peut-être déjà en cours pour ce chapitre (fenêtre
+    // fermée plus tôt) : on rouvre directement le panneau de progression —
+    // exactement là où on en était — sans repasser par confirmation/options.
+    (async () => {
+      try {
+        const st = await apiLearning("course-status", { lesson_id: lessonId });
+        const pl = st?.job?.payload ? (typeof st.job.payload === "string" ? JSON.parse(st.job.payload) : st.job.payload) : null;
+        if (st?.job && st.job.status !== "done" && Array.isArray(pl?.outline) && pl.outline.length) {
+          await runCourseGeneration(lessonId, "", true, "", pl?.regenerate === true);
+          return;
+        }
+      } catch { /* vérification best-effort */ }
+      const go = async () => {
+        const opts = await askKeyConcepts(lessonId);
+        if (!opts) return; // fenêtre fermée = annulé, brouillon conservé
+        await runCourseGeneration(lessonId, opts?.concepts || "", opts?.withDiagram !== false, opts?.instructions || "", hasCourse);
+      };
+      // A chapter that already has a course gets a FULL regeneration: the old
+      // course is replaced (archived server-side, restorable) — never appended.
+      confirmGenerate({
+        title: hasCourse ? "Régénérer le cours" : "Générer le cours",
+        minutes: estimateMinutes(chapter, "course"),
+        detail: hasCourse
+          ? "Le cours actuel sera entièrement remplacé par une nouvelle version générée à partir des mêmes sources. La version actuelle est archivée et pourra être restaurée."
+          : "Le cours est construit par étapes à partir du contenu du chapitre.",
+        confirmLabel: hasCourse ? "Régénérer le cours" : "Générer le cours",
+        onGo: go,
+      });
+    })();
+    return;
   }
   if (tool === "flashcards") {
     return confirmGenerate({
@@ -5461,7 +5477,22 @@ function openGenModal(title) {
 }
 
 // Ask for optional "notions importantes" before building the course plan.
-function askKeyConcepts() {
+// Brouillon des options de génération, conservé par chapitre : fermer la
+// fenêtre ne doit pas faire perdre ce qui a été tapé — rouvrir restaure
+// exactement là où on en était. Le brouillon n'est effacé que quand les
+// options sont réellement consommées (« Continuer »).
+function askKeyConcepts(lessonId = "") {
+  const draftKey = `lumaris-genopts:${lessonId || "default"}`;
+  let draft = null;
+  try { draft = JSON.parse(sessionStorage.getItem(draftKey) || "null"); } catch {}
+  const readFields = (root) => ({
+    concepts: root.querySelector(".cd-concepts")?.value || "",
+    instructions: root.querySelector(".cd-instructions")?.value || "",
+    withDiagram: root.querySelector(".cd-withdiagram")?.checked !== false,
+  });
+  const saveDraft = (root) => {
+    try { sessionStorage.setItem(draftKey, JSON.stringify(readFields(root))); } catch {}
+  };
   return new Promise((resolve) => {
     const root = $("#modalRoot");
     root.hidden = false;
@@ -5487,22 +5518,80 @@ function askKeyConcepts() {
           </div>
         </div>
       </div>`;
-    const close = (value) => { root.hidden = true; root.innerHTML = ""; resolve(value); };
-    const skip = () => close({ concepts: "", withDiagram: true, instructions: "" });
-    root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", skip));
+    const conceptsEl = root.querySelector(".cd-concepts");
+    const instrEl = root.querySelector(".cd-instructions");
+    const diagEl = root.querySelector(".cd-withdiagram");
+    if (draft) {
+      if (draft.concepts) conceptsEl.value = draft.concepts;
+      if (draft.instructions) instrEl.value = draft.instructions;
+      diagEl.checked = draft.withDiagram !== false;
+    }
+    // Sauvegarde à chaque frappe — même un crash navigateur conserve le brouillon.
+    root.querySelector(".ws-modal-body").addEventListener("input", () => saveDraft(root));
+    root.querySelector(".ws-modal-body").addEventListener("change", () => saveDraft(root));
+    const close = (value, consume = false) => {
+      try { consume ? sessionStorage.removeItem(draftKey) : saveDraft(root); } catch {}
+      root.hidden = true; root.innerHTML = ""; resolve(value);
+    };
+    const cancel = () => close(null); // X / backdrop = annuler — le brouillon reste
+    const skip = () => close({ concepts: "", withDiagram: true, instructions: "" }); // « Passer » = générer sans options
+    root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", cancel));
     root.querySelector("[data-skip]")?.addEventListener("click", skip);
-    root.querySelector("[data-go]")?.addEventListener("click", () => {
-      close({
-        concepts: root.querySelector(".cd-concepts")?.value || "",
-        withDiagram: root.querySelector(".cd-withdiagram")?.checked !== false,
-        instructions: root.querySelector(".cd-instructions")?.value || "",
-      });
-    });
-    root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(""); });
+    root.querySelector("[data-go]")?.addEventListener("click", () => close(readFields(root), true));
+    root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) cancel(); });
   });
 }
 
-async function runCourseGeneration(lessonId, keyConcepts = "", withDiagram = true, instructions = "", regenerate = false) {
+// Pilotes de génération déjà actifs par chapitre — évite qu'une réouverture
+// du panneau lance une seconde boucle sur le même job (double écriture).
+const activeCourseRuns = new Set();
+
+// Rattache un panneau de progression en lecture à un job déjà piloté
+// ailleurs (ex. génération auto en arrière-plan) — poll course-status.
+function watchCourseJob(lessonId) {
+  const modal = openGenModal("Génération du cours…");
+  let stopped = false;
+  let lastSig = "";
+  const tick = async () => {
+    if (stopped || !modal.el.isConnected) { stopped = true; return; }
+    try {
+      const st = await apiLearning("course-status", { lesson_id: lessonId });
+      const pl = st?.job?.payload ? (typeof st.job.payload === "string" ? JSON.parse(st.job.payload) : st.job.payload) : null;
+      const outline = Array.isArray(pl?.outline) ? pl.outline : [];
+      const done = Array.isArray(pl?.done) ? pl.done : outline.map(() => false);
+      if (outline.length) {
+        // setSections reconstruit la liste — on ne le fait que si le plan
+        // change, sinon le scroll sauterait à chaque tick.
+        const sig = outline.map((s) => s?.title || "").join("|");
+        if (sig !== lastSig) { lastSig = sig; modal.setSections(outline, done); }
+        outline.forEach((_, i) => modal.setItem(i, done[i] ? "done" : "…"));
+      }
+      if (st?.job?.status === "done") {
+        modal.setStatus("Cours terminé — corps mis à jour.");
+        toast("Cours généré");
+        await loadAll();
+        stopped = true;
+        return;
+      }
+      modal.setStatus(`En cours — ${done.filter(Boolean).length}/${outline.length || "…"} sections`);
+    } catch { /* on réessaie au prochain tick */ }
+    if (!stopped) setTimeout(tick, 4000);
+  };
+  tick();
+}
+
+async function runCourseGeneration(lessonId, keyConcepts = "", withDiagram = true, instructions = "", regenerate = false, { keepRunning = false } = {}) {
+  // Un pilote tourne déjà pour ce chapitre → on se contente de suivre.
+  if (activeCourseRuns.has(lessonId)) return watchCourseJob(lessonId);
+  activeCourseRuns.add(lessonId);
+  try {
+    return await runCourseGenerationInner(lessonId, keyConcepts, withDiagram, instructions, regenerate, keepRunning);
+  } finally {
+    activeCourseRuns.delete(lessonId);
+  }
+}
+
+async function runCourseGenerationInner(lessonId, keyConcepts = "", withDiagram = true, instructions = "", regenerate = false, keepRunning = false) {
   const modal = openGenModal(regenerate ? "Régénération du cours…" : "Génération du cours…");
   try {
     // Resume an unfinished job if one exists
@@ -5529,6 +5618,11 @@ async function runCourseGeneration(lessonId, keyConcepts = "", withDiagram = tru
     modal.setSections(outline, done);
 
     for (let i = 0; i < outline.length; i++) {
+      // Fenêtre fermée → on met la génération en pause à la frontière de
+      // section ; le job serveur garde sa progression et la réouverture
+      // du panneau la reprend exactement là où elle en était. keepRunning
+      // (génération auto) poursuit en arrière-plan comme avant.
+      if (!keepRunning && !modal.el.isConnected) return;
       if (done[i]) { modal.setItem(i, "done"); continue; }
       modal.setItem(i, "writing…");
       modal.setStatus(`Section ${i + 1}/${outline.length} — ${outline[i].title || ""}`);
@@ -5587,7 +5681,7 @@ async function maybeAutoGenerateCourse(lessonId, chapterLike = {}) {
     const st = await apiLearning("course-status", { lesson_id: lessonId });
     if (st?.job?.status === "done") return;
     const subj = subjectOfChapter(chapterLike);
-    await runCourseGeneration(lessonId, "", flagOn(subj?.chapters_diagram), "", false);
+    await runCourseGeneration(lessonId, "", flagOn(subj?.chapters_diagram), "", false, { keepRunning: true });
   } catch (e) {
     toast(`Génération automatique du cours : ${e.message || "erreur"}`);
   }
@@ -5922,14 +6016,6 @@ function init() {
   $("#todayLabel").textContent = now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
   initDatePicker();
   initAiMath();
-  initAssistant({
-    apiLearning,
-    getScope: () => ({
-      scope: section(),
-      subjectId: state.view === "subject" ? state.currentSubject?.subject_id ?? null : null,
-      lessonId: state.selected?.kind === "chapter" ? state.selected.row?.lesson_id ?? null : null,
-    }),
-  });
   bindUI();
   bindFieldInteractions();
   loadAll().finally(prefetchWorkspace);
