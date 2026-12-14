@@ -16,6 +16,23 @@ function shuffle(arr, seed = Math.random) {
 }
 
 // Each renderer returns { node, getAnswer() }
+//
+// L'IA dévie souvent du spec : items en objets {text,label,…}, options dans
+// choices/answers, component en alias ou casse différente, payload.text
+// absent (phrase à trous dans instruction). Les helpers ci-dessous
+// normalisent tout ça pour que le rendu reste logique.
+const txt = (v) => {
+  if (v == null) return "";
+  if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) return v.map(txt).filter(Boolean).join(" — ");
+  return String(v.text ?? v.label ?? v.title ?? v.name ?? v.item ?? v.content ?? v.value ?? "");
+};
+const listOf = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]).map(txt).filter(Boolean);
+const optsOf = (p) => listOf(p?.options ?? p?.choices ?? p?.answers ?? p?.propositions);
+// Marqueurs de trou : ___+ , {{…}} , [blank]/[trou]
+const BLANK_SPLIT = /_{3,}|\{\{[^}]*\}\}|\[\s*(?:blank|trou|point|…)\s*\]/gi;
+const hasBlankMarkers = (s) => /_{3,}|\{\{[^}]*\}\}|\[\s*(?:blank|trou|point)\s*\]/i.test(s);
+
 const RENDERERS = {
   ShortTextInput(a) {
     const node = el(`<div class="ar-input"><input type="text" placeholder="${esc(a.payload?.placeholder || "Votre réponse…")}"></div>`);
@@ -39,7 +56,7 @@ const RENDERERS = {
   },
   SingleChoice(a) {
     const node = el(`<div class="ar-choices"></div>`);
-    const opts = a.payload?.options || [];
+    const opts = optsOf(a.payload);
     let sel = -1;
     opts.forEach((o, i) => {
       const b = el(`<button class="ar-choice" type="button">${esc(o)}</button>`);
@@ -50,7 +67,7 @@ const RENDERERS = {
   },
   MultipleChoice(a) {
     const node = el(`<div class="ar-choices"></div>`);
-    const opts = a.payload?.options || [];
+    const opts = optsOf(a.payload);
     const picked = new Set();
     opts.forEach((o, i) => {
       const b = el(`<button class="ar-choice" type="button">${esc(o)}</button>`);
@@ -60,8 +77,13 @@ const RENDERERS = {
     return { node, getAnswer: () => ({ indexes: [...picked].sort((x, y) => x - y) }) };
   },
   TrueFalse(a) {
-    const askWhy = a.payload?.justification === true || a.payload?.justification === "true";
+    const p = a.payload || {};
+    // Le statement/affirmation est souvent dans payload.statement|text|question —
+    // il DOIT être affiché sinon l'exercice est incompréhensible.
+    const stmt = txt(p.statement ?? p.text ?? p.question ?? p.affirmation ?? p.proposition);
+    const askWhy = p.justification === true || p.justification === "true";
     const node = el(`<div>
+      ${stmt ? `<p class="ar-statement">${esc(stmt)}</p>` : ""}
       <div class="ar-choices ar-tf">
         <button class="ar-choice ar-tf-true" type="button">${uiIcon("check", 14)} Vrai</button>
         <button class="ar-choice ar-tf-false" type="button">${uiIcon("x", 14)} Faux</button>
@@ -80,19 +102,68 @@ const RENDERERS = {
     }) };
   },
   FillBlanks(a) {
-    const parts = String(a.payload?.text || "").split("___");
+    const p = a.payload || {};
+    // Source du texte : payload.text/sentence/content/template, sinon
+    // l'instruction quand elle contient elle-même les marqueurs de trou
+    // (l'IA met parfois la phrase à trous dans instruction, pas dans payload).
+    let src = txt(p.text ?? p.sentence ?? p.content ?? p.template ?? p.prompt);
+    let consumedInstruction = false;
+    if (!src && hasBlankMarkers(String(a.instruction || ""))) {
+      src = String(a.instruction).trim();
+      consumedInstruction = true;
+    }
+    const parts = String(src || "").split(BLANK_SPLIT);
+    const hasBlanks = parts.length > 1;
     const node = el(`<div class="ar-blanks"></div>`);
-    parts.forEach((p, i) => {
-      node.appendChild(document.createTextNode(p));
-      if (i < parts.length - 1) {
+    if (!src.trim() && !hasBlanks) {
+      // Rien à trouer → réponse libre plutôt qu'un cadre vide.
+      node.innerHTML = `<textarea rows="4" placeholder="${esc(a.instruction || "Votre réponse…")}"></textarea>`;
+      return { node, consumedInstruction: true, getAnswer: () => ({ blanks: [node.querySelector("textarea").value] }) };
+    }
+    parts.forEach((part, i) => {
+      node.appendChild(document.createTextNode(part));
+      if (hasBlanks && i < parts.length - 1) {
         const inp = el(`<input type="text" class="ar-blank" placeholder="…">`);
         node.appendChild(inp);
       }
     });
-    return { node, getAnswer: () => ({ blanks: [...node.querySelectorAll(".ar-blank")].map((x) => x.value) }) };
+    // Texte sans marqueur de trou → un seul champ de réponse quand même.
+    if (!hasBlanks) {
+      const inp = el(`<input type="text" class="ar-blank" placeholder="Votre réponse…">`);
+      node.appendChild(inp);
+    }
+    return {
+      node,
+      consumedInstruction,
+      getAnswer: () => {
+        const blanks = [...node.querySelectorAll(".ar-blank")].map((x) => x.value);
+        if (!blanks.length && node.querySelector("textarea")) return { blanks: [node.querySelector("textarea").value] };
+        return { blanks };
+      },
+    };
   },
   MatchingPairs(a) {
-    const left = a.payload?.left || [], right = a.payload?.right || [];
+    const p = a.payload || {};
+    // L'IA peut envoyer {pairs:[{left,right}|[l,r]]} ou {left:[],right:[]}
+    // avec des items objets → tout est normalisé en texte.
+    let left = listOf(p.left ?? p.items?.map?.((x) => x?.left ?? x?.gauche ?? x) ?? p.colonnes?.map?.((x) => x?.left ?? x));
+    let right = listOf(p.right ?? p.items?.map?.((x) => x?.right ?? x?.droite ?? x) ?? p.colonnes?.map?.((x) => x?.right ?? x));
+    const rawPairs = p.pairs ?? p.matches ?? p.associations;
+    if (Array.isArray(rawPairs) && rawPairs.length && !left.length) {
+      rawPairs.forEach((pr) => {
+        if (Array.isArray(pr)) { left.push(txt(pr[0])); right.push(txt(pr[1])); }
+        else if (pr && typeof pr === "object") {
+          left.push(txt(pr.left ?? pr.gauche ?? pr.a ?? pr[0]));
+          right.push(txt(pr.right ?? pr.droite ?? pr.b ?? pr[1]));
+        }
+      });
+      left = left.filter(Boolean); right = right.filter(Boolean);
+    }
+    // Secours : une seule liste d'items → première moitié à gauche, seconde à droite.
+    if (!right.length && left.length >= 4) {
+      const half = Math.floor(left.length / 2);
+      right = left.splice(half);
+    }
     const order = shuffle(right.map((_, i) => i));
     const node = el(`<div class="ar-match"><div class="ar-match-col" data-side="l"></div><div class="ar-match-col" data-side="r"></div></div>`);
     const lc = node.querySelector('[data-side="l"]'), rc = node.querySelector('[data-side="r"]');
@@ -120,7 +191,7 @@ const RENDERERS = {
     return { node, getAnswer: () => ({ pairs: [...pairs.entries()].map(([l, r]) => [l, r]) }) };
   },
   OrderingBase(a, label) {
-    const items = [...(a.payload?.items || [])];
+    const items = listOf(a.payload?.items ?? a.payload?.steps ?? a.payload?.elements ?? a.payload?.cards);
     const idx = items.map((_, i) => i);
     const node = el(`<div class="ar-order"><p class="ar-hint-sm">${esc(label || "Remettez les éléments dans le bon ordre.")}</p><div class="ar-order-list"></div></div>`);
     const list = node.querySelector(".ar-order-list");
@@ -143,19 +214,32 @@ const RENDERERS = {
   DragSort(a) { return RENDERERS.OrderingBase(a, "Glissez-déposez ou utilisez les flèches pour trier."); },
   OrderingExercise(a) { return RENDERERS.OrderingBase(a, "Remettez les éléments dans le bon ordre."); },
   TimelineBuilder(a) {
-    const events = a.payload?.events || [];
+    const rawEvents = a.payload?.events ?? a.payload?.items ?? a.payload?.timeline ?? [];
+    const events = (Array.isArray(rawEvents) ? rawEvents : [rawEvents])
+      .map((ev) => {
+        if (ev == null) return null;
+        if (typeof ev === "string" || typeof ev === "number") return { date: "", label: txt(ev) };
+        return { date: txt(ev.date ?? ev.annee ?? ev.time ?? ev.epoch ?? ev.year), label: txt(ev.label ?? ev.text ?? ev.title ?? ev.event ?? ev.description) };
+      })
+      .filter((e) => e && (e.date || e.label));
     const node = el(`<div class="ar-timeline"></div>`);
     events.forEach((ev) => {
       node.appendChild(el(`<div class="ar-tl-item"><span class="ar-tl-date">${esc(ev.date || "…")}</span><span>${esc(ev.label || "")}</span></div>`));
     });
-    const order = RENDERERS.OrderingBase({ payload: { items: events.map((e) => `${e.date || ""} — ${e.label || ""}`) } }, "Remettez les événements par ordre chronologique.");
+    const order = RENDERERS.OrderingBase({ payload: { items: events.map((e) => [e.date, e.label].filter(Boolean).join(" — ")) } }, "Remettez les événements par ordre chronologique.");
     const wrap = el(`<div></div>`);
     wrap.appendChild(node);
     wrap.appendChild(order.node);
     return { node: wrap, getAnswer: order.getAnswer };
   },
   CategorySort(a) {
-    const items = a.payload?.items || [], cats = a.payload?.categories || [];
+    const p = a.payload || {};
+    const items = listOf(p.items ?? p.cards ?? p.elements);
+    let cats = listOf(p.categories ?? p.buckets ?? p.groups ?? p.columns);
+    // Secours : catégories portées par chaque item {text, category}.
+    if (!cats.length && Array.isArray(p.items)) {
+      cats = [...new Set(p.items.map((x) => txt(x?.category ?? x?.categorie ?? x?.group)).filter(Boolean))];
+    }
     const node = el(`<div class="ar-cats"></div>`);
     const assigns = items.map(() => 0);
     items.forEach((t, i) => {
@@ -167,7 +251,8 @@ const RENDERERS = {
     return { node, getAnswer: () => ({ assignment: assigns }) };
   },
   ImageLabeling(a) {
-    const labels = a.payload?.labels || [];
+    const p = a.payload || {};
+    const labels = listOf(p.labels ?? p.regions ?? p.items ?? p.zones);
     const img = a.payload?.image;
     const node = el(`<div class="ar-imglabel"><div class="ar-imglabel-img">${img ? `<img src="${esc(img)}" alt="">` : `<div class="ar-img-ph">${uiIcon("image", 18)} image</div>`}</div>
       <div class="ar-imglabel-list"></div></div>`);
@@ -181,8 +266,24 @@ const RENDERERS = {
     return { node, getAnswer: () => ({ regions }) };
   },
   HotspotSelection(a) {
-    const pts = a.payload?.points || [];
-    const img = a.payload?.image;
+    const p = a.payload || {};
+    const rawPts = p.points ?? p.hotspots ?? p.regions ?? [];
+    const img = p.image ?? p.image_url ?? p.src;
+    // Coordonnées tolérées : {x,y} en 0–1 ou %, ou absentes → réparties en ligne.
+    const pts = (Array.isArray(rawPts) ? rawPts : [rawPts]).map((pt, i, arr) => {
+      if (pt == null) return null;
+      const nx = (v) => {
+        const n = Number(v);
+        if (!Number.isFinite(n)) return null;
+        return n > 1 ? n / 100 : n; // >1 supposé en pixels %
+      };
+      const x = nx(pt.x ?? pt.px), y = nx(pt.y ?? pt.py ?? pt.top);
+      return {
+        x: x ?? (arr.length > 1 ? (i + 0.5) / arr.length : 0.5),
+        y: y ?? 0.5,
+        label: txt(pt.label ?? pt.name ?? pt.text ?? pt.title) || `Point ${i + 1}`,
+      };
+    }).filter(Boolean);
     const node = el(`<div class="ar-hotspot"><div class="ar-hotspot-img">${img ? `<img src="${esc(img)}" alt="">` : `<div class="ar-img-ph">${uiIcon("image", 18)} image</div>`}</div>
       <div class="ar-hotspot-pts"></div></div>`);
     const wrap = node.querySelector(".ar-hotspot-img");
@@ -222,48 +323,75 @@ const RENDERERS = {
     return { node, getAnswer: () => ({ points: pts }) };
   },
   DiagramBuilder(a) {
-    const nodes = a.payload?.nodes || [];
+    const p = a.payload || {};
+    const nodes = listOf(p.nodes ?? p.elements ?? p.items);
     const node = el(`<div class="ar-diagram"><div class="ar-diagram-nodes">${nodes.map((n) => `<span class="ar-chip">${esc(n)}</span>`).join("")}</div>
       <div class="ar-diagram-edges"></div>
       <button class="ws-btn ws-btn-ghost" type="button" data-add>+ Ajouter un lien</button></div>`);
     const list = node.querySelector(".ar-diagram-edges");
     const edges = [];
+    const nodeIndex = (v) => {
+      if (v == null || v === "") return 0;
+      const n = Number(v);
+      if (Number.isInteger(n) && n >= 0 && n < nodes.length) return n;
+      const byName = nodes.findIndex((nm) => nm.toLowerCase() === String(v).toLowerCase());
+      return byName >= 0 ? byName : 0;
+    };
     function addRow(f = 0, t = 1) {
       const row = el(`<div class="ar-cat-row"><select class="ar-e-from">${nodes.map((n, i) => `<option value="${i}">${esc(n)}</option>`).join("")}</select>
         <span>→</span><select class="ar-e-to">${nodes.map((n, i) => `<option value="${i}">${esc(n)}</option>`).join("")}</select>
         <button class="ws-icon-btn" type="button" data-rm>${uiIcon("x", 13)}</button></div>`);
+      row.querySelector(".ar-e-from").value = String(nodeIndex(f));
+      row.querySelector(".ar-e-to").value = String(nodeIndex(t));
       row.querySelector("[data-rm]").addEventListener("click", () => { edges.splice(edges.indexOf(rec), 1); row.remove(); });
       const rec = { row };
       edges.push(rec);
       list.appendChild(row);
     }
     node.querySelector("[data-add]").addEventListener("click", () => addRow());
-    addRow();
+    // Pré-remplit les liens fournis par l'IA ({from,to} indices ou noms).
+    const rawEdges = Array.isArray(p.edges) ? p.edges : [];
+    if (rawEdges.length) {
+      rawEdges.forEach((e) => {
+        if (Array.isArray(e)) addRow(e[0], e[1]);
+        else if (e && typeof e === "object") addRow(e.from ?? e.source ?? e.debut, e.to ?? e.target ?? e.arrivee ?? e.fin);
+      });
+    } else addRow();
     return { node, getAnswer: () => ({ edges: edges.map((r) => [Number(r.row.querySelector(".ar-e-from").value), Number(r.row.querySelector(".ar-e-to").value)]) }) };
   },
   TableCompletion(a) {
-    const headers = a.payload?.headers || [], rowsData = a.payload?.rows || [];
+    const p = a.payload || {};
+    const headers = listOf(p.headers ?? p.columns ?? p.cols);
+    let rowsData = Array.isArray(p.rows) ? p.rows : [];
+    // L'IA envoie parfois les lignes en objets {cellules:[…]} ou en texte.
+    rowsData = rowsData.map((r) => (Array.isArray(r) ? r : [r?.cells ?? r?.values ?? r?.row ?? r]));
+    const isBlank = (c) => c == null || c === "" || c === "…" || c === "..." || /^_{2,}$/.test(String(c)) || /^\[.*\]$/.test(String(c).trim());
+    const width = Math.max(headers.length, ...rowsData.map((r) => r.length), 1);
+    while (headers.length < width) headers.push(`Colonne ${headers.length + 1}`);
     const node = el(`<div class="ar-table-wrap"><table class="ar-table"><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody></tbody></table></div>`);
     const tbody = node.querySelector("tbody");
     const cells = [];
     rowsData.forEach((row, ri) => {
       const tr = document.createElement("tr");
-      row.forEach((cell, ci) => {
+      for (let ci = 0; ci < width; ci++) {
+        const cell = row[ci];
         const td = document.createElement("td");
-        if (cell === null || cell === undefined) {
+        if (isBlank(cell)) {
           const inp = el(`<input type="text" class="ar-cell">`);
           inp.addEventListener("input", () => { const rec = cells.find((c) => c.r === ri && c.c === ci); if (rec) rec.v = inp.value; else cells.push({ r: ri, c: ci, v: inp.value }); });
           cells.push({ r: ri, c: ci, v: "" });
           td.appendChild(inp);
-        } else td.textContent = cell;
+        } else td.textContent = txt(cell);
         tr.appendChild(td);
-      });
+      }
       tbody.appendChild(tr);
     });
     return { node, getAnswer: () => ({ cells: cells.filter((c) => c.v !== "") }) };
   },
   ErrorCorrection(a) {
-    const node = el(`<div class="ar-err"><p class="ar-err-text">${esc(a.payload?.text || "")}</p>
+    const p = a.payload || {};
+    const text = txt(p.text ?? p.sentence ?? p.content ?? p.original ?? p.passage);
+    const node = el(`<div class="ar-err"><p class="ar-err-text">${esc(text)}</p>
       <textarea rows="4" placeholder="Réécrivez le texte corrigé…"></textarea></div>`);
     return { node, getAnswer: () => ({ text: node.querySelector("textarea").value }) };
   },
@@ -298,7 +426,8 @@ const RENDERERS = {
     };
   },
   AudioPlayer(a) {
-    const src = a.payload?.audio;
+    const p = a.payload || {};
+    const src = typeof p.audio === "string" ? p.audio : txt(p.audio_url ?? p.audio?.url ?? p.audio?.src ?? p.audio ?? p.src ?? p.url);
     const node = el(`<div class="ar-audio"><p class="ar-hint-sm">${esc(a.payload?.question || a.instruction || "Écoutez puis répondez.")}</p>
       ${src ? `<audio controls src="${esc(src)}"></audio>` : `<div class="ar-img-ph">${uiIcon("volume", 18)} audio</div>`}
       <input type="text" placeholder="Votre réponse…"></div>`);
@@ -323,8 +452,8 @@ const RENDERERS = {
     const node = el(`<div class="ar-flash"><div class="ar-flash-card" data-card><div class="ar-flash-face ar-flash-front"></div><div class="ar-flash-face ar-flash-back" hidden></div></div>
       <div class="ar-audio-btns"><button class="ws-btn ws-btn-ghost" type="button" data-flip>Retourner</button>
       <button class="ar-choice ar-tf-true" type="button">${uiIcon("check", 14)} Je savais</button><button class="ar-choice ar-tf-false" type="button">${uiIcon("x", 14)} À revoir</button></div></div>`);
-    node.querySelector(".ar-flash-front").innerHTML = renderAiMarkup(a.payload?.front || "?");
-    node.querySelector(".ar-flash-back").innerHTML = renderAiMarkup(a.payload?.back || "");
+    node.querySelector(".ar-flash-front").innerHTML = renderAiMarkup(txt(a.payload?.front ?? "?"));
+    node.querySelector(".ar-flash-back").innerHTML = renderAiMarkup(txt(a.payload?.back ?? ""));
     let grade = null;
     node.querySelector("[data-flip]").addEventListener("click", () => {
       const f = node.querySelector(".ar-flash-front"), b = node.querySelector(".ar-flash-back");
@@ -338,6 +467,60 @@ const RENDERERS = {
 
 RENDERERS.ProofBuilder = (a) => RENDERERS.OrderingBase({ payload: { items: a.payload?.steps || a.payload?.items || [] } }, "Remettez les étapes de la démonstration dans l'ordre.");
 
+// L'IA nomme parfois le composant en français, en alias ou avec une casse
+// différente → on résout vers la clé RENDERERS la plus proche.
+const normComp = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+const normKey = (k) => k.toLowerCase().replace(/[^a-z]/g, "");
+const COMPONENT_ALIASES = {
+  fillinblank: "FillBlanks", filltheblank: "FillBlanks", blanks: "FillBlanks", completion: "FillBlanks",
+  trous: "FillBlanks", trousacompleter: "FillBlanks", cloze: "FillBlanks",
+  relier: "MatchingPairs", match: "MatchingPairs", paires: "MatchingPairs", association: "MatchingPairs",
+  associer: "MatchingPairs", correspondance: "MatchingPairs",
+  ordering: "OrderingExercise", order: "OrderingExercise", tri: "OrderingExercise", classement: "OrderingExercise",
+  sequencer: "OrderingExercise", sequence: "OrderingExercise",
+  dragdrop: "DragSort", glisser: "DragSort", trier: "CategorySort", categoriser: "CategorySort",
+  categorisation: "CategorySort", categorie: "CategorySort", triage: "CategorySort",
+  vraioufaux: "TrueFalse", vraioufofaux: "TrueFalse", boolean: "TrueFalse", affirmation: "TrueFalse",
+  qcm: "SingleChoice", choix: "SingleChoice", choixunique: "SingleChoice", uniquechoice: "SingleChoice",
+  qcmmultiple: "MultipleChoice", choixmultiple: "MultipleChoice", multipleschoices: "MultipleChoice",
+  texte: "LongTextInput", redaction: "LongTextInput", essai: "LongTextInput", reponse: "LongTextInput",
+  reponsetexte: "LongTextInput", answer: "LongTextInput", textecourt: "ShortTextInput",
+  nombre: "NumberInput", numerique: "NumberInput", chiffre: "NumberInput",
+  equation: "MathInput", maths: "MathInput", formule: "MathInput", fonction: "MathInput",
+  code: "CodeInput", programmation: "CodeInput", script: "CodeInput",
+  chronologie: "TimelineBuilder", frise: "TimelineBuilder", chronologique: "TimelineBuilder",
+  tableau: "TableCompletion", table: "TableCompletion", grille: "TableCompletion",
+  correction: "ErrorCorrection", erreurs: "ErrorCorrection", errons: "ErrorCorrection",
+  dessin: "DrawingBoard", canvas: "DrawingBoard", schema: "DiagramBuilder", diagramme: "DiagramBuilder",
+  graphe: "GraphPlotter", courbe: "GraphPlotter", plot: "GraphPlotter",
+  audio: "AudioPlayer", ecoute: "AudioPlayer", ecouter: "AudioPlayer", son: "AudioPlayer",
+  enregistrement: "AudioRecorder", enregistreur: "AudioRecorder", micro: "AudioRecorder",
+  flashcard: "Flashcard", flashcards: "Flashcard", carte: "Flashcard", cartes: "Flashcard",
+  preuve: "ProofBuilder", demonstration: "ProofBuilder", demo: "ProofBuilder",
+  image: "ImageLabeling", etiquetage: "ImageLabeling", etiquetter: "ImageLabeling",
+  hotspots: "HotspotSelection", pointschauds: "HotspotSelection", cliquersur: "HotspotSelection",
+};
+function rendererFor(name) {
+  const n = normComp(name);
+  if (!n) return null;
+  const exact = Object.keys(RENDERERS).find((k) => normKey(k) === n);
+  if (exact) return exact;
+  if (COMPONENT_ALIASES[n]) return COMPONENT_ALIASES[n];
+  // Tolérance : « OrderingExercice », « fillblankexercise »… on compare les radicaux.
+  const strip = (s) => s.replace(/(exercise|exercice|input|builder|player|recorder|selection|completion|sort|base|board|plotter|labeling|activity|activite)$/, "");
+  const hit = Object.keys(RENDERERS).find((k) => strip(normKey(k)) === strip(n));
+  if (hit) return hit;
+  // Dernier recours : sous-chaîne (ex. « text » → LongTextInput/ShortTextInput).
+  if (n.length >= 4) {
+    const sub = Object.keys(RENDERERS).find((k) => {
+      const nk = normKey(k);
+      return nk.includes(n) || (n.includes(nk) && nk.length >= 6);
+    });
+    if (sub) return sub;
+  }
+  return null;
+}
+
 function fallbackRenderer(a) {
   const node = el(`<div class="ar-input"><textarea rows="4" placeholder="${esc(a.instruction || "Votre réponse…")}"></textarea></div>`);
   return { node, getAnswer: () => ({ text: node.querySelector("textarea").value }) };
@@ -347,11 +530,20 @@ function fallbackRenderer(a) {
 // sessions whose questions carry an interactive "activity" payload.
 // Returns { node, getAnswer(), destroy? }.
 export function mountActivityComponent(a) {
-  const r = (RENDERERS[a?.component] || fallbackRenderer)(a || {});
+  const key = rendererFor(a?.component) || "fallback";
+  const r = (key === "fallback" ? fallbackRenderer : RENDERERS[key])(a || {});
   const wrap = el(`<div class="ar-mount"></div>`);
   wrap.appendChild(r.node);
   return { node: wrap, getAnswer: r.getAnswer, destroy: r.destroy };
 }
+
+// Garde-fou : un appel IA qui ne répond jamais ne doit pas laisser
+// « Valider » tourner indéfiniment — on échoue proprement après 75 s.
+const API_TIMEOUT_MS = 75000;
+const api = (action, payload) => Promise.race([
+  apiLearning(action, payload),
+  new Promise((_, rej) => setTimeout(() => rej(new Error(`Le service IA ne répond pas depuis ${Math.round(API_TIMEOUT_MS / 1000)} s — réessaie.`)), API_TIMEOUT_MS)),
+]);
 
 // ---------- Runner ----------
 // test: { lessonId, notation, maxMinutes, chapterName, onDone(res) } — simulation mode
@@ -441,12 +633,22 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
     feedbackEl.hidden = true; feedbackEl.innerHTML = "";
     root.querySelector("[data-comp]").textContent = a.component || "Exercice";
     root.querySelector("[data-title]").textContent = a.title || "";
-    root.querySelector("[data-instr]").textContent = a.instruction || "";
     root.querySelector("[data-count]").textContent = `${idx + 1} / ${activities.length}`;
     root.querySelector("[data-bar]").style.width = `${((idx) / activities.length) * 100}%`;
     root.querySelector("[data-prev]").disabled = idx === 0 || !!learningSession;
-    const r = (RENDERERS[a.component] || fallbackRenderer)(a);
+    const instrEl = root.querySelector("[data-instr]");
+    // Certains renderers consomment l'instruction comme texte à trous —
+    // on ne l'affiche alors pas deux fois.
+    let r;
+    try {
+      const key = rendererFor(a.component);
+      r = (key ? RENDERERS[key] : fallbackRenderer)(a);
+    } catch {
+      r = fallbackRenderer(a);
+    }
     current = r;
+    if (r.consumedInstruction) instrEl.innerHTML = "";
+    else instrEl.innerHTML = renderAiMarkup(a.instruction || "");
     stage.appendChild(r.node);
     root.querySelector("[data-next]").textContent = idx === activities.length - 1 ? "Terminer" : "Valider et continuer";
   }
@@ -465,13 +667,15 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
       return;
     }
     const a = activities[idx];
-    const answer = current?.getAnswer ? current.getAnswer() : {};
+    // getAnswer peut planter sur un payload exotique — on ne bloque jamais le clic.
+    let answer = {};
+    try { answer = current?.getAnswer ? current.getAnswer() : {}; } catch { answer = {}; }
     btn.disabled = true; btn.textContent = "Vérification…";
     try {
       let fb;
       if (learningSession) {
         const question = learningQuestions[idx];
-        const saved = await apiLearning("session-answer", {
+        const saved = await api("session-answer", {
           session_id: learningSession.id,
           question_id: question.id,
           answer,
@@ -480,7 +684,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
         learningSession = saved.session;
         fb = saved.result;
       } else {
-        fb = await apiLearning("feedback", {
+        fb = await api("feedback", {
           component: a.component, instruction: a.instruction,
           expected: a.answer, answer, context: a.explanation || "",
         });
@@ -534,7 +738,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
       next.disabled = true;
       next.textContent = "Analyse…";
       try {
-        learningSession = await apiLearning("session-finish", { session_id: learningSession.id });
+        learningSession = await api("session-finish", { session_id: learningSession.id });
       } catch (e) {
         finishing = false;
         phase = "finish";
@@ -569,7 +773,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
         <p class="ar-remark-err" data-save-error role="status" hidden></p>
       </div>`;
     try {
-      const report = await apiLearning("test-report", {
+      const report = await api("test-report", {
         lesson_id: test.lessonId, pct: res.pct, grade: res.grade, notation: res.notation,
         max_minutes: test.maxMinutes || null, elapsed_minutes: res.elapsedMin,
         correct_count: res.correctCount, total_count: res.total, answered_count: res.answeredCount,
@@ -590,7 +794,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
       const button = foot.querySelector("[data-discard]");
       button.disabled = true;
       try {
-        await apiLearning("session-discard", { session_id: learningSession.id });
+        await api("session-discard", { session_id: learningSession.id });
         close();
       } catch (e) {
         button.disabled = false;
@@ -607,7 +811,7 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
       error.hidden = true;
       try {
         if (learningSession) {
-          learningSession = await apiLearning("session-save", { session_id: learningSession.id });
+          learningSession = await api("session-save", { session_id: learningSession.id });
         }
         await test.onDone?.(res);
         close();

@@ -264,18 +264,22 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
       </div>
       <div class="ws-modal-body il-body" id="ilBody"></div>
       <div class="il-instructions">
-        <label class="il-instr-label" for="ilInstructions">Consignes pour l'IA <span class="il-instr-opt">(optionnel)</span></label>
-        <textarea id="ilInstructions" rows="2" placeholder="Ex. « mets en forme de fiche », « corrige l'anglais », « garde les titres et la mise en page », « traduis en français »…"></textarea>
-        <span class="il-hint">L'IA corrige automatiquement les erreurs de reconnaissance (OCR, voix, frappe) et arrange le texte en phrases — tout en conservant exactement le savoir (poèmes, verbes irréguliers, termes techniques…).</span>
-        <label class="il-instr-label" for="ilWebSearch">Recherche web <span class="il-instr-opt">(optionnel)</span></label>
-        <select id="ilWebSearch" class="il-websearch">
-          <option value="">Désactivée</option>
-          <option value="spelling">Vérifier l'orthographe</option>
-          <option value="quick">Vérifier (superficiel)</option>
-          <option value="deep">Vérifier en profondeur</option>
-          <option value="enrich">Ajouter les informations manquantes</option>
-        </select>
-        <span class="il-hint">Le worker IA choisit la recherche selon le fournisseur (Gemini recherche en ligne, sinon les résultats web sont injectés). Les modes « vérifier » corrigent, « enrichir » complète.</span>
+        <div class="il-instr-row">
+          <div class="il-instr-field">
+            <label class="il-instr-label" for="ilInstructions">Consignes pour l'IA <span class="il-instr-opt">(optionnel)</span></label>
+            <textarea id="ilInstructions" rows="2" title="L'IA corrige automatiquement les erreurs de reconnaissance (OCR, voix, frappe) et arrange le texte en phrases — tout en conservant exactement le savoir (poèmes, verbes irréguliers, termes techniques…)." placeholder="Ex. « mets en forme de fiche », « corrige l'anglais », « garde les titres et la mise en page », « traduis en français »…"></textarea>
+          </div>
+          <div class="il-instr-field il-instr-search">
+            <label class="il-instr-label" for="ilWebSearch">Recherche web <span class="il-instr-opt">(optionnel)</span></label>
+            <select id="ilWebSearch" class="il-websearch" title="Le worker IA choisit la recherche selon le fournisseur (Gemini recherche en ligne, sinon les résultats web sont injectés). Les modes « vérifier » corrigent, « enrichir » complète.">
+              <option value="">Désactivée</option>
+              <option value="spelling">Vérifier l'orthographe</option>
+              <option value="quick">Vérifier (superficiel)</option>
+              <option value="deep">Vérifier en profondeur</option>
+              <option value="enrich">Ajouter les informations manquantes</option>
+            </select>
+          </div>
+        </div>
       </div>
       <div class="ws-modal-foot">
         <div class="il-target">
