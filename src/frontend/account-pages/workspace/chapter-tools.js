@@ -1509,11 +1509,25 @@ export function openGlobalSynthesis({ subjectId = 0, subjectName = "" } = {}) {
         const mode = modal.el.querySelector("[data-period-mode]").value === "flashcards" ? "flashcards" : "exercises";
         start.disabled = true;
         result.hidden = false;
-        result.innerHTML = `<p class="ct-note">Lecture des cours et préparation de la synthèse…</p>`;
+        result.innerHTML = `<div class="ct-synth-progress">
+          <div class="ct-path-bar"><i data-synth-pct style="width:0%"></i></div>
+          <p class="ct-note" data-synth-label>Lecture des cours…</p>
+        </div>`;
+        const setPct = (pct, label) => {
+          const bar = result.querySelector("[data-synth-pct]");
+          if (bar) bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+          const l = result.querySelector("[data-synth-label]");
+          if (l) l.textContent = label;
+        };
         try {
           const payload = { amount, unit, mode };
           if (subjectId) payload.subject_id = Number(subjectId);
-          const session = await api.apiLearning("synthesis", payload);
+          // Génération fractionnée : chaque étape est un appel IA plus petit
+          // (moindre risque d'échec) et la barre affiche l'avancement réel.
+          const session = mode === "exercises"
+            ? await runSynthesisExercises(payload, setPct)
+            : await runSynthesisFlashcards(payload, setPct);
+          setPct(100, "Terminé");
           await renderGlobalSynthesis(modal, result, session);
         } catch (error) {
           result.innerHTML = `<p class="ct-error">${esc(error.message || "Impossible de préparer la synthèse.")}</p>`;
@@ -1522,6 +1536,49 @@ export function openGlobalSynthesis({ subjectId = 0, subjectName = "" } = {}) {
       });
     },
   });
+}
+
+// Pilotage fractionné de la synthèse : le worker expose des étapes
+// ("summary" puis "exercises"/"cards" par lots) pour éviter les réponses
+// JSON trop grosses qui faisaient échouer la génération.
+async function runSynthesisExercises(payload, setPct) {
+  setPct(8, "Synthèse et plan d'exercices…");
+  const s1 = await api.apiLearning("synthesis", { ...payload, step: "summary" });
+  const plan = Array.isArray(s1.plan) ? s1.plan : [];
+  const batches = [];
+  for (let i = 0; i < plan.length; i += 3) batches.push(plan.slice(i, i + 3));
+  if (!batches.length) throw new Error("L'IA n'a pas planifié d'exercices");
+  const exercises = [];
+  for (let i = 0; i < batches.length; i++) {
+    const from = i * 3 + 1;
+    const to = Math.min(plan.length, (i + 1) * 3);
+    setPct(12 + Math.round(80 * (i / batches.length)), `Exercices ${from}–${to} sur ${plan.length}…`);
+    const r = await api.apiLearning("synthesis", { ...payload, step: "exercises", items: batches[i] });
+    exercises.push(...(Array.isArray(r.exercises) ? r.exercises : []));
+  }
+  return { ...s1, exercises };
+}
+
+async function runSynthesisFlashcards(payload, setPct) {
+  setPct(8, "Synthèse des cours…");
+  const s1 = await api.apiLearning("synthesis", { ...payload, step: "summary" });
+  const missing = Array.isArray(s1.missing) ? s1.missing : [];
+  const cards = Array.isArray(s1.existing_cards) ? [...s1.existing_cards] : [];
+  if (!missing.length) {
+    if (!cards.length) throw new Error("Aucune flashcard disponible dans cette période.");
+    return { ...s1, cards };
+  }
+  const batches = [];
+  for (let i = 0; i < missing.length; i += 3) batches.push(missing.slice(i, i + 3));
+  for (let i = 0; i < batches.length; i++) {
+    const from = i * 3 + 1;
+    const to = Math.min(missing.length, (i + 1) * 3);
+    setPct(12 + Math.round(80 * (i / batches.length)), `Flashcards — séances ${from}–${to} sur ${missing.length}…`);
+    const r = await api.apiLearning("synthesis", { ...payload, step: "cards", sessions: batches[i] });
+    cards.push(...(Array.isArray(r.cards) ? r.cards : []));
+  }
+  if (!cards.length) throw new Error("Aucune flashcard produite pour cette période.");
+  return { ...s1, cards };
 }
 
 async function renderGlobalSynthesis(modal, result, session) {
