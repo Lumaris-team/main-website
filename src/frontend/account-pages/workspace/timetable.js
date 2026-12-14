@@ -1,5 +1,7 @@
 import { authedFetch } from "/lib/auth.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
+import { lumarisAlert } from "/lib/dialog.js";
+import { classDaysFor } from "./ed-blocks.js";
 
 // ================= Emploi du temps (ÉcoleDirecte) =================
 // The worker owns the whole ED session (login, cookies, and the 2FA QCM —
@@ -130,18 +132,291 @@ function courseCard(c) {
     </div>`;
 }
 
-function weekGrid(week, isCurrent) {
-  const today = isCurrent ? todayDayKey() : null;
-  const cols = DAY_ORDER.map((day) => {
-    const courses = Array.isArray(week?.[day]) ? week[day] : [];
-    const sorted = [...courses].sort((a, b) => String(a.horaireDebut ?? "").localeCompare(String(b.horaireDebut ?? "")));
-    return `
-      <div class="ws-tt-day ${day === today ? "is-today" : ""}">
-        <div class="ws-tt-day-name">${DAY_LABELS[day]}${day === today ? ' <span class="ws-tt-today-tag">Aujourd’hui</span>' : ""}</div>
-        <div class="ws-tt-day-list">
-          ${sorted.length ? sorted.map(courseCard).join("") : `<div class="ws-tt-empty-day">—</div>`}
-        </div>
-      </div>`;
+// ================= Tâches & événements posés sur la grille =================
+// Les lignes tasks/events/repeat_* portent une colonne `slot` :
+//   "HH:MM-HH:MM" créneau précis · "HH:MM" début seul · "morning" |
+//   "afternoon" | "evening" | "allday" période · NULL = non planifié.
+// Sur les tables repeat_* le slot s'applique à chaque occurrence.
+
+const ITEM_TABLES = ["tasks", "events", "repeat_tasks", "repeat_events"];
+const SLOT_LABELS = { morning: "Matin", afternoon: "Après-midi", evening: "Soir", allday: "Journée" };
+// Heures conventionnelles des périodes floues — placent l'item dans la
+// journée et servent de remind_date par défaut à la création.
+const SLOT_DAYPART_START = { morning: "09:00", afternoon: "14:00", evening: "20:00", allday: "12:00" };
+const DAY_WINDOW = [8 * 60, 19 * 60]; // bornes des « créneaux libres » affichés
+const MIN_FREE_GAP = 45;
+
+let userItems = null; // { table: [row…] }
+let userItemsAt = 0;
+const ITEMS_TTL = 60_000;
+
+// Injecté par script.js : ouvre le panneau détail d'une tâche et recharge
+// le cache tâches principal après une mutation faite depuis cet onglet.
+let ttHooks = { onOpenTask: null, onChanged: null };
+export function initTimetable(hooks = {}) {
+  ttHooks = { ...ttHooks, ...hooks };
+}
+
+async function apiTaskAction(action, payload = {}) {
+  const res = await authedFetch(`/api/tasks/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+  const resp = data?.resp ?? data;
+  if (resp?.error) throw new Error(resp.error);
+  return resp;
+}
+
+async function loadUserItems(force = false) {
+  if (!force && userItems && Date.now() - userItemsAt < ITEMS_TTL) return userItems;
+  const resp = await apiTaskAction("list", { tables: ITEM_TABLES });
+  userItems = resp?.tables || {};
+  userItemsAt = Date.now();
+  return userItems;
+}
+
+// ---------- occurrence expansion (miroir de script.js) ----------
+function parseMaybeJSON(v) {
+  if (typeof v !== "string") return v;
+  try { return JSON.parse(v); } catch { return v; }
+}
+function dayKeyOf(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function recurrenceParts(row) {
+  const ad = parseMaybeJSON(row?.additional_data);
+  const rec = ad?.recurrence && typeof ad.recurrence === "object" && !Array.isArray(ad.recurrence) ? ad.recurrence : null;
+  const freq = rec?.freq || row?.frequency || "custom";
+  const anchor = row?.remind_date ? new Date(row.remind_date) : null;
+  return { rec, freq, anchor: anchor && !isNaN(anchor) ? anchor : null };
+}
+// ---------- Jours fériés français + exclusions (miroir script.js) ----------
+function easterSunday(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100;
+  const d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return { month, day };
+}
+const FR_HOLIDAY_FIXED = new Set(["1-1", "5-1", "8-5", "14-7", "15-8", "1-11", "11-11", "25-12"]);
+function isFrenchHoliday(y, m, d) {
+  if (FR_HOLIDAY_FIXED.has(`${m}-${d}`)) return true;
+  const e = easterSunday(y);
+  const easter = new Date(Date.UTC(y, e.month - 1, e.day));
+  for (const off of [0, 1, 39, 50]) {
+    const t = new Date(easter.getTime() + off * 86400000);
+    if (t.getUTCMonth() + 1 === m && t.getUTCDate() === d) return true;
+  }
+  return false;
+}
+function recurrenceExcluded(rec, d) {
+  const skip = rec?.skip;
+  if (!skip || typeof skip !== "object") return false;
+  const wd = d.getDay();
+  if (skip.weekend && (wd === 0 || wd === 6)) return true;
+  if (skip.holidays && isFrenchHoliday(d.getFullYear(), d.getMonth() + 1, d.getDate())) return true;
+  const cd = Array.isArray(skip.course_days) ? skip.course_days.map(Number) : [];
+  return cd.length > 0 && cd.includes(wd);
+}
+
+function occursOnDate(rec, freq, anchor, d) {
+  if (dayKeyOf(d) < dayKeyOf(anchor)) return false;
+  let match;
+  if (freq === "daily") {
+    match = true;
+  } else if (freq === "weekly") {
+    const days = Array.isArray(rec?.days) && rec.days.length ? rec.days.map(Number) : [anchor.getDay()];
+    match = days.includes(d.getDay());
+  } else if (freq === "monthly") {
+    const doms = Array.isArray(rec?.doms) && rec.doms.length ? rec.doms.map(Number) : [rec?.dom || anchor.getDate()];
+    const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    match = doms.some((dom) => d.getDate() === Math.min(dom, dim));
+  } else if (freq === "yearly") {
+    const mo = rec?.month || anchor.getMonth() + 1;
+    const dy = rec?.day || anchor.getDate();
+    const dim = new Date(d.getFullYear(), mo, 0).getDate();
+    match = d.getMonth() + 1 === mo && d.getDate() === Math.min(dy, dim);
+  } else {
+    match = dayKeyOf(anchor) === dayKeyOf(d);
+  }
+  return match && !recurrenceExcluded(rec, d);
+}
+function parseDoneSet(v) {
+  try {
+    const arr = JSON.parse(v || "[]");
+    return new Set(Array.isArray(arr) ? arr.map(String) : []);
+  } catch { return new Set(); }
+}
+
+// Map "YYYY-MM-DD" → [{table,row,dayKey,done}] pour toute la fenêtre
+// [winStart, winEnd] (Dates locales, borne fin exclue).
+function collectDayItems(winStart, winEnd) {
+  const map = new Map();
+  const push = (dayKey, entry) => {
+    if (!map.has(dayKey)) map.set(dayKey, []);
+    map.get(dayKey).push(entry);
+  };
+  for (const table of ITEM_TABLES) {
+    for (const row of userItems?.[table] || []) {
+      if (table.includes("repeat")) {
+        const { rec, freq, anchor } = recurrenceParts(row);
+        if (!anchor) continue;
+        const doneSet = parseDoneSet(row.done_dates);
+        for (let d = new Date(winStart); d < winEnd; d.setDate(d.getDate() + 1)) {
+          if (!occursOnDate(rec, freq, anchor, d)) continue;
+          const key = dayKeyOf(d);
+          push(key, { table, row, dayKey: key, done: doneSet.has(key) });
+        }
+      } else {
+        const key = String(row.remind_date || "").slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
+        const d = new Date(`${key}T12:00:00`);
+        if (d < winStart || d >= winEnd) continue;
+        push(key, { table, row, dayKey: key, done: !!row.is_done });
+      }
+    }
+  }
+  return map;
+}
+
+// ---------- slot parsing ----------
+function slotParts(slot) {
+  const s = String(slot || "").trim();
+  if (!s) return { kind: "none", label: "" };
+  if (SLOT_LABELS[s]) return { kind: "daypart", key: s, label: SLOT_LABELS[s] };
+  const m = s.match(/^(\d{1,2}):(\d{2})(?:\s*[-–]\s*(\d{1,2}):(\d{2}))?$/);
+  if (m) {
+    const p2 = (n) => String(n).padStart(2, "0");
+    const start = `${p2(m[1])}:${m[2]}`;
+    const end = m[3] !== undefined ? `${p2(m[3])}:${m[4]}` : "";
+    return { kind: "time", start, end, label: end ? `${start}–${end}` : start, startMin: Number(m[1]) * 60 + Number(m[2]) };
+  }
+  return { kind: "none", label: "" };
+}
+const hmToMin = (s) => { const m = String(s || "").match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const minToHM = (n) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+
+function itemCard(it) {
+  const isEvent = it.table.includes("event");
+  const rep = it.table.includes("repeat");
+  const sp = slotParts(it.row.slot);
+  const kindLabel = rep ? (isEvent ? "Événement récurrent" : "Tâche récurrente") : (isEvent ? "Événement" : "Tâche");
+  return `
+    <div class="ws-tt-item ${isEvent ? "is-event" : "is-task"} ${it.done ? "is-done" : ""}" data-tt-open data-table="${it.table}" data-id="${it.row.task_id}" data-occ="${it.dayKey}">
+      <div class="ws-tt-item-top">
+        <button type="button" class="ws-tt-item-check ${it.done ? "is-done" : ""}" data-tt-toggle title="${it.done ? "Marquer à faire" : "Marquer fait"}">✓</button>
+        ${sp.label ? `<span class="ws-tt-item-time">${esc(sp.label)}</span>` : ""}
+      </div>
+      <div class="ws-tt-item-title">${esc(it.row.title || "Sans titre")}</div>
+      <div class="ws-tt-item-kind">${kindLabel}${it.done ? " · fait" : ""}</div>
+    </div>`;
+}
+
+function freeRowHTML(startMin, endMin, weekIdx, dayIdx) {
+  return `<button type="button" class="ws-tt-free" data-tt-free data-week="${weekIdx}" data-day="${dayIdx}" data-start="${minToHM(startMin)}" data-end="${minToHM(endMin)}">
+    <span>＋</span><b>${minToHM(startMin)}–${minToHM(endMin)}</b><span>créneau libre</span>
+  </button>`;
+}
+
+// Une colonne de jour : cours ED + items utilisateur triés par heure,
+// « créneaux libres » calculés sur les intervalles occupés, puis les
+// items non horodatés (périodes floues / sans créneau) en bas.
+function dayColumn({ week, dayName, courses, items, weekStart, weekIdx, dayIdx, isToday }) {
+  const sortedCourses = [...(Array.isArray(courses) ? courses : [])]
+    .sort((a, b) => String(a.horaireDebut ?? "").localeCompare(String(b.horaireDebut ?? "")));
+
+  // Items horodatés (créneau précis) entrelacés avec les cours.
+  const timed = [];
+  const untimed = [];
+  for (const it of items || []) {
+    const sp = slotParts(it.row.slot);
+    if (sp.kind === "time") timed.push({ it, min: sp.startMin ?? 0 });
+    else untimed.push(it);
+  }
+
+  // Intervalles occupés = cours non annulés + items au créneau précis.
+  const busy = [];
+  for (const c of sortedCourses) {
+    if (c.isAnnule === true || c.isAnnule === 1 || c.isAnnule === "true") continue;
+    const s = hmToMin(c.horaireDebut ?? c.start);
+    const e = hmToMin(c.horaireFin ?? c.end) ?? (s != null ? s + 55 : null);
+    if (s != null && e != null) busy.push([s, e]);
+  }
+  for (const t of timed) {
+    const sp = slotParts(t.it.row.slot);
+    const s = sp.startMin;
+    const e = sp.end ? hmToMin(sp.end) : null;
+    if (s != null) busy.push([s, e ?? s + 60]);
+  }
+  busy.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [s, e] of busy) {
+    const last = merged[merged.length - 1];
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+    else merged.push([s, e]);
+  }
+  // Créneaux libres dans la journée (08:00–19:00), >= 45 min.
+  const free = [];
+  let cursor = DAY_WINDOW[0];
+  for (const [s, e] of merged) {
+    const gs = Math.max(cursor, DAY_WINDOW[0]);
+    const ge = Math.min(s, DAY_WINDOW[1]);
+    if (ge - gs >= MIN_FREE_GAP) free.push([gs, ge]);
+    cursor = Math.max(cursor, e);
+  }
+  const ge = DAY_WINDOW[1];
+  if (ge - Math.max(cursor, DAY_WINDOW[0]) >= MIN_FREE_GAP) free.push([Math.max(cursor, DAY_WINDOW[0]), ge]);
+
+  // Timeline : on fusionne cours + items horodatés par heure de début.
+  const entries = [];
+  sortedCourses.forEach((c, i) => entries.push({ min: hmToMin(c.horaireDebut ?? c.start) ?? 9999, html: courseCard(c) }));
+  for (const t of timed) {
+    entries.push({ min: t.min, html: itemCard(t.it), freeAfter: null });
+  }
+  // Les « libre » s'insèrent à leur position horaire.
+  const freeEntries = free.map(([s, e]) => ({ min: s, free: [s, e] }));
+  const all = [...entries.map((e) => ({ ...e, free: null })), ...freeEntries]
+    .sort((a, b) => a.min - b.min);
+
+  const dayItemsHtml = all.map((e) => e.free ? freeRowHTML(e.free[0], e.free[1], weekIdx, dayIdx) : e.html).join("");
+  const laterHtml = untimed.length
+    ? `<div class="ws-tt-later-title">À faire</div>${untimed.map(itemCard).join("")}`
+    : "";
+
+  return `
+    <div class="ws-tt-day ${dayName === todayDayKey() && isToday ? "is-today" : ""}">
+      <div class="ws-tt-day-head">
+        <div class="ws-tt-day-name">${DAY_LABELS[dayName]}${dayName === todayDayKey() && isToday ? ' <span class="ws-tt-today-tag">Aujourd’hui</span>' : ""}</div>
+        <button type="button" class="ws-tt-day-add" data-tt-add data-week="${weekIdx}" data-day="${dayIdx}" title="Ajouter une tâche ou un événement ce jour">＋</button>
+      </div>
+      <div class="ws-tt-day-list">
+        ${dayItemsHtml}${laterHtml}
+        ${!dayItemsHtml && !laterHtml ? `<div class="ws-tt-empty-day">—</div>` : ""}
+      </div>
+    </div>`;
+}
+
+function weekGrid(week, isCurrent, weekIdx, weekStart, dayItems) {
+  const cols = DAY_ORDER.map((day, dayIdx) => {
+    const date = new Date(weekStart);
+    date.setDate(weekStart.getDate() + dayIdx);
+    const key = dayKeyOf(date);
+    return dayColumn({
+      week, dayName: day,
+      courses: week?.[day],
+      items: dayItems?.get(key) || [],
+      weekStart, weekIdx, dayIdx,
+      isToday: isCurrent,
+    });
   }).join("");
   return `<div class="ws-tt-grid">${cols}</div>`;
 }
@@ -187,12 +462,24 @@ export async function renderTimetable() {
     if (!data) return;
     lastData = data;
     lastDataAt = Date.now();
-    const hasA = DAY_ORDER.some((d) => (data.semaineA?.[d] || []).length);
-    const hasB = DAY_ORDER.some((d) => (data.semaineB?.[d] || []).length);
-    if (!hasA && !hasB) {
-      view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">${uiIcon("sparkles", 30)}</div><p class="ws-empty-title">Aucun cours</p><p class="ws-empty-sub">ÉcoleDirecte n'a renvoyé aucun créneau pour les deux prochaines semaines.</p></div>`;
-      return;
-    }
+    // Items utilisateur (tâches/événements) — best-effort : une panne ici
+    // n'empêche pas d'afficher les cours ED.
+    try { await loadUserItems(); } catch { userItems = userItems || {}; }
+    // Fenêtre affichée = lundi de cette semaine → dimanche de la semaine
+    // prochaine (semaineA = jours 0-6, semaineB = jours 7-13).
+    const now = new Date();
+    const dow = (now.getDay() + 6) % 7; // 0 = lundi
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow);
+    const winStart = monday;
+    const winEnd = new Date(monday.getTime() + 14 * 86400000);
+    const dayItems = collectDayItems(winStart, winEnd);
+    const hasA = DAY_ORDER.some((d) => (data.semaineA?.[d] || []).length || (dayItems.get(dayKeyOf(new Date(monday.getTime() + DAY_ORDER.indexOf(d) * 86400000))) || []).length);
+    const hasB = DAY_ORDER.some((d) => (data.semaineB?.[d] || []).length || (dayItems.get(dayKeyOf(new Date(monday.getTime() + (7 + DAY_ORDER.indexOf(d)) * 86400000))) || []).length);
+    // La grille reste affichée même vide : les jours sans cours ED sont
+    // justement les « créneaux libres » où l'on planifie tâches/événements.
+    const emptyNote = (!hasA && !hasB)
+      ? `<p class="ws-tt-stale">Aucun cours ÉcoleDirecte ces deux semaines — utilise « ＋ » sur un jour pour y planifier une tâche ou un événement.</p>`
+      : "";
     const staleNote = data._cached_at
       ? `<p class="ws-tt-stale">Données ÉcoleDirecte du ${esc(new Date(data._cached_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }))} — session expirée. <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ed-reconnect>Reconnecter ÉcoleDirecte</button> <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ed-refresh>Actualiser</button></p>`
       : "";
@@ -200,15 +487,17 @@ export async function renderTimetable() {
       <div class="ws-tt">
         <div class="ws-tt-toolbar"><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ed-refresh>⟳ Actualiser</button></div>
         ${staleNote}
+        ${emptyNote}
         <section class="ws-tt-week">
           <h3 class="ws-tt-week-title">Cette semaine</h3>
-          ${weekGrid(data.semaineA, true)}
+          ${weekGrid(data.semaineA, true, 0, monday, dayItems)}
         </section>
         <section class="ws-tt-week">
           <h3 class="ws-tt-week-title">Semaine suivante</h3>
-          ${weekGrid(data.semaineB, false)}
+          ${weekGrid(data.semaineB, false, 1, new Date(monday.getTime() + 7 * 86400000), dayItems)}
         </section>
       </div>`;
+    bindDayHandlers(view);
     view.querySelectorAll("[data-ed-reconnect]").forEach((b) => b.addEventListener("click", () => openEdReconnect()));
     view.querySelectorAll("[data-ed-refresh]").forEach((b) => b.addEventListener("click", () => openEdRefresh()));
   } catch (err) {
@@ -233,6 +522,268 @@ async function openEdReconnect() {
 async function openEdRefresh() {
   const { openEdRefreshModal } = await import("./ed-connect.js");
   openEdRefreshModal({
-    onDone: () => { lastData = null; renderTimetable().catch(() => {}); },
+    onDone: () => { lastData = null; userItemsAt = 0; renderTimetable().catch(() => {}); },
   });
+}
+
+// ---------- interactions de la grille ----------
+function bindDayHandlers(view) {
+  view.querySelectorAll("[data-tt-add]").forEach((b) =>
+    b.addEventListener("click", () => openSlotEditor({ weekIdx: Number(b.dataset.week), dayIdx: Number(b.dataset.day) })));
+  view.querySelectorAll("[data-tt-free]").forEach((b) =>
+    b.addEventListener("click", () => openSlotEditor({
+      weekIdx: Number(b.dataset.week), dayIdx: Number(b.dataset.day),
+      preset: { kind: "range", start: b.dataset.start, end: b.dataset.end },
+    })));
+  view.querySelectorAll("[data-tt-open]").forEach((el) =>
+    el.addEventListener("click", (e) => {
+      if (e.target.closest("[data-tt-toggle]")) return;
+      const table = el.dataset.table;
+      const id = Number(el.dataset.id);
+      const row = (userItems?.[table] || []).find((r) => Number(r.task_id) === id);
+      if (row && ttHooks.onOpenTask) ttHooks.onOpenTask(table, row);
+    }));
+  view.querySelectorAll("[data-tt-toggle]").forEach((b) =>
+    b.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const card = b.closest("[data-tt-open]");
+      if (!card) return;
+      const table = card.dataset.table;
+      const id = Number(card.dataset.id);
+      const dayKey = card.dataset.occ || "";
+      try {
+        const payload = { table, task_id: id };
+        if (table.includes("repeat")) payload.date = dayKey;
+        await apiTaskAction("toggle", payload);
+        await loadUserItems(true);
+        ttHooks.onChanged?.();
+        renderTimetable();
+      } catch (err) {
+        lumarisAlert(err.message || "Action impossible");
+      }
+    }));
+}
+
+// ---------- éditeur « ajouter au créneau » ----------
+// weekIdx 0 = cette semaine, 1 = suivante ; dayIdx 0 = lundi … 6 = dimanche.
+function openSlotEditor({ weekIdx, dayIdx, preset = null }) {
+  const now = new Date();
+  const dow = (now.getDay() + 6) % 7;
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow + weekIdx * 7 + dayIdx);
+  const dayKey = dayKeyOf(monday);
+  const wd = monday.getDay(); // 0 = dimanche … 6 = samedi (format recurrence)
+  const dom = monday.getDate();
+
+  const state = {
+    kind: "tasks",           // tasks | events
+    freq: "none",            // none | daily | weekly | monthly
+    slot: preset?.kind === "range" ? "range"
+        : preset?.kind === "time" ? "time"
+        : preset?.kind === "daypart" ? preset.key
+        : "allday",
+    rangeStart: preset?.start || "08:00",
+    rangeEnd: preset?.end || "10:00",
+    timeStart: preset?.start || "08:00",
+    days: new Set([wd]),
+    dom,
+  };
+
+  const SLOT_OPTS = [
+    ["allday", "Journée"], ["morning", "Matin"], ["afternoon", "Après-midi"],
+    ["evening", "Soir"], ["time", "Heure"], ["range", "Créneau"],
+  ];
+  const FREQ_OPTS = [["none", "Une fois"], ["daily", "Tous les jours"], ["weekly", "Toutes les semaines"], ["monthly", "Tous les mois"]];
+  const WD_ORDER = [["L", 1], ["M", 2], ["M", 3], ["J", 4], ["V", 5], ["S", 6], ["D", 0]];
+
+  const root = document.createElement("div");
+  root.innerHTML = `
+    <div class="ws-modal-backdrop">
+      <div class="ws-modal ws-modal-slot" role="dialog" aria-modal="true">
+        <div class="ws-modal-head">
+          <h2>Ajouter — ${DAY_LABELS[DAY_ORDER[dayIdx]]} ${monday.getDate()}/${monday.getMonth() + 1}</h2>
+          <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
+        </div>
+        <div class="ws-modal-body ws-tt-slotform">
+          <label class="ws-field ws-field-wide"><span class="ws-field-label">Titre</span>
+            <input type="text" id="se_title" placeholder="Réviser le chapitre 4, Sport, …"></label>
+          <div class="ws-field"><span class="ws-field-label">Type</span>
+            <div class="ws-segmented" id="se_kind">
+              <button type="button" class="ws-seg" data-kind="tasks" data-active="true">Tâche</button>
+              <button type="button" class="ws-seg" data-kind="events" data-active="false">Événement</button>
+            </div></div>
+          <div class="ws-field"><span class="ws-field-label">Récurrence</span>
+            <div class="ws-segmented" id="se_freq">
+              ${FREQ_OPTS.map(([v, l]) => `<button type="button" class="ws-seg" data-freq="${v}" data-active="${state.freq === v}">${l}</button>`).join("")}
+            </div>
+            <div id="se_freqcfg" hidden>
+              <div class="ws-tt-slot-days" id="se_days">
+                ${WD_ORDER.map(([l, d]) => `<button type="button" class="ws-tt-day-chip${state.days.has(d) ? " is-sel" : ""}" data-wd="${d}">${l}</button>`).join("")}
+              </div>
+              <div class="ws-field-hint" id="se_freqhint">Coche les jours — plusieurs possibles.</div>
+            </div>
+            <div id="se_monthcfg" hidden>
+              <label class="ws-field"><span class="ws-field-label">Jour du mois</span>
+                <input type="number" id="se_dom" min="1" max="31" value="${dom}"></label>
+            </div>
+            <div id="se_excl" hidden>
+              <div class="ws-field-hint">Exclure :</div>
+              <div class="ws-tt-excl">
+                <label><input type="checkbox" data-excl="weekend"> week-end</label>
+                <label><input type="checkbox" data-excl="holidays"> jours fériés</label>
+                <label title="Jours où un cours a lieu d'après l'emploi du temps"><input type="checkbox" data-excl="course_days" data-excl-days=""> jours de cours</label>
+              </div>
+            </div>
+          </div>
+          <div class="ws-field"><span class="ws-field-label">Créneau</span>
+            <div class="ws-segmented" id="se_slot">
+              ${SLOT_OPTS.map(([v, l]) => `<button type="button" class="ws-seg" data-slot="${v}" data-active="${state.slot === v}">${l}</button>`).join("")}
+            </div>
+            <div class="ws-tt-slot-times" id="se_slotcfg_time" hidden>
+              <input type="time" id="se_time" value="${state.timeStart}">
+            </div>
+            <div class="ws-tt-slot-times" id="se_slotcfg_range" hidden>
+              <input type="time" id="se_rs" value="${state.rangeStart}">
+              <span>→</span>
+              <input type="time" id="se_re" value="${state.rangeEnd}">
+            </div>
+          </div>
+        </div>
+        <div class="ws-modal-foot">
+          <span class="ws-modal-foot-spacer"></span>
+          <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
+          <button class="ws-btn ws-btn-primary" type="button" data-submit>Ajouter</button>
+        </div>
+      </div>
+    </div>`;
+
+  const close = () => { root.remove(); };
+  root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
+  root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(); });
+
+  // Segmented helpers
+  const seg = (id, attr, cb) => {
+    root.querySelectorAll(`#${id} [data-${attr}]`).forEach((b) =>
+      b.addEventListener("click", () => {
+        root.querySelectorAll(`#${id} [data-${attr}]`).forEach((x) => x.dataset.active = "false");
+        b.dataset.active = "true";
+        cb(b.dataset[attr]);
+      }));
+  };
+  const syncSlotCfg = () => {
+    root.querySelector("#se_slotcfg_time").hidden = state.slot !== "time";
+    root.querySelector("#se_slotcfg_range").hidden = state.slot !== "range";
+  };
+  const syncFreqCfg = () => {
+    const weekly = state.freq === "weekly";
+    const monthly = state.freq === "monthly";
+    root.querySelector("#se_freqcfg").hidden = !weekly;
+    root.querySelector("#se_monthcfg").hidden = !monthly;
+    root.querySelector("#se_excl").hidden = state.freq === "none";
+    root.querySelector("#se_freqhint").textContent = weekly
+      ? "Coche les jours — plusieurs possibles."
+      : "";
+  };
+  seg("se_kind", "kind", (v) => { state.kind = v; });
+  seg("se_freq", "freq", (v) => { state.freq = v; syncFreqCfg(); });
+  seg("se_slot", "slot", (v) => { state.slot = v; syncSlotCfg(); });
+  root.querySelectorAll("#se_days [data-wd]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const d = Number(b.dataset.wd);
+      if (state.days.has(d)) { if (state.days.size > 1) state.days.delete(d); }
+      else state.days.add(d);
+      b.classList.toggle("is-sel", state.days.has(d));
+    }));
+  // « Jours de cours » → résout les weekdays depuis l'emploi du temps
+  // (tous cours) au premier cochage — même mécanisme que l'éditeur de tâches.
+  root.querySelectorAll("[data-excl]").forEach((b) => b.addEventListener("change", async () => {
+    if (b.dataset.excl !== "course_days" || !b.checked || b.dataset.exclDays) return;
+    b.disabled = true;
+    try {
+      const courseDays = await classDaysFor("");
+      if (!courseDays.size) {
+        b.checked = false;
+        lumarisAlert("Aucun jour de cours trouvé dans l'emploi du temps");
+      } else {
+        b.dataset.exclDays = [...courseDays].sort((a, c) => a - c).join(",");
+      }
+    } catch (e) {
+      b.checked = false;
+      lumarisAlert(e?.message || "Emploi du temps indisponible");
+    }
+    b.disabled = false;
+  }));
+  syncSlotCfg();
+  syncFreqCfg();
+
+  root.querySelector("[data-submit]").addEventListener("click", async () => {
+    const title = root.querySelector("#se_title").value.trim();
+    if (!title) { root.querySelector("#se_title").focus(); return; }
+    const submit = root.querySelector("[data-submit]");
+    submit.disabled = true;
+    try {
+      const isRep = state.freq !== "none";
+      const isEvent = state.kind === "events";
+      const table = isRep ? (isEvent ? "repeat_events" : "repeat_tasks") : (isEvent ? "events" : "tasks");
+
+      // Heure de début pour remind_date + slot canonique.
+      let slotVal = null;
+      let startHM = null;
+      if (state.slot === "time") {
+        startHM = root.querySelector("#se_time").value || "08:00";
+        slotVal = startHM;
+      } else if (state.slot === "range") {
+        const s = root.querySelector("#se_rs").value || "08:00";
+        const e = root.querySelector("#se_re").value || "10:00";
+        slotVal = `${s}-${e}`;
+        startHM = s;
+      } else if (state.slot !== "allday") {
+        slotVal = state.slot; // morning | afternoon | evening
+      } else {
+        slotVal = "allday";
+      }
+      const effectiveStart = startHM || SLOT_DAYPART_START[state.slot] || "12:00";
+      const [hh, mm] = effectiveStart.split(":").map(Number);
+      const remindDate = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate(), hh, mm);
+
+      const fields = {
+        title,
+        remind_date: remindDate.toISOString(),
+        slot: slotVal,
+      };
+      // daypart coherence with the detail editor's chips
+      if (state.slot === "morning" || state.slot === "afternoon" || state.slot === "allday") fields.daypart = state.slot;
+
+      if (isRep) {
+        fields.frequency = state.freq;
+        const rec = { freq: state.freq };
+        if (state.freq === "weekly") rec.days = [...state.days].sort((a, b) => a - b);
+        if (state.freq === "monthly") rec.dom = Math.min(31, Math.max(1, Number(root.querySelector("#se_dom").value) || dom));
+        if (startHM) rec.time = startHM;
+        const skip = {};
+        root.querySelectorAll("[data-excl]").forEach((b) => {
+          if (!b.checked) return;
+          if (b.dataset.excl === "course_days") {
+            const cds = String(b.dataset.exclDays || "").split(",").map(Number).filter((n) => n >= 0 && n <= 6);
+            if (cds.length) skip.course_days = [...new Set(cds)].sort((a, c) => a - c);
+          } else if (b.dataset.excl === "weekend" || b.dataset.excl === "holidays") {
+            skip[b.dataset.excl] = true;
+          }
+        });
+        if (Object.keys(skip).length) rec.skip = skip;
+        fields.additional_data = JSON.stringify({ recurrence: rec });
+      }
+
+      await apiTaskAction("create", { table, fields });
+      await loadUserItems(true);
+      ttHooks.onChanged?.();
+      close();
+      renderTimetable();
+    } catch (err) {
+      lumarisAlert(err.message || "Création impossible");
+      submit.disabled = false;
+    }
+  });
+
+  document.body.appendChild(root);
+  root.querySelector("#se_title")?.focus();
 }

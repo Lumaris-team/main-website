@@ -127,6 +127,9 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
   onStatus?.("Connexion à ÉcoleDirecte…");
   let first = await edLogin(user, pass, { gtk, isRelogin: false });
   let session = first;
+  // QCM 2FA répondu dans ce flux — renvoyé à session/full pour la mémoire
+  // partagée ed_qcm_answers côté worker.
+  let answeredQcm = null;
 
   if (first.json.code === 250) {
     const pendingToken = first.token || first.json?.data?.token || "";
@@ -162,6 +165,7 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
 
     const selected = await onQcm(propositions, question);
     if (!selected) throw new Error("Vérification 2FA annulée.");
+    answeredQcm = { question, answer: selected };
 
     // verbe=post + relogin fa — cn/cv au niveau racine ET dans fa[], comme le
     // client web ED (fa seul fait rejeter le challenge).
@@ -211,7 +215,7 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
     notes: await get(`${ED_API}/eleves/${eleveId}/notes.awp?verbe=get&v=${ED_VER}`, '{"anneeScolaire":""}'),
     timeline: await get(`${ED_API}/eleves/${eleveId}/timeline.awp?verbe=get&v=${ED_VER}`, "{}"),
   };
-  return { token, gtk, cookies, eleveId, json: session.json, informations: session.json, payloads };
+  return { token, gtk, cookies, eleveId, json: session.json, informations: session.json, payloads, qcm: answeredQcm || undefined };
 }
 
 // ---------- Install guide ----------
@@ -507,6 +511,7 @@ function wireNativeFlow(root, close, toast) {
           json: session.json,
           informations: session.informations,
           payloads: session.payloads,
+          qcm: session.qcm,
         }),
       });
       const out = await res.json().catch(() => ({}));

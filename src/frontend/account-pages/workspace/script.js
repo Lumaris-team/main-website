@@ -1,7 +1,7 @@
 import { authedFetch, refreshSession, showAuthOverlay } from "/lib/auth.js";
 import { renderAiMarkup, renderCourseMarkup } from "./ai-markup.js";
 import { initAiMath } from "./ai-math.js";
-import { openImportModal, setImportTranscriber, setImportCleaner } from "./import-lesson.js";
+import { openImportModal, setImportTranscriber, setImportCleaner, setImportVision } from "./import-lesson.js";
 import { openActivityRunner, setLearningApi } from "./activity-runner.js";
 import {
   setChapterApi, openCreateChooser, confirmGenerate, openReviewMenu,
@@ -15,7 +15,7 @@ import {
 } from "./chapter-tools.js";
 import {
   openMindMap, openChapterDiagram, chapterDiagramCard, openVisualsGallery,
-  refreshChapterVisuals, setVisualsApi, mindMapSVG, drawMindMapEdges,
+  refreshChapterVisuals, setVisualsApi, mindMapSVG, drawMindMapEdges, fitDiagramText,
 } from "./chapter-visuals.js";
 import {
   chapterLexicon, hasLexicon, openChapterDefinitions, setDefinitionsApi,
@@ -23,7 +23,7 @@ import {
 import { openChapterExport } from "./chapter-export.js";
 import { openChapterTranslations, chapterTranslationsData } from "./chapter-translations.js";
 import { mountSubjectCalculator, mountSubjectConverter } from "./subject-tools.js?v=20261210b";
-import { renderTimetable, edtStats, apiEd, prefetchTimetable } from "./timetable.js";
+import { renderTimetable, edtStats, apiEd, prefetchTimetable, initTimetable } from "./timetable.js";
 import { renderNotes, notesStats, setKnownSubjects, prefetchNotes } from "./notes.js";
 import { initDatePicker, setDayHeat, lumarisDateField, refreshDatePickerLabels, selectDate } from "./date-picker.js";
 import { showLoadingOverlay, hideLoadingOverlay } from "/lib/loading.js";
@@ -49,6 +49,13 @@ function settleBoot() {
 }
 
 // ================= API =================
+// L'onglet Emploi du temps affiche les tâches/événements de l'utilisateur
+// par-dessus les cours ED : clic → panneau détail, mutations → reload.
+initTimetable({
+  onOpenTask: (table, row) => openDetail({ kind: "task", table, row: { ...row } }),
+  onChanged: () => { loadAll().catch(() => {}); },
+});
+
 async function apiTasks(action, payload = {}) {
   const res = await authedFetch(`/api/tasks/${action}`, {
     method: "POST",
@@ -117,6 +124,22 @@ setImportCleaner(async (text, ctx = {}) => {
     source: "voice-dictation",
     lesson_id: ctx.lesson_id || undefined,
     subject_id: ctx.subject_id || undefined,
+    web_search: ctx.web_search || undefined,
+  });
+  return res?.text || "";
+});
+// Analyse visuelle d'une image de cours — le worker AI choisit le format
+// natif de chaque provider (Gemini inline_data, Groq image_url, Workers AI
+// vision). Le mode « recherche web » du modal est propagé comme pour le
+// nettoyage texte.
+setImportVision(async (b64, mime, ctx = {}) => {
+  const res = await apiLearning("import-image", {
+    image: b64,
+    mime,
+    source: "import",
+    lesson_id: ctx.lesson_id || undefined,
+    subject_id: ctx.subject_id || undefined,
+    web_search: ctx.web_search || "",
   });
   return res?.text || "";
 });
@@ -298,6 +321,12 @@ function recurrenceHTML(entity) {
   const days = new Set((Array.isArray(rec.days) ? rec.days : []).map(Number));
   const doms = new Set((Array.isArray(rec.doms) && rec.doms.length ? rec.doms : (rec.dom ? [rec.dom] : [])).map(Number));
   const anchor = entity?.remind_date ? new Date(entity.remind_date) : null;
+  const skip = rec.skip && typeof rec.skip === "object" && !Array.isArray(rec.skip) ? rec.skip : {};
+  const WD_SHORT = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
+  const cdDays = (Array.isArray(skip.course_days) ? skip.course_days : []).map(Number)
+    .filter((n) => n >= 0 && n <= 6).sort((a, b) => a - b);
+  const cdLabel = cdDays.length
+    ? ` <span class="ws-rec-excl-days">(${[...new Set(cdDays)].map((d) => WD_SHORT[d]).join(", ")})</span>` : "";
 
   const seg = FREQ_OPTIONS.map((o) => `
     <button type="button" class="ws-seg" data-rf="${o.value}" data-active="${freq === o.value}">${o.label}</button>`).join("");
@@ -338,6 +367,12 @@ function recurrenceHTML(entity) {
           <input type="number" min="1" max="31" data-rec-day value="${rec.day ?? ""}" placeholder="jour" style="width:76px">
         </div>${timeRow()}`)}
       ${cfg("custom", `<p class="ws-field-hint">Fréquence personnalisée — décrivez-la dans les périodes ci-dessous.</p>`)}
+      <div class="ws-rec-excl" data-recexcl${freq === "custom" ? " hidden" : ""}>
+        <span class="ws-rec-lbl">Exclure</span>
+        <label class="ws-rec-excl-opt"><input type="checkbox" data-excl="weekend"${skip.weekend ? " checked" : ""}> week-end</label>
+        <label class="ws-rec-excl-opt"><input type="checkbox" data-excl="holidays"${skip.holidays ? " checked" : ""}> jours fériés</label>
+        <label class="ws-rec-excl-opt" title="Jours où la matière (ou n'importe quel cours) a lieu d'après l'emploi du temps"><input type="checkbox" data-excl="course_days" data-excl-days="${[...new Set(cdDays)].join(",")}"${cdDays.length ? " checked" : ""}> jours de cours${cdLabel}</label>
+      </div>
     </div>`;
 }
 
@@ -618,27 +653,72 @@ function dayKeyOf(d) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+// ---------- Jours fériés français (calculés) ----------
+// Dates fixes + fêtes mobiles grégoriennes (dimanche de Pâques par
+// l'algorithme de Gauss, puis offsets en jours).
+function easterSunday(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100;
+  const d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return { month, day };
+}
+const FR_HOLIDAY_FIXED = new Set(["1-1", "5-1", "8-5", "14-7", "15-8", "1-11", "11-11", "25-12"]);
+function isFrenchHoliday(y, m, d) {
+  if (FR_HOLIDAY_FIXED.has(`${m}-${d}`)) return true;
+  const e = easterSunday(y);
+  const easter = new Date(Date.UTC(y, e.month - 1, e.day));
+  // Pâques, Lundi de Pâques, Ascension, Lundi de Pentecôte.
+  for (const off of [0, 1, 39, 50]) {
+    const t = new Date(easter.getTime() + off * 86400000);
+    if (t.getUTCMonth() + 1 === m && t.getUTCDate() === d) return true;
+  }
+  return false;
+}
+
+// Exclusions de récurrence — additional_data.recurrence.skip :
+//   weekend      → sam/dim exclus
+//   holidays     → jours fériés français exclus
+//   course_days  → weekdays « getDay() » résolus depuis l'emploi du temps
+//                  au moment de la saisie (comme le preset « Jours de cours »)
+function recurrenceExcluded(rec, d) {
+  const skip = rec?.skip;
+  if (!skip || typeof skip !== "object") return false;
+  const wd = d.getDay();
+  if (skip.weekend && (wd === 0 || wd === 6)) return true;
+  if (skip.holidays && isFrenchHoliday(d.getFullYear(), d.getMonth() + 1, d.getDate())) return true;
+  const cd = Array.isArray(skip.course_days) ? skip.course_days.map(Number) : [];
+  return cd.length > 0 && cd.includes(wd);
+}
+
 // Does a recurrence occur on date `d` (local Date)? Shared by the day filter,
 // the agenda view and the heatmap expansion.
 function occursOnDate(rec, freq, anchor, d) {
   if (dayKeyOf(d) < dayKeyOf(anchor)) return false; // before the recurrence start
-  if (freq === "daily") return true;
-  if (freq === "weekly") {
+  let match;
+  if (freq === "daily") {
+    match = true;
+  } else if (freq === "weekly") {
     const days = Array.isArray(rec?.days) && rec.days.length ? rec.days.map(Number) : [anchor.getDay()];
-    return days.includes(d.getDay());
-  }
-  if (freq === "monthly") {
+    match = days.includes(d.getDay());
+  } else if (freq === "monthly") {
     const doms = Array.isArray(rec?.doms) && rec.doms.length ? rec.doms.map(Number) : [rec?.dom || anchor.getDate()];
     const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    return doms.some((dom) => d.getDate() === Math.min(dom, dim));
-  }
-  if (freq === "yearly") {
+    match = doms.some((dom) => d.getDate() === Math.min(dom, dim));
+  } else if (freq === "yearly") {
     const mo = rec?.month || anchor.getMonth() + 1;
     const dy = rec?.day || anchor.getDate();
     const dim = new Date(d.getFullYear(), mo, 0).getDate();
-    return d.getMonth() + 1 === mo && d.getDate() === Math.min(dy, dim);
+    match = d.getMonth() + 1 === mo && d.getDate() === Math.min(dy, dim);
+  } else {
+    match = dayKeyOf(anchor) === dayKeyOf(d); // custom / unknown → anchor day only
   }
-  return dayKeyOf(anchor) === dayKeyOf(d); // custom / unknown → anchor day only
+  return match && !recurrenceExcluded(rec, d);
 }
 
 function recurrenceParts(row) {
@@ -2301,6 +2381,12 @@ function detailValueHTML(field, row) {
       parts.push(`le ${recurrence.day} ${REC_MONTHS[Number(recurrence.month) - 1] || ""}`.trim());
     }
     if (recurrence.time) parts.push(`à ${recurrence.time}`);
+    const skip = recurrence.skip && typeof recurrence.skip === "object" ? recurrence.skip : {};
+    const excl = [];
+    if (skip.weekend) excl.push("hors week-end");
+    if (skip.holidays) excl.push("hors jours fériés");
+    if (Array.isArray(skip.course_days) && skip.course_days.length) excl.push("hors jours de cours");
+    if (excl.length) parts.push(excl.join(", "));
     return `<div class="ws-detail-value">${esc(parts.filter(Boolean).join(" · "))}</div>`;
   }
   if (field.type === "edblocks") {
@@ -2800,6 +2886,10 @@ function openChapterCourse(chapter, { book = false } = {}) {
     subjectName: subject?.subject_name || "",
     toast,
   }));
+  // Le schéma embarqué dans le lecteur : ajuste la fonte des nœuds pour que
+  // le texte ne soit jamais caché par les bords des blocs.
+  requestAnimationFrame(() => fitDiagramText(root));
+  setTimeout(() => { if (root.isConnected) fitDiagramText(root); }, 900);
 }
 
 function bindChapterDashboardTools(wrap, chapter) {
@@ -3352,6 +3442,20 @@ function collectFields(sections, titleKey, titleEl, root = document, prev = {}) 
             if (mo >= 1 && mo <= 12) rec.month = mo;
             if (dy >= 1 && dy <= 31) rec.day = dy;
           }
+          // Exclusions (week-end / fériés / jours de cours) — partagées par
+          // tous les moteurs d'occurrence (web, cron, iOS).
+          const exclWrap = wrap?.querySelector("[data-recexcl]");
+          if (exclWrap && !exclWrap.hidden) {
+            const skip = {};
+            if (exclWrap.querySelector('[data-excl="weekend"]')?.checked) skip.weekend = true;
+            if (exclWrap.querySelector('[data-excl="holidays"]')?.checked) skip.holidays = true;
+            const cdBox = exclWrap.querySelector('[data-excl="course_days"]');
+            const cdDays = cdBox?.checked
+              ? String(cdBox.dataset.exclDays || "").split(",").map(Number).filter((n) => n >= 0 && n <= 6)
+              : [];
+            if (cdDays.length) skip.course_days = [...new Set(cdDays)].sort((a, b) => a - b);
+            if (Object.keys(skip).length) rec.skip = skip;
+          }
           ad.recurrence = rec;
         }
         fields.additional_data = Object.keys(ad).length ? JSON.stringify(ad) : "";
@@ -3599,6 +3703,39 @@ function bindFieldInteractions() {
       wrap.dataset.freq = rf.dataset.rf;
       wrap.querySelectorAll("[data-rf]").forEach((s) => s.setAttribute("data-active", s === rf ? "true" : "false"));
       wrap.querySelectorAll("[data-recfreq]").forEach((c) => { c.hidden = c.dataset.recfreq !== rf.dataset.rf; });
+      const ex = wrap.querySelector("[data-recexcl]");
+      if (ex) ex.hidden = rf.dataset.rf === "custom";
+      return;
+    }
+
+    const exclBox = e.target.closest("[data-excl]");
+    if (exclBox) {
+      // « Jours de cours » → résout les weekdays depuis l'emploi du temps
+      // (matière sélectionnée, sinon tous les cours) au premier cochage.
+      if (exclBox.dataset.excl === "course_days" && exclBox.checked && !exclBox.dataset.exclDays) {
+        const container = exclBox.closest(".ws-modal") || exclBox.closest("#detailPanel") || document;
+        const sid = container.querySelector('[data-chips="subject_id"] .ws-fchip.is-sel')?.dataset.value;
+        const subj = sid ? state.subjects.find((s) => String(s.subject_id) === String(sid)) : null;
+        exclBox.disabled = true;
+        classDaysFor(subj?.subject_name || "")
+          .then((days) => {
+            if (!days.size) {
+              exclBox.checked = false;
+              toast("Aucun jour de cours trouvé dans l'emploi du temps");
+              return;
+            }
+            const sorted = [...days].sort((a, b) => a - b);
+            exclBox.dataset.exclDays = sorted.join(",");
+            const lbl = exclBox.closest(".ws-rec-excl-opt")?.querySelector(".ws-rec-excl-days");
+            if (lbl) lbl.textContent = ` (${sorted.map((d) => ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"][d]).join(", ")})`;
+            toast(`${days.size} jour${days.size > 1 ? "s" : ""} de cours exclus${subj ? ` — ${subj.subject_name}` : ""}`);
+          })
+          .catch((err) => {
+            exclBox.checked = false;
+            toast(err?.message || "Emploi du temps indisponible");
+          })
+          .finally(() => { exclBox.disabled = false; });
+      }
       return;
     }
 
@@ -4476,6 +4613,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   let importedCourseSource = false;
   let importedCourseTarget = "";
   let importedCourseInstructions = "";
+  let importedCourseWebSearch = "";
   let importedFlashcardsRequested = false;
   root.querySelector("[data-import-course]")?.addEventListener("click", () => openImportModal({
     initialSessionDate: root.querySelector("#f_session_date")?.value || dayKeyOf(new Date()),
@@ -4496,11 +4634,13 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
         importedCourseSource = true;
         importedCourseTarget = "";
         importedCourseInstructions = "";
+        importedCourseWebSearch = meta.web_search || "";
         importedFlashcardsRequested = false;
         toast(`Cours ajouté au ${day} — nettoyage IA en cours…`);
         apiLearning("clean-lesson", {
           text, instructions: meta.instructions || "", source: "chapter-form-import",
           lesson_id: id || undefined, subject_id: values.subject_id || state.currentSubject?.subject_id || undefined,
+          web_search: meta.web_search || "",
         }).then((cleaned) => {
           if (cleaned?.text?.trim()) {
             chapterDayCtl?.updateDay(day, text, cleaned.text);
@@ -4523,6 +4663,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
       importedCourseSource = true;
       importedCourseTarget = target;
       importedCourseInstructions = meta.instructions || "";
+      importedCourseWebSearch = meta.web_search || "";
       importedFlashcardsRequested = !!meta.gen_flashcards;
       toast("Contenu ajouté au formulaire — enregistre le chapitre pour le conserver.");
     },
@@ -4636,6 +4777,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
                 const cleaned = await apiLearning("clean-lesson", {
                   text: fields[importedCourseTarget], instructions: importedCourseInstructions, source: "chapter-form-import",
                   lesson_id: id, subject_id: fields.subject_id,
+                  web_search: importedCourseWebSearch,
                 });
                 if (cleaned?.text?.trim()) fields[importedCourseTarget] = cleaned.text;
               } catch (e) {
@@ -4675,6 +4817,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
                 const cleaned = await apiLearning("clean-lesson", {
                   text: fields[srcKey], instructions: importedCourseInstructions, source: "chapter-form",
                   subject_id: fields.subject_id,
+                  web_search: importedCourseWebSearch,
                 });
                 if (cleaned?.text?.trim()) fields[srcKey] = cleaned.text;
               } catch (e) {
@@ -4815,7 +4958,7 @@ function openSubjectTemplatesModal(subject) {
           </div>
           <div class="ws-modal-body">
             ${templates.length ? templates.map((t, i) => `
-              <div class="ws-group ws-tpl" style="margin-bottom:10px">
+              <div class="ws-group ws-tplcard" style="margin-bottom:10px">
                 <div class="ws-tpl-head">
                   <input type="text" class="ws-tpl-name tt-name" data-tt-name="${i}" value="${esc(t.name)}" placeholder="Nom du template">
                   <span class="ws-group-count">${t.items?.length || 0} étape${(t.items?.length || 0) > 1 ? "s" : ""}</span>
@@ -5130,6 +5273,7 @@ function onChapterTool(tool, chapter) {
             const cleaned = await apiLearning("clean-lesson", {
               text, instructions: meta.instructions || "", source: meta.source || "import",
               lesson_id: chapter.lesson_id, subject_id: chapter.subject_id,
+              web_search: meta.web_search || "",
             });
             if (cleaned?.text?.trim()) outText = cleaned.text;
           } catch { /* keep the raw extraction */ }

@@ -267,6 +267,15 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
         <label class="il-instr-label" for="ilInstructions">Consignes pour l'IA <span class="il-instr-opt">(optionnel)</span></label>
         <textarea id="ilInstructions" rows="2" placeholder="Ex. « mets en forme de fiche », « corrige l'anglais », « garde les titres et la mise en page », « traduis en français »…"></textarea>
         <span class="il-hint">L'IA corrige automatiquement les erreurs de reconnaissance (OCR, voix, frappe) et arrange le texte en phrases — tout en conservant exactement le savoir (poèmes, verbes irréguliers, termes techniques…).</span>
+        <label class="il-instr-label" for="ilWebSearch">Recherche web <span class="il-instr-opt">(optionnel)</span></label>
+        <select id="ilWebSearch" class="il-websearch">
+          <option value="">Désactivée</option>
+          <option value="spelling">Vérifier l'orthographe</option>
+          <option value="quick">Vérifier (superficiel)</option>
+          <option value="deep">Vérifier en profondeur</option>
+          <option value="enrich">Ajouter les informations manquantes</option>
+        </select>
+        <span class="il-hint">Le worker IA choisit la recherche selon le fournisseur (Gemini recherche en ligne, sinon les résultats web sont injectés). Les modes « vérifier » corrigent, « enrichir » complète.</span>
       </div>
       <div class="ws-modal-foot">
         <div class="il-target">
@@ -326,6 +335,7 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
         session_date: root.querySelector("#ilSession")?.value || "",
         gen_flashcards: !!root.querySelector("#ilFlashgen")?.checked,
         instructions: instrEl?.value.trim() || "",
+        web_search: root.querySelector("#ilWebSearch")?.value || "",
         source: activeTab,
       });
       close();
@@ -350,7 +360,10 @@ export function openImportModal({ onImport, initialTab = "text", initialSessionD
     activeTab = name;
     body.innerHTML = "";
     root.querySelectorAll(".il-tabs .ws-seg").forEach((b) => b.dataset.active = b.dataset.tab === name ? "true" : "false");
-    const res = tabs[name](body, makeSetText(name), { subject, aiContext });
+    const res = tabs[name](body, makeSetText(name), {
+      subject, aiContext,
+      getWebSearch: () => root.querySelector("#ilWebSearch")?.value || "",
+    });
     // Restore this tab's previous text into its fresh preview.
     const pv = body.querySelector("[data-preview]");
     if (pv && saved.trim()) {
@@ -466,6 +479,10 @@ export function setImportTranscriber(fn) { transcribeAudio = fn; }
 // (correction de la reconnaissance + remise en forme). Signature : (text, ctx).
 let importCleaner = null;
 export function setImportCleaner(fn) { importCleaner = fn; }
+// Vision import — sends the image itself to a multimodal model (the AI
+// worker picks each provider's native image format). Returns lesson text.
+let importVision = null;
+export function setImportVision(fn) { importVision = fn; }
 
 async function cleanVoiceText(text, ctx) {
   const raw = String(text || "");
@@ -495,13 +512,15 @@ const SPEECH_LOCALES = {
   ur: "ur-PK", la: "la", eo: "eo",
 };
 
-function renderVoice(body, setText, { subject = null, aiContext = null } = {}) {
+function renderVoice(body, setText, { subject = null, aiContext = null, getWebSearch = null } = {}) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canRecord = typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
   if (!SR && !(canRecord && transcribeAudio)) {
     body.innerHTML = `<div class="il-status">La reconnaissance vocale n'est pas prise en charge par ce navigateur.</div>`;
     return;
   }
+  // ctx passed to the AI relecture — carries the modal-level web-search mode.
+  const voiceCtx = () => ({ ...(aiContext || {}), web_search: getWebSearch?.() || "" });
   const useServerSTT = !SR && canRecord && !!transcribeAudio;
   // Foreign-language subject → the user picks the dictation language so
   // speech recognition (browser or Whisper) works on the right language.
@@ -600,7 +619,7 @@ function renderVoice(body, setText, { subject = null, aiContext = null } = {}) {
             let text = (await transcribeAudio(b64, blob.type || "audio/webm", dictationLang)) || "";
             if (text.trim()) {
               status.textContent = "Relecture IA du texte dicté…";
-              text = await cleanVoiceText(text, aiContext);
+              text = await cleanVoiceText(text, voiceCtx());
             }
             if (text.trim() && wrapAtStop) text = `${wrapAtStop}${text.trim()}${wrapAtStop}`;
             if (text?.trim()) {
@@ -665,7 +684,7 @@ function renderVoice(body, setText, { subject = null, aiContext = null } = {}) {
       pendingRaw = ""; interim = "";
       if (!raw.trim()) { status.textContent = "Arrêté."; return; }
       status.textContent = "Relecture IA du texte dicté…";
-      cleanVoiceText(raw, aiContext).then((cleaned) => {
+      cleanVoiceText(raw, voiceCtx()).then((cleaned) => {
         const add = String(cleaned || "").trim();
         committed = add
           ? `${committed.trim() ? `${committed.replace(/\s+$/, "")}\n\n` : ""}${add}`
@@ -750,16 +769,37 @@ function renderLink(body, setText) {
 }
 
 // ---------- Files ----------
-function renderFiles(body, setText) {
+// Shared ctx for the vision call — carries the modal's web-search mode and
+// the chapter/subject link when the import happens inside one.
+function visionCtx(aiContext, getWebSearch) {
+  return {
+    lesson_id: aiContext?.lesson_id || undefined,
+    subject_id: aiContext?.subject_id || undefined,
+    web_search: getWebSearch?.() || "",
+  };
+}
+
+function renderFiles(body, setText, { aiContext = null, getWebSearch = null } = {}) {
   const { status, preview } = previewArea(body);
+  // Image handling mode: local Tesseract OCR (free, offline) vs direct
+  // multimodal analysis by the AI (more accurate on photos/handwriting).
+  let imgMode = "ocr";
   body.insertAdjacentHTML("afterbegin", `
     <div class="il-source">
       <input type="file" id="ilTextFile" accept=".txt,.md,.text,.csv,.json,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp" multiple hidden>
       <button class="ws-btn ws-btn-primary" type="button" id="ilPickFile">Choisir des fichiers ou images…</button>
-      <span class="il-hint">Plusieurs fichiers acceptés — les textes sont lus directement, les PDF et images passent par l'OCR local (Tesseract).</span>
+      <span class="il-imgmode" title="Comment traiter les images">
+        <button class="ws-seg" type="button" data-im="ocr" data-active="true">OCR local</button>
+        <button class="ws-seg" type="button" data-im="ai">Analyse IA</button>
+      </span>
+      <span class="il-hint">Plusieurs fichiers acceptés — les textes sont lus directement, les PDF passent par l'OCR local, les images par le mode choisi ci-dessus.</span>
     </div>`);
   const pick = body.querySelector("#ilPickFile");
   const fileInput = body.querySelector("#ilTextFile");
+  body.querySelectorAll("[data-im]").forEach((b) => b.addEventListener("click", () => {
+    imgMode = b.dataset.im;
+    body.querySelectorAll("[data-im]").forEach((x) => x.dataset.active = x === b ? "true" : "false");
+  }));
   pick.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {
     const files = [...(fileInput.files || [])];
@@ -782,6 +822,15 @@ function renderFiles(body, setText) {
           continue;
         }
         if (file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) {
+          if (imgMode === "ai" && importVision) {
+            status.textContent = files.length > 1
+              ? `Fichier ${i + 1}/${files.length} — analyse IA de ${file.name}…`
+              : `Analyse IA de ${file.name}…`;
+            const b64 = await blobToBase64(file);
+            const text = String(await importVision(b64, file.type || "image/jpeg", visionCtx(aiContext, getWebSearch)) || "").trim();
+            parts.push(`--- ${file.name} ---\n${text}`);
+            continue;
+          }
           status.textContent = files.length > 1
             ? `Fichier ${i + 1}/${files.length} — OCR de ${file.name}… (~30 s)`
             : `Reconnaissance de ${file.name}… cela peut prendre ~30 s…`;
@@ -810,11 +859,17 @@ function renderFiles(body, setText) {
 }
 
 // ---------- Camera + corner adjust + OCR ----------
-function renderCamera(body, setText) {
+function renderCamera(body, setText, { aiContext = null, getWebSearch = null } = {}) {
+  // Image handling mode: local Tesseract OCR vs direct multimodal AI analysis.
+  let imgMode = "ocr";
   body.innerHTML = `
     <div class="il-source">
       <button class="ws-btn ws-btn-primary" type="button" id="ilCam">Ouvrir la caméra</button>
-      <span class="il-hint">Capture → faites glisser les 4 coins pour redresser → l'OCR s'exécute localement (Tesseract.js).</span>
+      <span class="il-imgmode" title="Comment traiter la photo">
+        <button class="ws-seg" type="button" data-im="ocr" data-active="true">OCR local</button>
+        <button class="ws-seg" type="button" data-im="ai">Analyse IA</button>
+      </span>
+      <span class="il-hint">Capture → faites glisser les 4 coins pour redresser → OCR local (Tesseract) ou analyse IA directe.</span>
     </div>
     <div class="il-cam-stage" data-stage hidden>
       <video data-video autoplay playsinline muted></video>
@@ -945,9 +1000,32 @@ function renderCamera(body, setText) {
     applying = false;
   }
 
+  const ocrBtn = body.querySelector('[data-act="ocr"]');
+  body.querySelectorAll("[data-im]").forEach((b) => b.addEventListener("click", () => {
+    imgMode = b.dataset.im;
+    body.querySelectorAll("[data-im]").forEach((x) => x.dataset.active = x === b ? "true" : "false");
+    if (ocrBtn) ocrBtn.textContent = imgMode === "ai" ? "Analyser (IA)" : "OCR";
+  }));
+
   preview.addEventListener("input", () => setText(preview.value));
 
+  async function runVision() {
+    status.textContent = "Analyse de l'image par l'IA…";
+    try {
+      const b64 = String(shot.src || "").split(",")[1] || "";
+      const text = String(await importVision(b64, "image/jpeg", visionCtx(aiContext, getWebSearch)) || "").trim();
+      preview.value = text;
+      setText(preview.value);
+      status.textContent = text
+        ? "Analyse terminée — modifiez puis importez."
+        : "L'IA n'a rien reconnu — réessayez ou passez en OCR local.";
+    } catch (e) {
+      status.textContent = `Erreur IA : ${e.message}`;
+    }
+  }
+
   async function runOCR() {
+    if (imgMode === "ai" && importVision) return runVision();
     status.textContent = "Préparation de l'OCR (le premier lancement télécharge ~10 Mo, puis mis en cache)…";
     try {
       status.textContent = "Reconnaissance du texte… cela peut prendre ~30 s…";

@@ -60,9 +60,7 @@ function openVisualModal({ title, body, wide = true }) {
 // ---------- mind map ----------
 
 const MM_NODE_W = 190;
-const MM_RING_STEP = 110; // pas radial minimal entre deux anneaux
-const MM_RING_GAP = 36;   // marge verticale minimale entre nœuds d'anneaux voisins
-const MM_NODE_GAP = 34;   // marge horizontale entre nœuds d'un même anneau
+const MM_NODE_GAP = 34;   // marge minimale entre deux disques (rayons invisibles)
 
 function mmNodeColor(n) { return colorOf(n?.color, n?.type === "root" ? "#8cecff" : "#7a7cff"); }
 
@@ -81,76 +79,99 @@ function mmEstHeight(n) {
   return Math.min(h, 260);
 }
 
-// Nombre de feuilles d'un sous-arbre — pilote le partage angulaire.
-function mmLeafCount(node) {
-  const kids = Array.isArray(node?.children) ? node.children : [];
-  if (!kids.length) return 1;
-  return kids.reduce((s, k) => s + mmLeafCount(k), 0);
+// Largeur estimée d'un nœud (leaf = auto, sinon MM_NODE_W).
+function mmEstWidth(n) {
+  if (n?.type !== "leaf") return MM_NODE_W;
+  const text = String(n?.text || "").replace(/[#*`>_~[\]()\\|:-]/g, " ");
+  const chars = Math.max(String(n?.title || "").length, text.length);
+  return Math.min(280, Math.max(90, 30 + chars * 6));
 }
 
-// Layout radial : la racine est au centre, chaque sous-arbre occupe un
-// secteur angulaire proportionnel à son nombre de feuilles — le parent est
-// toujours « au-dessus » (angulairement centré sur) ses enfants.
-// Retourne pos: Map<path,{x,y,node,depth,angle}> en px + dims du canvas.
-function mmRadialPositions(spec) {
-  const byDepth = new Map(); // depth -> [{path, angle}]
-  const pos = new Map();
-  const walk = (node, depth, path, a0, a1) => {
-    const angle = (a0 + a1) / 2;
-    pos.set(path, { node, depth, angle });
-    if (!byDepth.has(depth)) byDepth.set(depth, []);
-    byDepth.get(depth).push({ path, angle });
-    const kids = Array.isArray(node?.children) ? node.children : [];
-    if (!kids.length || a1 - a0 <= 0) return;
-    const total = kids.reduce((s, k) => s + mmLeafCount(k), 0) || 1;
-    const span = a1 - a0;
-    const gap = Math.min(span * 0.04, span / Math.max(kids.length * 3, 1));
-    const usable = Math.max(span - gap * (kids.length - 1), span * 0.5);
-    let cur = a0;
-    kids.forEach((k, i) => {
-      const share = usable * (mmLeafCount(k) / total);
-      walk(k, depth + 1, `${path}.${i}`, cur, cur + share);
-      cur += share + gap;
-    });
-  };
-  walk(spec, 0, "0", -Math.PI / 2, Math.PI * 1.5);
+// Demi-empreinte du nœud lui-même (boîte), en px.
+function mmFootprint(n) {
+  return Math.max(mmEstWidth(n), mmEstHeight(n)) / 2;
+}
 
-  // Rayon de chaque anneau : assez grand pour que les nœuds voisins d'un
-  // même anneau ne se chevauchent pas (distance à vol d'oiseau ≥ largeur
-  // nœud + marge), et toujours ≥ anneau précédent + pas radial.
-  const maxDepth = Math.max(0, ...byDepth.keys());
-  // Hauteur estimée max par anneau — le pas radial doit dégager la somme des
-  // demi-hauteurs des nœuds des deux anneaux, sinon ils se chevauchent.
-  const maxH = new Map();
-  for (const p of pos.values()) {
-    const h = mmEstHeight(p.node);
-    maxH.set(p.depth, Math.max(maxH.get(p.depth) || 0, h));
-  }
-  const radius = [0];
-  for (let d = 1; d <= maxDepth; d++) {
-    const nodes = [...(byDepth.get(d) || [])].sort((a, b) => a.angle - b.angle);
-    let need = 0;
-    if (nodes.length > 1) {
-      for (let i = 0; i < nodes.length; i++) {
-        const a1 = nodes[i].angle;
-        const a2 = i + 1 < nodes.length ? nodes[i + 1].angle : nodes[0].angle + Math.PI * 2;
-        const dth = Math.max(a2 - a1, 1e-4);
-        need = Math.max(need, (MM_NODE_W + MM_NODE_GAP) / (2 * Math.sin(dth / 2)));
+// Layout radial « cercle de rayon » : chaque bloc est le centre de son
+// propre cercle — ses annexes sont TOUS à la même distance (rayon r)
+// et également espacés angulairement. r est calculé pour que les disques
+// « rayons invisibles » ρ des sous-arbres ne se superposent jamais :
+//   ρ(nœud) = max(empreinte, r + max ρ(enfants))
+//   r ≥ empreinte(parent) + max ρ(enfants) + marge   (disque ≠ parent)
+//   r ≥ (ρi + ρj + marge) / (2·sin(Δθ/2))           (disques ≠ entre eux)
+// Le processus recommence à chaque bloc (récursion pré/post-ordre).
+// Retourne pos: Map<path,{x,y,node,depth,angle}> en px + dims du canvas.
+function mmRadialPositions(spec, measured) {
+  const pos = new Map();
+  const rho = new Map();   // path -> rayon invisible du sous-arbre
+  const ringR = new Map(); // path -> rayon du cercle de ses enfants
+  const kidsOf = (n) => (Array.isArray(n?.children) ? n.children : []);
+  // `measured` (optionnel) : Map<path,{w,h}> des tailles RÉELLES rendues —
+  // prioritaire sur l'estimation pour que les disques ne se chevauchent jamais.
+  const footprintOf = (node, path) => {
+    const m = measured?.get(path);
+    if (m && m.w > 0 && m.h > 0) return Math.max(m.w, m.h) / 2 + 6;
+    return mmFootprint(node);
+  };
+
+  // Post-ordre : calcule ρ et le rayon r du cercle d'enfants de chaque nœud.
+  const measure = (node, path) => {
+    const kids = kidsOf(node);
+    const self = footprintOf(node, path);
+    if (!kids.length) {
+      rho.set(path, self);
+      ringR.set(path, 0);
+      return self;
+    }
+    const childRho = kids.map((k, i) => measure(k, `${path}.${i}`));
+    const n = kids.length;
+    const maxChildRho = Math.max(...childRho);
+    // Le disque du plus grand sous-arbre ne doit pas toucher la boîte du
+    // parent, et chaque paire de disques frères ne doit pas se chevaucher.
+    let r = self + maxChildRho + MM_NODE_GAP;
+    if (n > 1) {
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const dth = (2 * Math.PI * (j - i)) / n;
+          const sinHalf = Math.sin(dth / 2);
+          if (sinHalf < 1e-4) continue;
+          r = Math.max(r, (childRho[i] + childRho[j] + MM_NODE_GAP) / (2 * sinHalf));
+        }
       }
     }
-    const ringNeed = (maxH.get(d - 1) || 0) / 2 + (maxH.get(d) || 0) / 2 + MM_RING_GAP;
-    radius[d] = Math.max(need, (radius[d - 1] || 0) + Math.max(MM_RING_STEP, ringNeed));
-  }
-  const maxR = radius[maxDepth] || 0;
-  // Marge du canvas = moitié de la plus grande emprise d'un nœud (largeur ou
-  // hauteur estimée) + padding — sinon les nœuds des bords dépassent.
-  const maxHalf = Math.max(MM_NODE_W, ...[...pos.values()].map((p) => mmEstHeight(p.node))) / 2;
-  const size = Math.ceil(2 * (maxR + maxHalf + 60));
-  const c = size / 2;
+    ringR.set(path, r);
+    const total = Math.max(self, r + maxChildRho);
+    rho.set(path, total);
+    return total;
+  };
+  measure(spec, "0");
+
+  // Pré-ordre : place les enfants sur le cercle du parent, espacement
+  // angulaire uniforme (un enfant par secteur de 2π/n, en partant de
+  // l'angle du parent — le premier prolonge le rayon entrant).
+  const place = (node, path, depth, cx, cy, parentAngle) => {
+    pos.set(path, { node, depth, angle: parentAngle, x: cx, y: cy });
+    const kids = kidsOf(node);
+    if (!kids.length) return;
+    const r = ringR.get(path) || 0;
+    const n = kids.length;
+    kids.forEach((k, i) => {
+      const a = n === 1 ? parentAngle : parentAngle + (2 * Math.PI * i) / n;
+      place(k, `${path}.${i}`, depth + 1, cx + r * Math.cos(a), cy + r * Math.sin(a), a);
+    });
+  };
+  place(spec, "0", 0, 0, 0, -Math.PI / 2);
+
+  // Centre le tout : le canvas doit contenir le disque le plus lointain.
+  let maxExtent = 0;
   for (const [path, p] of pos) {
-    const r = radius[p.depth] || 0;
-    p.x = c + r * Math.cos(p.angle);
-    p.y = c + r * Math.sin(p.angle);
+    maxExtent = Math.max(maxExtent, Math.hypot(p.x, p.y) + (rho.get(path) || 0));
+  }
+  const size = Math.ceil(2 * (maxExtent + 60));
+  const c = size / 2;
+  for (const [, p] of pos) {
+    p.x += c;
+    p.y += c;
   }
   return { pos, size };
 }
@@ -207,7 +228,7 @@ export function mindMapSVG(spec) {
     <div class="cv-mm-canvas" style="width:${size}px;height:${size}px">
       <svg class="cv-mm-edges" width="${size}" height="${size}"></svg>
       ${nodesHTML}
-      <script type="application/json" class="cv-mm-data">${JSON.stringify({ edges, pos: Object.fromEntries([...pos.entries()].map(([k, v]) => [k, { x: v.x, y: v.y }])) }).replace(/</g, "\\u003c")}</script>
+      <script type="application/json" class="cv-mm-data">${JSON.stringify({ edges, spec, pos: Object.fromEntries([...pos.entries()].map(([k, v]) => [k, { x: v.x, y: v.y }])) }).replace(/</g, "\\u003c")}</script>
     </div>`;
 }
 
@@ -227,6 +248,30 @@ export function drawMindMapEdges(container) {
       let data;
       try { data = JSON.parse(dataEl.textContent); } catch { return; }
       const nodeEl = (path) => canvas.querySelector(`[data-path="${path}"]`);
+
+      // Re-layout avec les tailles RÉELLES des nœuds : les estimations
+      // peuvent sous-évaluer la hauteur (KaTeX, chips, markup) et deux
+      // blocs finissaient par se chevaucher — un bloc cachait le texte de
+      // l'autre. La taille d'un nœud ne dépend pas de sa position : un
+      // seul passage suffit, et on ne recommence que si une taille change
+      // (polices, images, resize).
+      const measured = new Map();
+      let sig = "";
+      canvas.querySelectorAll(".cv-mm-node").forEach((el) => {
+        const w = el.offsetWidth, h = el.offsetHeight;
+        measured.set(el.dataset.path, { w, h });
+        sig += `${el.dataset.path}:${w}x${h};`;
+      });
+      if (data.spec && sig !== canvas.dataset.mmSig) {
+        canvas.dataset.mmSig = sig;
+        const { pos: newPos, size: newSize } = mmRadialPositions(data.spec, measured);
+        canvas.style.width = `${newSize}px`;
+        canvas.style.height = `${newSize}px`;
+        for (const [path, p] of newPos) {
+          const el = nodeEl(path);
+          if (el) { el.style.left = `${p.x.toFixed(1)}px`; el.style.top = `${p.y.toFixed(1)}px`; }
+        }
+      }
       // Centre du nœud + point où le rayon centre→cible sort du rectangle :
       // les traits partent et arrivent radialement, faciles à suivre.
       const geom = (el, tx, ty) => {
@@ -346,6 +391,46 @@ export function diagramHTML(spec) {
     if (n > 1.5) n = n / 100;
     return Math.min(1, Math.max(0, n));
   };
+  // Alignement léger : les coords viennent de l'IA et sont rarement
+  // « droites ». On snappe sur une grille ~2 % puis on fusionne les bords
+  // quasi-alignés (lignes/colonnes à <1,4 % d'écart) pour que les blocs
+  // forment des rangées/colonnes nettes.
+  const alignDiagramNodes = () => {
+    const snap = (v, s) => Math.round(v / s) * s;
+    for (const n of nodes) {
+      n.x = snap(unit(n.x), 0.02);
+      n.y = snap(unit(n.y), 0.02);
+      n.w = Math.max(0.04, snap(unit(n.w), 0.04));
+      n.h = Math.max(0.04, snap(unit(n.h), 0.04));
+    }
+    const mergeAxis = (key, tol = 0.014) => {
+      const sorted = [...nodes].sort((a, b) => a[key] - b[key]);
+      let group = [];
+      const flush = () => {
+        if (group.length > 1) {
+          const avg = group.reduce((s, n) => s + n[key], 0) / group.length;
+          group.forEach((n) => { n[key] = avg; });
+        }
+        group = [];
+      };
+      for (const n of sorted) {
+        if (group.length && n[key] - group[group.length - 1][key] <= tol) group.push(n);
+        else { flush(); group = [n]; }
+      }
+      flush();
+    };
+    mergeAxis("y");
+    mergeAxis("x");
+    for (const n of nodes) {
+      n.w = Math.min(n.w, 1 - n.x);
+      n.h = Math.min(n.h, 1 - n.y);
+    }
+  };
+  alignDiagramNodes();
+  for (const l of labels) {
+    l.x = Math.round(unit(l.x) / 0.02) * 0.02;
+    l.y = Math.round(unit(l.y) / 0.02) * 0.02;
+  }
   const px = (v) => `${unit(v) * 100}%`;
   const pxn = (v, dim) => unit(v) * dim;
 
@@ -452,13 +537,34 @@ export function diagramHTML(spec) {
     </div>`;
 }
 
+// Le foreignObject d'un nœud de schéma clippe à la hauteur du bloc : si le
+// texte est trop long, le bord cachait le contenu. On mesure chaque nœud et
+// on réduit sa fonte (var --cvdf) juste assez pour tout afficher.
+export function fitDiagramText(container) {
+  const root = container || document;
+  root.querySelectorAll?.(".cv-diag-node").forEach((g) => {
+    const fo = g.querySelector("foreignObject");
+    const txt = fo?.querySelector?.(".cv-diag-node-text");
+    if (!fo || !txt) return;
+    const availW = parseFloat(fo.getAttribute("width")) || 0;
+    const availH = parseFloat(fo.getAttribute("height")) || 0;
+    if (availW <= 0 || availH <= 0) return;
+    const needW = Math.max(1, txt.scrollWidth);
+    const needH = Math.max(1, txt.offsetHeight);
+    const s = Math.min(1, (availW - 2) / needW, (availH - 2) / needH);
+    txt.style.setProperty("--cvdf", Math.max(0.45, Math.min(1, s * 0.96)).toFixed(3));
+  });
+}
+
 export function openChapterDiagram(chapter) {
   const spec = parseJSONField(chapter?.diagram);
   if (!spec) { api?.toast?.("Pas encore de schéma — génère d'abord le cours."); return; }
-  openVisualModal({
+  const m = openVisualModal({
     title: `Schéma — ${chapter.lesson_name || "chapitre"}`,
     body: `<div class="cv-scroll">${diagramHTML(spec)}</div>`,
   });
+  requestAnimationFrame(() => fitDiagramText(m.el));
+  setTimeout(() => { if (m.el.isConnected) fitDiagramText(m.el); }, 900);
 }
 
 /** Inline diagram card for the course reader — rendered inside the course. */
