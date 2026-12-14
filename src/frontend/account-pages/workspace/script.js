@@ -1971,7 +1971,7 @@ function renderDayAgenda() {
     return `
       <div class="ws-group">
         <div class="ws-group-head"><span>${esc(labels[k])}</span><span class="ws-group-count">${items.length}</span></div>
-        <div class="ws-group-items">${items.map((it) => taskRowHTML(it)).join("")}</div>
+        <div class="ws-group-items">${items.map((it) => taskRowHTMLTracked(it)).join("")}</div>
       </div>`;
   }).join("");
 
@@ -1992,7 +1992,7 @@ function renderTaskGroups() {
   groupsEl.innerHTML = groups.map((g) => `
       <div class="ws-group">
         ${g.label ? `<div class="ws-group-head"><span>${g.color ? `<i class="ws-group-dot" style="background:${esc(g.color)}"></i>` : ""}${esc(g.label)}</span><span class="ws-group-count">${g.items.length}</span></div>` : ""}
-        <div class="ws-group-items">${g.items.map((it) => taskRowHTML(it)).join("")}</div>
+        <div class="ws-group-items">${g.items.map((it) => taskRowHTMLTracked(it)).join("")}</div>
       </div>`).join("");
 
   bindTaskRowEvents(groupsEl);
@@ -2120,6 +2120,20 @@ function updateAttrFilterBtn() {
 
 function tableKind(table) {
   return table.includes("events") ? "event" : "task";
+}
+
+// Signature par ligne : le HTML généré EST la signature. Une ligne n'est
+// animée (wsRowIn) que si elle est nouvelle ou si son contenu a changé —
+// les rebuilds innerHTML de loadAll() ne font plus « clignoter » toute la liste.
+const taskRowSigs = new Map();
+function taskRowHTMLTracked(it) {
+  const html = taskRowHTML(it);
+  const key = `${it.table}:${it.row.task_id}:${it.occKey || ""}`;
+  const prev = taskRowSigs.get(key);
+  taskRowSigs.set(key, html);
+  return prev === undefined || prev !== html
+    ? html.replace('class="ws-task', 'class="ws-task ws-row-anim')
+    : html;
 }
 
 function taskRowHTML({ table, row, occKey }) {
