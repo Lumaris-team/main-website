@@ -1529,7 +1529,14 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 .ws-course-import strong { font-size: .86rem; }
 .ws-course-import span { color: var(--muted); font-size: .76rem; }
 .ws-course-import button { display: inline-flex; align-items: center; gap: 8px; flex: none; }
-.il-modal { width: min(920px, 100%); }
+.il-modal {
+  width: min(1440px, 97vw);
+  height: min(94vh, 980px);
+  max-height: min(94vh, 980px);
+}
+.il-modal .ws-modal-body { max-height: none; }
+.il-preview-wrap { flex: 1 1 auto; min-height: 0; }
+.il-preview { flex: 1 1 auto; min-height: 180px; resize: none; }
 .il-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -1641,6 +1648,7 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 .ar-tf { flex-direction: row; }
 .ar-tf .ar-tf-true.sel { border-color: #6ee7a0; background: rgba(110,231,160,.12); color: #6ee7a0; }
 .ar-tf .ar-tf-false.sel { border-color: var(--danger); background: rgba(251,113,133,.12); color: var(--danger); }
+.ar-statement { margin: 0; font-size: .95rem; line-height: 1.55; color: var(--text); }
 .ar-justify { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .ar-justify-label { font-size: .78rem; font-weight: 650; color: var(--muted); }
 .ar-justify-input {
@@ -3261,10 +3269,14 @@ a.ws-linkchip:hover {
 
 /* ===== Import modal: AI instructions ===== */
 .il-instructions {
-  padding: 10px 18px 4px;
+  padding: 10px 22px 12px;
   border-top: 1px solid var(--ws-border, rgba(255,255,255,.08));
-  display: flex; flex-direction: column; gap: 5px;
+  display: flex; flex-direction: column; gap: 6px;
 }
+.il-instr-row { display: flex; gap: 14px; align-items: stretch; }
+.il-instr-field { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.il-instr-field.il-instr-search { flex: 0 1 300px; }
+.il-instr-field .il-websearch { width: 100%; max-width: none; align-self: stretch; }
 .il-instr-label { font-size: .78rem; font-weight: 600; color: var(--muted); }
 .il-instr-opt { font-weight: 400; opacity: .7; }
 .il-instructions textarea {
@@ -3275,13 +3287,18 @@ a.ws-linkchip:hover {
 }
 .il-instructions textarea:focus { outline: none; border-color: rgba(140,236,255,.5); }
 .il-websearch {
-  align-self: flex-start; max-width: 320px;
   padding: 6px 10px; border-radius: 8px; font: inherit; font-size: .82rem;
   border: 1px solid var(--ws-border, rgba(255,255,255,.12));
   background: rgba(255,255,255,.03); color: inherit;
 }
 .il-websearch:focus { outline: none; border-color: rgba(140,236,255,.5); }
 .il-instructions .il-hint { font-size: .72rem; }
+
+@media (max-width: 720px) {
+  .il-modal { width: 100%; height: 96vh; max-height: 96vh; }
+  .il-instr-row { flex-direction: column; }
+  .il-instr-field.il-instr-search { flex: 1 1 auto; }
+}
 
 @media (max-width: 600px) {
   .ws-course-import { align-items: stretch; flex-direction: column; }
