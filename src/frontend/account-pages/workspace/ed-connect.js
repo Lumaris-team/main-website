@@ -25,6 +25,33 @@ const ED_VER = "4.101.4";
 // Même User-Agent que le worker ED (edUserAgent() dans informations.ts).
 const ED_UA = "Lumaris-Dashboard/1.0";
 
+// Mémoire locale des réponses au QCM 2FA — localStorage, par navigateur
+// (équivalent du Keychain ed_qcm_answers côté iOS). Une question répondue
+// une fois est auto-résolue aux prochaines connexions sans solliciter
+// l'utilisateur. JSON {question_normalisée: proposition}.
+const QCM_STORE_KEY = "lumaris_ed_qcm_answers";
+const normQcm = (s) => String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function qcmMemoryLoad() {
+  try { return JSON.parse(localStorage.getItem(QCM_STORE_KEY) || "{}") || {}; }
+  catch { return {}; }
+}
+// Proposition mémorisée pour cette question, ou null si inconnue / choix
+// qui n'est plus proposé (ED varie les propositions d'une session à l'autre).
+function qcmMemoryAnswer(question, propositions) {
+  const stored = qcmMemoryLoad()[normQcm(question)];
+  if (!stored) return null;
+  const target = normQcm(stored);
+  return (propositions || []).find((p) => normQcm(p) === target) || null;
+}
+function qcmMemoryRecord(question, answer) {
+  if (!question || !answer) return;
+  try {
+    const map = qcmMemoryLoad();
+    map[normQcm(question)] = answer;
+    localStorage.setItem(QCM_STORE_KEY, JSON.stringify(map));
+  } catch { /* quota / mode privé — best-effort */ }
+}
+
 export function edExtensionReady() {
   return !!window.__LUMARIS_ED_CONNECT;
 }
@@ -127,9 +154,6 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
   onStatus?.("Connexion à ÉcoleDirecte…");
   let first = await edLogin(user, pass, { gtk, isRelogin: false });
   let session = first;
-  // QCM 2FA répondu dans ce flux — renvoyé à session/full pour la mémoire
-  // partagée ed_qcm_answers côté worker.
-  let answeredQcm = null;
 
   if (first.json.code === 250) {
     const pendingToken = first.token || first.json?.data?.token || "";
@@ -163,9 +187,17 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
       throw new Error(`QCM 2FA introuvable: ${JSON.stringify(challenge).slice(0, 200)}`);
     }
 
-    const selected = await onQcm(propositions, question);
-    if (!selected) throw new Error("Vérification 2FA annulée.");
-    answeredQcm = { question, answer: selected };
+    // Mémoire locale d'abord : une question déjà résolue est auto-répondue
+    // sans afficher le sélecteur ; sinon on pose la question à l'utilisateur
+    // et on mémorise sa réponse une fois validée par ED.
+    let selected = qcmMemoryAnswer(question, propositions);
+    if (selected) {
+      onStatus?.("Réponse 2FA connue — validation…");
+    } else {
+      onStatus?.("Vérification 2FA demandée…");
+      selected = await onQcm(propositions, question);
+      if (!selected) throw new Error("Vérification 2FA annulée.");
+    }
 
     // verbe=post + relogin fa — cn/cv au niveau racine ET dans fa[], comme le
     // client web ED (fa seul fait rejeter le challenge).
@@ -180,6 +212,8 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
     if (qcmJson.code !== 200 || !qcmJson.data?.cn || !qcmJson.data?.cv) {
       throw new Error(`Échec QCM: ${JSON.stringify(qcmJson)}`);
     }
+    // Réponse validée par ED → mémorisée localement (localStorage).
+    qcmMemoryRecord(question, selected);
 
     // getGtk côté worker : gtk=1 frais, sinon GTK précédent (cached).
     const gtk2 = await edFetchGtk();
@@ -215,7 +249,7 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
     notes: await get(`${ED_API}/eleves/${eleveId}/notes.awp?verbe=get&v=${ED_VER}`, '{"anneeScolaire":""}'),
     timeline: await get(`${ED_API}/eleves/${eleveId}/timeline.awp?verbe=get&v=${ED_VER}`, "{}"),
   };
-  return { token, gtk, cookies, eleveId, json: session.json, informations: session.json, payloads, qcm: answeredQcm || undefined };
+  return { token, gtk, cookies, eleveId, json: session.json, informations: session.json, payloads };
 }
 
 // ---------- Install guide ----------
@@ -457,13 +491,18 @@ function wireRefresh(root, close, toast) {
     try {
       setStatus("Connexion à ÉcoleDirecte…");
       let { ok, data } = await post("/api/ed/session/login", { username, password });
-      // 2FA relay — same /qcm endpoint the cold-session flow uses.
+      // 2FA relay — same /qcm endpoint the cold-session flow uses. La
+      // mémoire locale (localStorage) auto-répond aux questions déjà
+      // résolues ; sinon l'utilisateur choisit et sa réponse est mémorisée.
       while (data?.qcm_required) {
-        setStatus("Vérification 2FA demandée…");
-        const choice = await askQcm(data.question, data.propositions || []);
-        if (choice === null) throw new Error("Vérification 2FA annulée.");
+        const q = data.question;
+        const props = data.propositions || [];
+        const known = qcmMemoryAnswer(q, props);
+        const choice = known !== null ? props.indexOf(known) : await askQcm(q, props);
+        if (choice === null || choice < 0) throw new Error("Vérification 2FA annulée.");
         setStatus("Validation 2FA…");
         ({ ok, data } = await post("/api/ed/qcm", { choice }));
+        if (ok && !data?.error && q) qcmMemoryRecord(q, props[choice]);
       }
       if (!ok || data?.error) {
         throw new Error(data?.error || `HTTP ${ok ? "?" : "err"}`);
@@ -540,7 +579,6 @@ function wireNativeFlow(root, close, toast) {
           json: session.json,
           informations: session.informations,
           payloads: session.payloads,
-          qcm: session.qcm,
         }),
       });
       const out = await res.json().catch(() => ({}));
