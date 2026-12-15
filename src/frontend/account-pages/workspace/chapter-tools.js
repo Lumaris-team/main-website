@@ -201,10 +201,12 @@ export function openLearningDashboard(chapter) {
 
 export function openLearningSession(chapter, activityType, opts = {}) {
   const taskExtra = opts.task_id ? { task_id: opts.task_id } : {};
+  const methodExtra = opts.method ? { method: opts.method } : {};
+  const sessionTitle = opts.title || (activityType === "review" ? "Révision" : activityType === "guided" ? "Apprentissage" : "Exercices");
   const openSessionModal = (extra = {}) => openModal({
-    title: `${activityType === "review" ? "Révision" : "Exercices"} — ${chapter.lesson_name || "chapitre"}`,
+    title: `${sessionTitle} — ${chapter.lesson_name || "chapitre"}`,
     wide: true,
-    body: `<div class="ct-gen-loading"><div class="ct-gen-spinner"></div><p>${activityType === "review" ? "Préparation des flashcards dues…" : "Génération d’exercices à partir du cours…"}</p></div>`,
+    body: `<div class="ct-gen-loading"><div class="ct-gen-spinner"></div><p>${activityType === "review" ? "Préparation des flashcards dues…" : "Génération des questions à partir du cours…"}</p></div>`,
     foot: `<button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer et reprendre plus tard</button>`,
     onMount(modal) {
       (async () => {
@@ -213,6 +215,7 @@ export function openLearningSession(chapter, activityType, opts = {}) {
             lesson_id: chapter.lesson_id,
             activity_type: activityType,
             ...taskExtra,
+            ...methodExtra,
             ...extra,
           });
           if (!modal.el.isConnected) return;
@@ -360,13 +363,13 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
           if (session.linked_task?.checked) api.toast?.(`Tâche « ${session.linked_task.title || "liée"} » cochée`);
           await api.reload?.();
           render();
-          if (session.activity_type === "guided") {
-            const transcript = (session.progress?.history || [])
-              .map((h) => `${h.role === "user" ? "Student" : "Tutor"}: ${h.content}`)
-              .join("\n");
+          const guidedTranscript = (session.progress?.history || [])
+            .map((h) => `${h.role === "user" ? "Student" : "Tutor"}: ${h.content}`)
+            .join("\n");
+          if (session.activity_type === "guided" && guidedTranscript.trim()) {
             try {
               const debrief = await api.apiLearning("learn-debrief", {
-                lesson_id: chapter.lesson_id, method: session.method, transcript,
+                lesson_id: chapter.lesson_id, method: session.method, transcript: guidedTranscript,
               });
               modal.close();
               showDebrief(chapter, session.method, debrief);
@@ -408,8 +411,17 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
     const qDetails = question.details && typeof question.details === "object" ? question.details : {};
     const isReview = session.activity_type === "review";
     const interactive = !isReview && question.activity && question.activity.component;
+    // activity.instruction duplique souvent question.question (titre + consigne
+    // joints) — on n'affiche que le titre distinct + l'instruction, que le
+    // composant masque lui-même s'il l'a intégrée (texte à trous, statement…).
+    const act = interactive ? question.activity : null;
+    const actInstr = String(act?.instruction || "").trim();
+    const actTitle = String(act?.title || "").trim();
+    const actTitleDistinct = !!actTitle && (!actInstr || (actTitle !== actInstr && !actInstr.startsWith(actTitle)));
     let questionHtml;
-    if (qFormat === "BigText") {
+    if (interactive) {
+      questionHtml = `${actTitleDistinct ? `<div class="ct-q-kicker">${esc(actTitle)}</div>` : ""}<div data-q-instr></div>`;
+    } else if (qFormat === "BigText") {
       questionHtml = `<div class="ct-q-bigtext">${qDetails.kicker ? `<div class="ct-q-kicker">${esc(qDetails.kicker)}</div>` : ""}${renderAiMarkup(question.question)}</div>`;
     } else if (qFormat === "Image") {
       const imgSrc = typeof qDetails.image === "string" && /^https?:\/\//.test(qDetails.image) ? qDetails.image : null;
@@ -442,6 +454,12 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
       componentInstance = mountActivityComponent(question.activity);
       componentHost.appendChild(componentInstance.node);
       componentAnswer = componentInstance.getAnswer;
+      const instrHost = body.querySelector("[data-q-instr]");
+      if (instrHost) {
+        instrHost.innerHTML = componentInstance.consumedInstruction
+          ? ""
+          : renderAiMarkup(actInstr || question.question);
+      }
     }
     foot.innerHTML = feedback
       ? `<button class="ws-btn ws-btn-primary" type="button" data-next>${session.progress?.queue?.length ? "Continuer →" : "Voir le bilan"}</button>`
@@ -998,7 +1016,6 @@ export function openEditCourseModal(chapter) {
 
 // ---------- learn session: interactive tutoring or one-shot generator ----------
 export function openLearnSession(chapter, methodKey, resumedSession = null, opts = {}) {
-  const taskExtra = opts.task_id ? { task_id: opts.task_id } : {};
   const methodDef = REVIEW_CATEGORIES.flatMap((c) => c.methods).find((m) => m.key === methodKey);
   const label = methodDef?.label || methodKey;
 
@@ -1035,184 +1052,14 @@ export function openLearnSession(chapter, methodKey, resumedSession = null, opts
     return modal;
   }
 
-  // Interactive tutoring session
-  const history = [];
-  let learningSession = resumedSession;
-  const modal = openModal({
-    title: `${label} — ${chapter.lesson_name || "chapitre"}`,
-    wide: true,
-    body: `
-      <div class="ct-chat">
-        <div class="ct-chat-log" data-log>
-          <div class="ct-msg ct-msg-ai">Connexion au tuteur…</div>
-        </div>
-        <div class="ct-chat-input">
-          <input type="text" data-input placeholder="Ta réponse ou ta question…" autocomplete="off">
-          <button class="ws-btn ws-btn-primary" type="button" data-send>Envoyer</button>
-        </div>
-      </div>`,
-    foot: `<button class="ws-btn ws-btn-ghost" type="button" data-end>Terminer la séance</button>`,
-    onMount(m) {
-      const log = m.el.querySelector("[data-log]");
-      const input = m.el.querySelector("[data-input]");
-      const sendBtn = m.el.querySelector("[data-send]");
-      let busy = false;
-      let lastCheckpointAt = Date.now();
-
-      const push = (role, text) => {
-        const div = document.createElement("div");
-        div.className = `ct-msg ct-msg-${role === "user" ? "user" : "ai"}`;
-        div.innerHTML = renderAiMarkup(text);
-        log.appendChild(div);
-        log.scrollTop = log.scrollHeight;
-        return div;
-      };
-      const typing = () => {
-        const div = document.createElement("div");
-        div.className = "ct-msg ct-msg-ai ct-msg-typing";
-        div.innerHTML = "<i></i><i></i><i></i>";
-        log.appendChild(div);
-        log.scrollTop = log.scrollHeight;
-        return div;
-      };
-
-      const restoreHistory = (stored = []) => {
-        history.splice(0, history.length, ...(Array.isArray(stored) ? stored : []));
-        log.innerHTML = "";
-        history.forEach((item) => push(item.role, item.content));
-        input.disabled = false;
-        sendBtn.disabled = false;
-        input.focus();
-      };
-
-      const persistHistory = async () => {
-        if (!learningSession) throw new Error("La séance n’est pas encore initialisée");
-        learningSession = await api.apiLearning("session-checkpoint", {
-          session_id: learningSession.id,
-          progress: { history },
-          answers: history,
-          response_seconds: Math.round((Date.now() - lastCheckpointAt) / 1000),
-        });
-        lastCheckpointAt = Date.now();
-      };
-
-      const ask = async (message) => {
-        if (busy) return;
-        busy = true;
-        sendBtn.disabled = true;
-        const t = typing();
-        try {
-          const previousHistory = [...history];
-          if (message) {
-            history.push({ role: "user", content: message });
-            push("user", message);
-            await persistHistory();
-          }
-          const res = await api.apiLearning("learn", {
-            lesson_id: chapter.lesson_id, method: methodKey, history: previousHistory, message,
-          });
-          t.remove();
-          history.push({ role: "ai", content: res.reply || "…" });
-          push("ai", res.reply || "…");
-          await persistHistory();
-        } catch (e) {
-          t.remove();
-          push("ai", `Erreur : ${e.message}`);
-        }
-        busy = false;
-        sendBtn.disabled = false;
-        input.focus();
-      };
-
-      const start = async () => {
-        try {
-          if (!learningSession) {
-            const result = await api.apiLearning("session-start", {
-              lesson_id: chapter.lesson_id, activity_type: "guided", method: methodKey,
-              ...taskExtra,
-            });
-            if (result.requires_choice) {
-              const existing = result.session;
-              log.innerHTML = `<div class="ct-msg ct-msg-ai">Une séance ${existing.status === "awaiting_save" ? "terminée sans décision" : "non terminée"} a été trouvée.</div>
-                <div class="ct-learning-launch">
-                  <button class="ws-btn ws-btn-primary" type="button" data-resume>Reprendre</button>
-                  <button class="ws-btn ws-btn-ghost" type="button" data-discard>Supprimer et recommencer</button>
-                </div>`;
-              log.querySelector("[data-resume]").addEventListener("click", () => {
-                learningSession = existing;
-                if (existing.status === "awaiting_save") {
-                  showLearningSession(chapter, existing, m);
-                  return;
-                }
-                restoreHistory(existing.progress?.history || []);
-                if (!history.length || history.at(-1)?.role === "user") ask("");
-              });
-              log.querySelector("[data-discard]").addEventListener("click", async (event) => {
-                const discardButton = event.currentTarget;
-                discardButton.disabled = true;
-                try {
-                  await api.apiLearning("session-discard", { session_id: existing.id });
-                  const fresh = await api.apiLearning("session-start", {
-                    lesson_id: chapter.lesson_id, activity_type: "guided", method: methodKey,
-                    ...taskExtra,
-                  });
-                  learningSession = fresh.session;
-                  restoreHistory([]);
-                  ask("");
-                } catch (error) {
-                  api.toast?.(error.message);
-                  discardButton.disabled = false;
-                }
-              });
-              input.disabled = true;
-              sendBtn.disabled = true;
-              return;
-            }
-            learningSession = result.session;
-          }
-          if (learningSession.status === "awaiting_save") {
-            showLearningSession(chapter, learningSession, m);
-            return;
-          }
-          const stored = learningSession.progress?.history || [];
-          restoreHistory(stored);
-          if (!stored.length || stored.at(-1)?.role === "user") ask("");
-        } catch (error) {
-          log.innerHTML = `<div class="ct-msg ct-msg-ai">Erreur : ${esc(error.message)}</div>`;
-        }
-      };
-
-      sendBtn.addEventListener("click", () => {
-        const v = input.value.trim();
-        if (!v) return;
-        input.value = "";
-        ask(v);
-      });
-      input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") { e.preventDefault(); sendBtn.click(); }
-      });
-
-      start();
-
-      // The final decision controls whether this session is kept or discarded.
-      m.el.querySelector("[data-end]").addEventListener("click", async () => {
-        if (busy) return;
-        const endBtn = m.el.querySelector("[data-end]");
-        endBtn.disabled = true;
-        endBtn.textContent = "Analyse…";
-        try {
-          await persistHistory();
-          const session = await api.apiLearning("session-finish", { session_id: learningSession.id });
-          showLearningSession(chapter, session, m);
-        } catch (e) {
-          api.toast?.(`Bilan indisponible : ${e.message}`);
-          endBtn.disabled = false;
-          endBtn.textContent = "Terminer la séance";
-        }
-      });
-    },
-  });
-  return modal;
+  // Séances interactives : l'IA génère des questions au format de la méthode
+  // (session-start "guided") et l'élève répond question par question — plus
+  // d'interface de chat. Les anciennes séances chat reprennent leur bilan.
+  if (resumedSession) {
+    showLearningSession(chapter, resumedSession);
+    return null;
+  }
+  return openLearningSession(chapter, "guided", { ...opts, method: methodKey, title: label });
 }
 
 // Recap after a learn session: notion scores + AI recommendation.
@@ -1681,8 +1528,16 @@ async function renderGlobalSynthesis(modal, result, session) {
     const exercise = exercises[index];
     const qFormat = String(exercise.format || "");
     const qDetails = exercise.details && typeof exercise.details === "object" ? exercise.details : {};
+    // Même déduplication que les séances : activity.instruction === question
+    // pour les exercices interactifs → titre distinct + instruction hôte.
+    const exAct = exercise.activity?.component ? exercise.activity : null;
+    const exInstr = String(exAct?.instruction || "").trim();
+    const exTitle = String(exAct?.title || "").trim();
+    const exTitleDistinct = !!exAct && !!exTitle && (!exInstr || (exTitle !== exInstr && !exInstr.startsWith(exTitle)));
     let qHtml;
-    if (qFormat === "BigText") {
+    if (exAct) {
+      qHtml = `${exTitleDistinct ? `<div class="ct-q-kicker">${esc(exTitle)}</div>` : ""}<div data-ex-instr></div>`;
+    } else if (qFormat === "BigText") {
       qHtml = `<div class="ct-q-bigtext">${qDetails.kicker ? `<div class="ct-q-kicker">${esc(qDetails.kicker)}</div>` : ""}${renderAiMarkup(exercise.question || "")}</div>`;
     } else if (qFormat === "Image") {
       const imgSrc = typeof qDetails.image === "string" && /^https?:\/\//.test(qDetails.image) ? qDetails.image : null;
@@ -1722,6 +1577,12 @@ async function renderGlobalSynthesis(modal, result, session) {
     if (host) {
       exComponent = mountActivityComponent(exercise.activity);
       host.appendChild(exComponent.node);
+      const instrHost = result.querySelector("[data-ex-instr]");
+      if (instrHost) {
+        instrHost.innerHTML = exComponent.consumedInstruction
+          ? ""
+          : renderAiMarkup(exInstr || exercise.question || "");
+      }
     }
   };
 

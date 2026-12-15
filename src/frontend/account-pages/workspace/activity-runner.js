@@ -96,7 +96,13 @@ const RENDERERS = {
     let val = null;
     node.querySelector(".ar-tf-true").addEventListener("click", () => { val = true; node.querySelectorAll(".ar-choice").forEach((x) => x.classList.remove("sel")); node.querySelector(".ar-tf-true").classList.add("sel"); });
     node.querySelector(".ar-tf-false").addEventListener("click", () => { val = false; node.querySelectorAll(".ar-choice").forEach((x) => x.classList.remove("sel")); node.querySelector(".ar-tf-false").classList.add("sel"); });
-    return { node, getAnswer: () => ({
+    // Instruction dupliquée dans le composant (payload.statement === instruction
+    // ou inversement) → on la masque pour ne pas afficher deux fois l'énoncé.
+    const instrNorm = String(a.instruction || "").trim();
+    const stmtNorm = String(stmt || "").trim();
+    const consumed = !!stmtNorm && !!instrNorm &&
+      (instrNorm === stmtNorm || instrNorm.includes(stmtNorm) || stmtNorm.includes(instrNorm));
+    return { node, consumedInstruction: consumed, getAnswer: () => ({
       value: val,
       ...(askWhy ? { justification: node.querySelector("#arJustify")?.value?.trim() || "" } : {}),
     }) };
@@ -132,9 +138,14 @@ const RENDERERS = {
       const inp = el(`<input type="text" class="ar-blank" placeholder="Votre réponse…">`);
       node.appendChild(inp);
     }
+    // Le texte à trous peut venir du payload ET être identique à l'instruction
+    // → consumedInstruction empêche l'affichage en double.
+    const srcText = String(src || "").trim();
+    const instrText = String(a.instruction || "").trim();
+    const consumed = consumedInstruction || (!!srcText && !!instrText && srcText === instrText);
     return {
       node,
-      consumedInstruction,
+      consumedInstruction: consumed,
       getAnswer: () => {
         const blanks = [...node.querySelectorAll(".ar-blank")].map((x) => x.value);
         if (!blanks.length && node.querySelector("textarea")) return { blanks: [node.querySelector("textarea").value] };
@@ -534,7 +545,7 @@ export function mountActivityComponent(a) {
   const r = (key === "fallback" ? fallbackRenderer : RENDERERS[key])(a || {});
   const wrap = el(`<div class="ar-mount"></div>`);
   wrap.appendChild(r.node);
-  return { node: wrap, getAnswer: r.getAnswer, destroy: r.destroy };
+  return { node: wrap, getAnswer: r.getAnswer, destroy: r.destroy, consumedInstruction: !!r.consumedInstruction };
 }
 
 // Garde-fou : un appel IA qui ne répond jamais ne doit pas laisser
@@ -632,7 +643,12 @@ export function openActivityRunner(activities, { onClose, test } = {}) {
     stage.innerHTML = "";
     feedbackEl.hidden = true; feedbackEl.innerHTML = "";
     root.querySelector("[data-comp]").textContent = a.component || "Exercice";
-    root.querySelector("[data-title]").textContent = a.title || "";
+    // Le titre généré = première ligne de la question → souvent préfixe de
+    // l'instruction : on ne l'affiche que s'il est réellement distinct.
+    const titleText = String(a.title || "").trim();
+    const instrForTitle = String(a.instruction || "").trim();
+    root.querySelector("[data-title]").textContent =
+      titleText && (!instrForTitle || (titleText !== instrForTitle && !instrForTitle.startsWith(titleText))) ? titleText : "";
     root.querySelector("[data-count]").textContent = `${idx + 1} / ${activities.length}`;
     root.querySelector("[data-bar]").style.width = `${((idx) / activities.length) * 100}%`;
     root.querySelector("[data-prev]").disabled = idx === 0 || !!learningSession;
