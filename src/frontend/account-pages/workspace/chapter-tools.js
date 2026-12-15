@@ -1358,11 +1358,14 @@ export function openGlobalSynthesis({ subjectId = 0, subjectName = "" } = {}) {
         result.hidden = false;
         result.innerHTML = `<div class="ct-synth-progress">
           <div class="ct-path-bar"><i data-synth-pct style="width:0%"></i></div>
-          <p class="ct-note" data-synth-label>Lecture des cours…</p>
+          <p class="ct-note"><span data-synth-label>Lecture des cours…</span> — <strong data-synth-num>0 %</strong></p>
         </div>`;
         const setPct = (pct, label) => {
+          const clamped = Math.max(0, Math.min(100, pct));
           const bar = result.querySelector("[data-synth-pct]");
-          if (bar) bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+          if (bar) bar.style.width = `${clamped}%`;
+          const num = result.querySelector("[data-synth-num]");
+          if (num) num.textContent = `${Math.round(clamped)} %`;
           const l = result.querySelector("[data-synth-label]");
           if (l) l.textContent = label;
         };
