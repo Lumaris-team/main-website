@@ -229,49 +229,78 @@ function detectBrowser() {
   return "chrome";
 }
 
-const INSTALL_STEPS = {
-  chrome: [
-    "Ouvre <code>chrome://extensions</code>",
-    "Active le <strong>mode développeur</strong> (en haut à droite)",
-    "Clique <strong>« Charger l'extension non empaquetée »</strong> et choisis le dossier <code>ed-unblock-extension/chrome</code>",
-    "Reviens ici et clique <strong>« Vérifier »</strong>",
-  ],
-  edge: [
-    "Ouvre <code>edge://extensions</code>",
-    "Active le <strong>mode développeur</strong> (en bas à gauche)",
-    "Clique <strong>« Charger l'extension non empaquetée »</strong> et choisis le dossier <code>ed-unblock-extension/edge</code>",
-    "Reviens ici et clique <strong>« Vérifier »</strong>",
-  ],
-  opera: [
-    "Ouvre <code>opera://extensions</code>",
-    "Active le <strong>mode développeur</strong>",
-    "Clique <strong>« Charger l'extension non empaquetée »</strong> et choisis le dossier <code>ed-unblock-extension/opera</code>",
-    "Reviens ici et clique <strong>« Vérifier »</strong>",
-  ],
-  firefox: [
-    "Ouvre <code>about:debugging#/runtime/this-firefox</code>",
-    "Clique <strong>« Charger un module temporaire… »</strong> et choisis le fichier <code>manifest.json</code> dans <code>ed-unblock-extension/firefox</code>",
-    "L'extension temporaire disparaît à la fermeture de Firefox — recharge-la quand nécessaire",
-    "Reviens ici et clique <strong>« Vérifier »</strong>",
-  ],
-  safari: [
-    "<strong>Le plus simple : fais cette connexion depuis un autre navigateur.</strong> Ouvre Lumaris dans Chrome, Edge, Firefox ou Opera, suis le guide d'installation de l'extension (2 minutes), connecte-toi une fois — la session est enregistrée côté serveur et Safari en profitera aussi.",
-    "Sur <strong>iPhone/iPad</strong> : pas besoin de Safari ni d'extension — ouvre l'app Lumaris, va dans Emploi du temps, et utilise « Reconnecter ÉcoleDirecte » : la connexion se fait nativement.",
-    "Si tu veux quand même utiliser Safari sur Mac : l'extension existe mais Apple exige de la compiler. Ouvre <code>ed-unblock-extension/safari-app/Lumaris ED Connect/Lumaris ED Connect.xcodeproj</code> dans Xcode, choisis la cible <strong>LumarisEDConnect (macOS)</strong>, lance-la une fois (▶), puis active l'extension dans Réglages Système → Confidentialité et sécurité → Extensions → Safari.",
-  ],
+// Fiches d'installation par navigateur : chaque carte propose le téléchargement
+// direct de l'archive (.zip) + la marche à suivre une fois dézippée.
+const EXT_ZIP = (b) => `/ed-extension/lumaris-ed-connect-${b}.zip`;
+
+const BROWSER_INSTALL = {
+  chrome: {
+    name: "Google Chrome",
+    steps: [
+      "Télécharge l’archive et dézippe-la — tu obtiens un dossier <code>lumaris-ed-connect</code>",
+      "Ouvre <code>chrome://extensions</code> et active le <strong>mode développeur</strong> (en haut à droite)",
+      "Clique <strong>« Charger l’extension non empaquetée »</strong> et sélectionne le dossier <code>lumaris-ed-connect</code>",
+      "Reviens ici et clique <strong>« Vérifier l’installation »</strong>",
+    ],
+  },
+  edge: {
+    name: "Microsoft Edge",
+    steps: [
+      "Télécharge l’archive et dézippe-la — tu obtiens un dossier <code>lumaris-ed-connect</code>",
+      "Ouvre <code>edge://extensions</code> et active le <strong>mode développeur</strong> (en bas à gauche)",
+      "Clique <strong>« Charger l’extension non empaquetée »</strong> et sélectionne le dossier <code>lumaris-ed-connect</code>",
+      "Reviens ici et clique <strong>« Vérifier l’installation »</strong>",
+    ],
+  },
+  opera: {
+    name: "Opera",
+    steps: [
+      "Télécharge l’archive et dézippe-la — tu obtiens un dossier <code>lumaris-ed-connect</code>",
+      "Ouvre <code>opera://extensions</code> et active le <strong>mode développeur</strong>",
+      "Clique <strong>« Charger l’extension non empaquetée »</strong> et sélectionne le dossier <code>lumaris-ed-connect</code>",
+      "Reviens ici et clique <strong>« Vérifier l’installation »</strong>",
+    ],
+  },
+  firefox: {
+    name: "Firefox",
+    steps: [
+      "Télécharge l’archive et dézippe-la — tu obtiens un dossier <code>lumaris-ed-connect</code>",
+      "Ouvre <code>about:debugging#/runtime/this-firefox</code> et clique <strong>« Charger un module temporaire… »</strong>",
+      "Sélectionne le fichier <code>manifest.json</code> dans le dossier <code>lumaris-ed-connect</code>",
+      "Reviens ici et clique <strong>« Vérifier l’installation »</strong> — l’extension temporaire disparaît à la fermeture de Firefox",
+    ],
+  },
 };
 
+function browserCardHTML(id, detected) {
+  const b = BROWSER_INSTALL[id];
+  return `
+    <div class="edc-browser${detected ? " is-detected" : ""}">
+      <div class="edc-browser-head">
+        <strong>${b.name}</strong>
+        ${detected ? `<span class="edc-badge">Navigateur détecté</span>` : ""}
+      </div>
+      <ol class="edc-steps">${b.steps.map((s) => `<li>${s}</li>`).join("")}</ol>
+      <a class="ws-btn ws-btn-primary edc-dl" href="${EXT_ZIP(id)}" download>Télécharger pour ${b.name} (.zip)</a>
+    </div>`;
+}
+
 function installGuideHTML(browser) {
-  const steps = INSTALL_STEPS[browser] || INSTALL_STEPS.chrome;
+  const detected = BROWSER_INSTALL[browser] ? browser : null;
+  const primary = detected || "chrome";
+  const others = Object.keys(BROWSER_INSTALL).filter((b) => b !== primary);
   return `
     <div class="edc-install">
-      <p class="edc-lead"><strong>Extension requise.</strong> ÉcoleDirecte bloque nos serveurs — la connexion passe par l'extension <strong>Lumaris ED Connect</strong>, qui fait le login (identifiants + QCM) directement dans ton navigateur :</p>
-      <ol class="edc-steps">${steps.map((s) => `<li>${s}</li>`).join("")}</ol>
-      <p class="edc-note">${browser === "safari"
-        ? "Sur Safari, la connexion la plus simple passe par un autre navigateur ou par l'app iOS — voir les étapes ci-dessus."
-        : `L'extension est dans le dossier <code>ed-unblock-extension/${browser === "chrome" ? "chrome" : browser}</code> du projet. Une fois installée, entre tes identifiants ci-dessous et tout se fait en un clic.`}</p>
-      <button class="ws-btn ws-btn-ghost" type="button" data-recheck>Vérifier l'installation</button>
-      <p class="edc-note">Sur iPhone/iPad : utilise l'app Lumaris — elle fait la connexion nativement, sans extension.</p>
+      <p class="edc-lead"><strong>Extension requise.</strong> ÉcoleDirecte bloque nos serveurs — la connexion passe par l’extension <strong>Lumaris ED Connect</strong>, qui fait le login (identifiants + QCM) directement dans ton navigateur :</p>
+      ${browserCardHTML(primary, detected === primary)}
+      <p class="edc-alt-title">Autres navigateurs</p>
+      <div class="edc-browser-grid">${others.map((b) => browserCardHTML(b, false)).join("")}</div>
+      <div class="edc-browser edc-browser-safari">
+        <div class="edc-browser-head"><strong>Safari</strong></div>
+        <p class="edc-note" style="margin:0">Safari ne peut pas installer d’extension hors App Store. Le plus simple : connecte-toi depuis Chrome, Edge, Firefox ou Opera — la session est enregistrée côté serveur et Safari en profitera aussi. Sur iPhone/iPad : ouvre l’app Lumaris → Emploi du temps → « Reconnecter ÉcoleDirecte », connexion native sans extension.</p>
+      </div>
+      <button class="ws-btn ws-btn-ghost" type="button" data-recheck>Vérifier l’installation</button>
+      <p class="edc-note">Une fois l’extension installée et activée sur ce site, entre tes identifiants ci-dessous et tout se fait en un clic.</p>
     </div>`;
 }
 

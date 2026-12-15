@@ -3824,6 +3824,20 @@ a.ws-linkchip:hover {
 .edc-input:focus { outline: none; border-color: var(--accent); }
 .edc-error { margin: 8px 0 0; font-size: .8rem; color: #ff6b6b; }
 .edc-note { margin: 10px 0 0; font-size: .74rem; line-height: 1.5; color: var(--muted); opacity: .85; }
+.edc-alt-title { margin: 16px 0 8px; font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.edc-browser { border: 1px solid var(--border, rgba(0,0,0,.12)); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; background: var(--panel-2, rgba(0,0,0,.02)); }
+.edc-browser.is-detected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.edc-browser-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.edc-browser-head strong { font-size: .9rem; }
+.edc-badge { font-size: .62rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); padding: 2px 8px; border-radius: 99px; }
+.edc-browser .edc-steps { margin-bottom: 10px; }
+.edc-dl { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.edc-browser-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.edc-browser-grid .edc-browser { margin-bottom: 0; }
+.edc-browser-safari { margin-top: 10px; }
+@media (max-width: 560px) {
+  .edc-browser-grid { grid-template-columns: 1fr; }
+}
 .edc-rescue { margin-top: 10px; display: grid; gap: 8px; }
 .edc-rescue label { display: grid; gap: 4px; font-size: .8rem; font-weight: 700; color: var(--muted); }
 .edc-rescue .edc-input { width: 100%; box-sizing: border-box; }
