@@ -13,14 +13,8 @@
     "LUMAQUIZ_DIRECTORY_KEY": "lumaris-lumaquiz-directory"
   },
 
-  // Annuaire LumaQuiz : code à 6 chiffres → compte (lumaquiz_codes)
-  "d1_databases": [
-    {
-      "binding": "LUMAQUIZ_DB",
-      "database_name": "lumaquiz_directory",
-      "database_id": "00000000-0000-0000-0000-000000000000"
-    }
-  ],
+  // Annuaire LumaQuiz : code → compte, stocké en Cache API uniquement
+  // (aucune persistance — les quiz expirent après 6 h).
 
   // Static site
   "assets": {

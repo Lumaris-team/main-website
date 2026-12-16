@@ -40,12 +40,15 @@ function lumaquizWorkerBase() {
   return `https://lumaquiz-client-worker.${encodeURIComponent(username)}-cloudflare-account.workers.dev`;
 }
 
-export function openLumaQuizModal({ subject, chapters = [] }) {
+export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
   const root = document.getElementById("modalRoot");
   if (!root) return;
   root.hidden = false;
 
   const usableChapters = chapters.filter((c) => String(c.raw_lessons || c.body || "").trim());
+  const fixedScope = chapter
+    ? `chapter:${chapter.lesson_id}`
+    : "subject";
   const close = () => { root.hidden = true; root.innerHTML = ""; };
 
   root.innerHTML = `
@@ -56,12 +59,12 @@ export function openLumaQuizModal({ subject, chapters = [] }) {
           <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
         </div>
         <div class="ws-modal-body">
-          <div class="ws-field"><span class="ws-field-label">Portée</span>
+          ${chapter ? "" : `<div class="ws-field"><span class="ws-field-label">Portée</span>
             <select id="lqScope">
               <option value="subject">Toute la matière</option>
               ${usableChapters.map((c) => `<option value="chapter:${c.lesson_id}">${esc(c.lesson_name || `Chapitre ${c.lesson_id}`)}</option>`).join("")}
             </select>
-          </div>
+          </div>`}
           <div class="ws-field-row">
             <label class="ws-field"><span class="ws-field-label">Questions</span>
               <input id="lqCount" type="number" min="3" max="30" value="10"></label>
@@ -109,6 +112,7 @@ export function openLumaQuizModal({ subject, chapters = [] }) {
   const showResult = (quiz) => {
     const hostUrl = `${lumaquizWorkerBase()}/host?code=${encodeURIComponent(quiz.code)}&key=${encodeURIComponent(quiz.fetch_key)}`;
     const joinUrl = `https://lumaris.fr.eu.org/lumaquiz?code=${encodeURIComponent(quiz.code)}`;
+    const directUrl = `${lumaquizWorkerBase()}/?code=${encodeURIComponent(quiz.code)}`;
     root.querySelector(".ws-modal-body").innerHTML = `
       <div class="lq-result">
         <p class="ws-tools-hint" style="text-align:center">Quiz « ${esc(quiz.title)} » prêt — ${quiz.questions_count} questions (${(quiz.formats || []).join(", ")}).</p>
@@ -119,6 +123,7 @@ export function openLumaQuizModal({ subject, chapters = [] }) {
           <button class="ws-btn ws-btn-ghost" type="button" id="lqCopy">Copier le lien joueur</button>
         </div>
         <p class="ws-tools-hint" style="text-align:center;word-break:break-all"><a href="${esc(joinUrl)}" target="_blank" rel="noopener">${esc(joinUrl)}</a></p>
+        <p class="ws-tools-hint" style="text-align:center;word-break:break-all">Lien direct (secours) : <a href="${esc(directUrl)}" target="_blank" rel="noopener">${esc(directUrl)}</a></p>
         <p class="ws-tools-hint" style="text-align:center">Valide : ${Math.round((quiz.ttl_seconds || 21600) / 3600)} h — le quiz n'est stocké nulle part.</p>
       </div>`;
     root.querySelector("#lqCreate")?.remove();
@@ -134,7 +139,7 @@ export function openLumaQuizModal({ subject, chapters = [] }) {
   root.querySelector("#lqCreate")?.addEventListener("click", async () => {
     const btn = root.querySelector("#lqCreate");
     const errEl = root.querySelector("#lqError");
-    const scope = root.querySelector("#lqScope").value;
+    const scope = chapter ? fixedScope : root.querySelector("#lqScope").value;
     const formats = [...formatsEl.querySelectorAll("input:checked")].map((i) => i.value);
     errEl.textContent = "";
     if (!formats.length) { errEl.textContent = "Choisis au moins un type de question."; return; }
