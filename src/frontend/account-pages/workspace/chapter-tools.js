@@ -66,7 +66,7 @@ export function estimateMinutes(ch, kind = "course") {
   return Math.max(1, Math.min(15, Math.round(chars / base) + (kind === "course" ? 2 : 1)));
 }
 
-export function confirmGenerate({ title, minutes, detail = "", confirmLabel = "Générer", onGo }) {
+export function confirmGenerate({ title, minutes, detail = "", confirmLabel = "Générer", extra = "", onGo }) {
   openModal({
     title,
     body: `
@@ -76,12 +76,12 @@ export function confirmGenerate({ title, minutes, detail = "", confirmLabel = "G
           <p class="ct-estimate-line"><strong>~${minutes} min</strong> de durée indicative</p>
           <p class="ct-estimate-sub">La génération avance par étapes et sa progression est sauvegardée ; vous pouvez revenir plus tard.${detail ? ` ${esc(detail)}` : ""}</p>
         </div>
-      </div>`,
+      </div>${extra}`,
     foot: `
       <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
       <button class="ws-btn ws-btn-primary" type="button" data-go>${esc(confirmLabel)}</button>`,
     onMount(m) {
-      m.el.querySelector("[data-go]").addEventListener("click", () => { m.close(); onGo?.(); });
+      m.el.querySelector("[data-go]").addEventListener("click", () => { m.close(); onGo?.(m.el); });
     },
   });
 }
@@ -277,6 +277,8 @@ export function openLearningSession(chapter, activityType, opts = {}) {
           ${focusOptions.length ? `<label class="ws-field"><span class="ws-field-label">Chapitre lié (optionnel — ex. paragraphes sur un chapitre précis)</span>
             <select data-ex-focus><option value="">— aucun —</option>${focusOptions.map((o) => `<option value="${o.id}">${esc(o.label)}</option>`).join("")}</select></label>` : ""}
         </div>
+        <label class="ws-field ws-field-check" style="margin-top:10px"><input type="checkbox" data-ex-keyboard checked>
+          <span><strong>Questions à saisie clavier</strong> — décochez pour ne générer que des questions à correction instantanée (QCM, vrai/faux, texte à trous, association…) : réponses, indices et justifications sont pré-calculés, aucune latence à la correction.</span></label>
       </div>`,
     foot: `
       <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
@@ -290,11 +292,12 @@ export function openLearningSession(chapter, activityType, opts = {}) {
         const difficulty = Math.max(1, Math.min(5, Number(m.el.querySelector("[data-ex-difficulty]").value) || 3));
         const focusRaw = m.el.querySelector("[data-ex-focus]")?.value || "";
         const focusId = focusRaw ? Number(focusRaw) : 0;
+        const keyboardInput = m.el.querySelector("[data-ex-keyboard]")?.checked !== false;
         const startButton = event.currentTarget;
         startButton.disabled = true;
         startButton.textContent = "Préparation…";
         m.close();
-        openSessionModal({ count, max_minutes: maxMinutes, difficulty, ...(focusId ? { focus_lesson_id: focusId } : {}), ...taskExtra });
+        openSessionModal({ count, max_minutes: maxMinutes, difficulty, keyboard_input: keyboardInput, ...(focusId ? { focus_lesson_id: focusId } : {}), ...taskExtra });
       });
     },
   });
@@ -1865,6 +1868,8 @@ export function openTestSimulation(chapter, resumedSession = null) {
           <label class="ws-field"><span class="ws-field-label">Durée max (minutes, vide = aucune)</span>
             <input type="number" data-duration min="1" max="600" placeholder="ex. 60"></label>
         </div>
+        <label class="ws-field ws-field-check" style="margin-top:10px"><input type="checkbox" data-test-keyboard checked>
+          <span><strong>Questions à saisie clavier</strong> — décochez pour ne servir que les activités à correction instantanée (réponses, indices et justifications pré-calculés, aucune latence).</span></label>
       </div>`,
     foot: `
       <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
@@ -1874,6 +1879,7 @@ export function openTestSimulation(chapter, resumedSession = null) {
         const notation = Math.max(1, Number(m.el.querySelector("[data-notation]").value) || 20);
         const durRaw = m.el.querySelector("[data-duration]").value;
         const maxMinutes = durRaw ? Math.max(1, Number(durRaw)) : null;
+        const keyboardInput = m.el.querySelector("[data-test-keyboard]")?.checked !== false;
         const startButton = event.currentTarget;
         startButton.disabled = true;
         startButton.textContent = "Préparation…";
@@ -1884,6 +1890,7 @@ export function openTestSimulation(chapter, resumedSession = null) {
             method: "mock_exam",
             notation,
             max_minutes: maxMinutes,
+            keyboard_input: keyboardInput,
           });
           if (!m.el.isConnected) return;
           if (result.requires_choice) {

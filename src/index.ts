@@ -7,6 +7,7 @@ const SITE_ROUTES = {
   "/sign-in": "/pages/sign-in/index.html",
   "/sign-in-card": "/pages/sign-in/card.html",
   "/sign-up": "/pages/sign-up/index.html",
+  "/lumaquiz": "/pages/lumaquiz/index.html",
 };
 // Public, indexable pages only (sign-in/sign-up are noindex — excluded).
 const SITEMAP_URLS = [
@@ -14,6 +15,7 @@ const SITEMAP_URLS = [
   { loc: "/how-it-works", priority: "0.8" },
   { loc: "/about-us", priority: "0.7" },
   { loc: "/security", priority: "0.7" },
+  { loc: "/lumaquiz", priority: "0.8" },
 ];
 
 function sitemapXml() {
@@ -245,6 +247,62 @@ export default {
       const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
       headers.append("Set-Cookie", sessionCookie(null));
       return new Response(JSON.stringify({ ok: true }), { headers });
+    }
+
+    // =========================
+    // 🧠 LumaQuiz directory — code à 6 chiffres → compte
+    // main-client-worker enregistre chaque quiz créé ; la page publique
+    // /lumaquiz interroge lookup pour router le joueur vers le bon worker.
+    // =========================
+    if (url.pathname === "/api/lumaquiz/register" && method === "POST") {
+      try {
+        const payload: any = await request.json().catch(() => null);
+        const key = String(payload?.key || "");
+        const code = String(payload?.code || "").replace(/\D/g, "");
+        const username = String(payload?.username || "");
+        const ttl = Math.min(Math.max(Number(payload?.ttl) || 21600, 60), 86400);
+        const expectedKey = String((env as any).LUMAQUIZ_DIRECTORY_KEY || "");
+        if (!expectedKey || key !== expectedKey || !/^\d{6}$/.test(code) ||
+            !/^[A-Za-z0-9_-]{1,64}$/.test(username)) {
+          return Response.json({ ok: false }, { status: 403, headers: { "Cache-Control": "no-store" } });
+        }
+        const db = (env as any).LUMAQUIZ_DB;
+        if (!db) return Response.json({ ok: false, error: "no_db" }, { status: 500 });
+        await db.prepare(
+          "CREATE TABLE IF NOT EXISTS lumaquiz_codes (code TEXT PRIMARY KEY, username TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"
+        ).run();
+        const now = Date.now();
+        await db.prepare(
+          "INSERT INTO lumaquiz_codes (code, username, created_at, expires_at) VALUES (?, ?, ?, ?) " +
+          "ON CONFLICT(code) DO UPDATE SET username = excluded.username, created_at = excluded.created_at, expires_at = excluded.expires_at"
+        ).bind(code, username, now, now + ttl * 1000).run();
+        return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+      } catch {
+        return Response.json({ ok: false }, { status: 500, headers: { "Cache-Control": "no-store" } });
+      }
+    }
+
+    if (url.pathname === "/api/lumaquiz/lookup" && method === "GET") {
+      try {
+        const code = String(url.searchParams.get("code") || "").replace(/\D/g, "");
+        if (!/^\d{6}$/.test(code)) {
+          return Response.json({ found: false }, { status: 404, headers: { "Cache-Control": "no-store" } });
+        }
+        const db = (env as any).LUMAQUIZ_DB;
+        if (!db) return Response.json({ found: false }, { status: 404, headers: { "Cache-Control": "no-store" } });
+        const row = await db.prepare(
+          "SELECT username FROM lumaquiz_codes WHERE code = ? AND expires_at > ?"
+        ).bind(code, Date.now()).first();
+        if (!row?.username) {
+          return Response.json({ found: false }, { status: 404, headers: { "Cache-Control": "no-store" } });
+        }
+        return Response.json(
+          { found: true, username: row.username },
+          { headers: { "Cache-Control": "no-store" } }
+        );
+      } catch {
+        return Response.json({ found: false }, { status: 404, headers: { "Cache-Control": "no-store" } });
+      }
     }
     // =========================
     // 🌐 SITE (Cloudflare assets)

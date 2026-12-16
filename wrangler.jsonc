@@ -7,8 +7,20 @@
   "compatibility_flags": ["nodejs_compat"],
 
   "vars": {
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAGBRuixsOkHxqB2N"
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGBRuixsOkHxqB2N",
+    // Clé partagée avec les main-client-worker pour l'enregistrement des
+    // codes LumaQuiz dans l'annuaire (jamais exposée côté client).
+    "LUMAQUIZ_DIRECTORY_KEY": "lumaris-lumaquiz-directory"
   },
+
+  // Annuaire LumaQuiz : code à 6 chiffres → compte (lumaquiz_codes)
+  "d1_databases": [
+    {
+      "binding": "LUMAQUIZ_DB",
+      "database_name": "lumaquiz_directory",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
 
   // Static site
   "assets": {
