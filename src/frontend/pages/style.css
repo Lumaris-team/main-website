@@ -211,7 +211,7 @@ main > * { position: relative; z-index: 1; }
 	.experience-frame .hero-meta span:nth-child(2) { display: none; }
 	.experience-frame .hero-stage { z-index: 1; }
 	.experience-copy { z-index: 3; }
-	.experience-copy::before { inset: -55px -24px; background: rgba(8, 9, 18, .18); filter: blur(22px); }
+	.experience-copy::before { inset: -55px -20px; background: rgba(8, 9, 18, .18); filter: blur(22px); }
 	.statement h2, .section-heading h2, .tool-intro h2, .ecosystem-heading h2, .closing-section h2 { font-size: clamp(36px, 11vw, 58px); }
 	.dashboard-section, .signals-section, .capabilities-section, .tool-section { overflow: hidden; }
 	.feature-grid { min-height: auto; margin-bottom: 70px; }
@@ -273,7 +273,7 @@ html { scroll-snap-type: y proximity; }
    was fighting the wheel-lerp's programmatic scrolls and stalled the
    trackpad right between the two 3D parts. */ scroll-snap-align: none; scroll-snap-stop: normal; }
 /* Symmetric entrance to the galaxy exit: rises, sharpens, fades in. */
-.long-tube-frame { position: sticky; top: 0; display: block; height: 100vh; min-height: 700px; overflow: visible; padding: 0; opacity: var(--long-tube-enter, 0); transform: translateY(calc((1 - var(--long-tube-enter, 0)) * 9vh)) scale(calc(.965 + var(--long-tube-enter, 0) * .035)); filter: blur(calc((1 - var(--long-tube-enter, 0)) * 7px)) saturate(calc(.65 + var(--long-tube-enter, 0) * .35)); transition: opacity .08s linear, transform .08s linear, filter .08s linear; will-change: opacity, transform, filter; }
+.long-tube-frame { position: sticky; top: 0; display: block; height: 100vh; min-height: 700px; overflow: hidden; padding: 0; opacity: var(--long-tube-enter, 0); transform: translateY(calc((1 - var(--long-tube-enter, 0)) * 9vh)) scale(calc(.965 + var(--long-tube-enter, 0) * .035)); filter: blur(calc((1 - var(--long-tube-enter, 0)) * 7px)) saturate(calc(.65 + var(--long-tube-enter, 0) * .35)); transition: opacity .08s linear, transform .08s linear, filter .08s linear; will-change: opacity, transform, filter; }
 .long-tube-frame::before { position: absolute; inset: 0; z-index: 2; content: ""; pointer-events: none; background: linear-gradient(180deg, rgba(16, 26, 54, .55) 0%, transparent 22%, transparent 100%); }
 .long-tube-stage { position: absolute; inset: 0 auto 0 0; width: 44%; height: 100%; min-height: 0; overflow: visible; }
 .long-tube-stage::before { display: none; }
@@ -298,13 +298,20 @@ html { scroll-snap-type: y proximity; }
 	.long-tube-section { height: 700vh; min-height: 0; }
 	.long-tube-frame { min-height: 0; }
 	.long-tube-stage { inset: 0; width: 100%; height: 100%; }
-	.long-tube-scene-title { top: 50%; left: 20px; width: min(72vw, 330px); padding: 18px 20px; }
-	.long-tube-copy { top: 57%; right: 20px; left: 20px; width: calc(100% - 40px); transform: translateY(-50%); }
+	/* Mobile : la carte scène et le bloc copie sont tous deux centrés au
+	   milieu du cadre et se chevauchent — la scène est masquée (son kicker
+	   est déjà repris dans le eyebrow du bloc copie). */
+	.long-tube-scene-title { display: none; }
+	.long-tube-copy { top: 55%; right: 20px; left: 20px; width: calc(100% - 40px); transform: translateY(-50%); }
 	.long-tube-copy.is-changing { transform: translateY(calc(-50% + 10px)); }
+	.long-tube-copy::before { inset: -90px -20px; }
 	.long-tube-copy h2 { font-size: 58px; }
 	.long-tube-detail { margin-top: 20px; }
 	.long-tube-meta { right: 20px; bottom: 22px; left: 20px; }
 	.long-tube-meta span:nth-child(2) { display: none; }
+	/* Petits écrans : les puces dupliquent la description — on les masque
+	   pour que le bloc tienne dans le cadre sans chevaucher la meta. */
+	.long-tube-detail { display: none; }
 }
 /* Short viewports (landscape phones, wide-but-short windows): compact vertical rhythm. */
 @media (max-height: 620px) and (orientation: landscape) {

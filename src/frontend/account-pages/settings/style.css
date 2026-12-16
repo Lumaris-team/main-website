@@ -1,3 +1,5 @@
+* { box-sizing: border-box; }
+
 :root {
   --navbar-height: 72px;
   --sidebar-w: 76px;
@@ -21,6 +23,7 @@
 }
 
 body {
+  margin: 0;
   min-height: 100vh;
   color: var(--settings-text);
 }
@@ -493,6 +496,9 @@ body {
   .settings-shell {
     flex-direction: column;
     gap: 16px;
+    /* col + align-items:flex-start → settings-main gardait sa min-content
+       (~338 px) et débordait sur mobile ; stretch le borne au shell. */
+    align-items: stretch;
   }
   .settings-sidebar {
     display: flex;
@@ -1308,7 +1314,7 @@ body {
 .aip-remove:hover { background: rgba(251,113,133,.12); }
 .aip-add { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .aip-add-btn { font-size: .78rem; padding: 6px 12px; }
-.aip-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.aip-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
 .aip-status { font-size: .78rem; opacity: .7; }
 
 /* Tokens providers (section IA) */
@@ -1343,4 +1349,21 @@ body {
 .etpl .field-input, .etpl input[type="text"], .etpl input[type="number"], .etpl select {
   background: rgba(255,255,255,.05); border: 1px solid var(--line, rgba(255,255,255,.12));
   border-radius: 10px; color: inherit; padding: 8px 10px; font: inherit;
+}
+
+/* ===== Mobile : nav latérale en bandeau scrollable =====
+   À ≤760 px la sidebar devient une rangée horizontale ; avec tous les
+   onglets elle dépassait l'écran (~410 px). On la rend scrollable. */
+@media (max-width: 760px) {
+  .settings-sidebar {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    justify-content: flex-start;
+    -webkit-overflow-scrolling: touch;
+  }
+  .settings-shell > *, .settings-main > * { min-width: 0; }
+  .settings-sidebar::-webkit-scrollbar { display: none; }
+  .settings-sidebar .settings-nav { flex: none; }
 }

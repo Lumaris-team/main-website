@@ -4044,3 +4044,24 @@ span.ws-subject-icon-lg {
 .lq-result { text-align: center; }
 .lq-code { margin: 14px auto; padding: 12px 28px; border-radius: 14px; background: rgba(140,236,255,.1); border: 1px solid rgba(140,236,255,.3); font: 800 2rem 'DM Mono', ui-monospace, monospace; letter-spacing: .35em; color: #8cecff; display: inline-block; }
 @media (max-width: 560px) { .ws-field-row { grid-template-columns: 1fr; } }
+
+/* ===== Mobile : toolbar sur deux lignes =====
+   À ≤720 px le zoom proportionnel (@container, min-width:721px) ne s'applique
+   plus et la rangée unique (onglets + recherche + actions) dépassait
+   largement l'écran (~800 px). On passe en wrap : onglets à gauche,
+   recherche + actions sur la ligne suivante. */
+@media (max-width: 720px) {
+  .ws-toolbar-nav { flex-wrap: wrap; row-gap: 10px; }
+  .ws-toolbar-nav > .ws-nav-group { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+  .ws-toolbar-nav .ws-nav-right {
+    margin-left: 0;
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .ws-toolbar-nav .ws-nav-right .ws-search { min-width: 0; flex: 1 1 130px; }
+  .ws-section-tabs, .ws-subtabs {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
