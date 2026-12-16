@@ -1,0 +1,168 @@
+// LumaQuiz — création d'un quiz en direct depuis la page d'une matière.
+// POST /api/quiz/create sur main-client-worker → questions générées par IA,
+// code 6 chiffres + clé de partie. L'hôte ouvre ensuite la page /host du
+// worker lumaquiz-client-worker du compte ; les joueurs passent par
+// https://lumaris.fr.eu.org/lumaquiz (pseudo + code).
+
+import { authedFetch } from "/lib/auth.js";
+import { icon as uiIcon } from "/lib/ui-icons.js";
+
+const FORMAT_OPTIONS = [
+  ["choice", "Choix unique"],
+  ["multi", "Choix multiples"],
+  ["truefalse", "Vrai / faux"],
+  ["written", "Réponse rédigée (IA)"],
+];
+const GRADER_PROVIDERS = [
+  ["gemini", "Gemini"],
+  ["groq", "Groq"],
+  ["workers", "Workers AI"],
+];
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function apiQuizCreate(payload) {
+  const res = await authedFetch("/api/quiz/create", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  const resp = data?.resp ?? data;
+  if (!res.ok || resp?.error) throw new Error(resp?.error || `HTTP ${res.status}`);
+  return resp;
+}
+
+function lumaquizWorkerBase() {
+  const username = sessionStorage.getItem("username") || "";
+  return `https://lumaquiz-client-worker.${encodeURIComponent(username)}-cloudflare-account.workers.dev`;
+}
+
+export function openLumaQuizModal({ subject, chapters = [] }) {
+  const root = document.getElementById("modalRoot");
+  if (!root) return;
+  root.hidden = false;
+
+  const usableChapters = chapters.filter((c) => String(c.raw_lessons || c.body || "").trim());
+  const close = () => { root.hidden = true; root.innerHTML = ""; };
+
+  root.innerHTML = `
+    <div class="ws-modal-backdrop">
+      <div class="ws-modal ws-modal-form" role="dialog" aria-modal="true" aria-label="Créer un LumaQuiz">
+        <div class="ws-modal-head">
+          <h2>LumaQuiz — ${esc(subject.subject_name || "matière")}</h2>
+          <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
+        </div>
+        <div class="ws-modal-body">
+          <div class="ws-field"><span class="ws-field-label">Portée</span>
+            <select id="lqScope">
+              <option value="subject">Toute la matière</option>
+              ${usableChapters.map((c) => `<option value="chapter:${c.lesson_id}">${esc(c.lesson_name || `Chapitre ${c.lesson_id}`)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="ws-field-row">
+            <label class="ws-field"><span class="ws-field-label">Questions</span>
+              <input id="lqCount" type="number" min="3" max="30" value="10"></label>
+            <label class="ws-field"><span class="ws-field-label">Difficulté (1-5)</span>
+              <input id="lqDifficulty" type="number" min="1" max="5" value="3"></label>
+            <label class="ws-field"><span class="ws-field-label">Temps / question (s)</span>
+              <input id="lqTime" type="number" min="5" max="120" value="20"></label>
+          </div>
+          <div class="ws-field"><span class="ws-field-label">Types de questions</span>
+            <div class="ws-field-checks" id="lqFormats">
+              ${FORMAT_OPTIONS.map(([v, label]) => `
+                <label class="ws-field-check"><input type="checkbox" value="${v}" checked> ${label}</label>`).join("")}
+            </div>
+          </div>
+          <div class="ws-field" id="lqGraderWrap"><span class="ws-field-label">Correcteur IA (réponses rédigées)</span>
+            <select id="lqGrader">
+              ${GRADER_PROVIDERS.map(([v, label]) => `<option value="${v}">${label}</option>`).join("")}
+            </select>
+          </div>
+          <p class="ws-tools-hint">L'IA génère les questions depuis le contenu du cours. Le quiz n'est enregistré nulle part — il expire après 6 h. Les joueurs rejoignent via <b>lumaris.fr.eu.org/lumaquiz</b> avec ton code à 6 chiffres ; toi tu gardes l'affichage hôte.</p>
+          <p class="ws-tools-hint" id="lqError" style="color:var(--danger,#e5484d)"></p>
+        </div>
+        <div class="ws-modal-foot">
+          <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
+          <button class="ws-btn ws-btn-primary" type="button" id="lqCreate">Générer le quiz</button>
+        </div>
+      </div>
+    </div>`;
+
+  root.querySelector("[data-close]")?.addEventListener("click", close);
+  root.querySelector(".ws-modal-backdrop")?.addEventListener("click", (e) => {
+    if (e.target.classList.contains("ws-modal-backdrop")) close();
+  });
+
+  const formatsEl = root.querySelector("#lqFormats");
+  const graderWrap = root.querySelector("#lqGraderWrap");
+  const syncGrader = () => {
+    const written = formatsEl.querySelector('input[value="written"]')?.checked;
+    graderWrap.style.opacity = written ? "1" : ".45";
+    graderWrap.style.pointerEvents = written ? "auto" : "none";
+  };
+  formatsEl.addEventListener("change", syncGrader);
+  syncGrader();
+
+  const showResult = (quiz) => {
+    const hostUrl = `${lumaquizWorkerBase()}/host?code=${encodeURIComponent(quiz.code)}&key=${encodeURIComponent(quiz.fetch_key)}`;
+    const joinUrl = `https://lumaris.fr.eu.org/lumaquiz?code=${encodeURIComponent(quiz.code)}`;
+    root.querySelector(".ws-modal-body").innerHTML = `
+      <div class="lq-result">
+        <p class="ws-tools-hint" style="text-align:center">Quiz « ${esc(quiz.title)} » prêt — ${quiz.questions_count} questions (${(quiz.formats || []).join(", ")}).</p>
+        <div class="lq-code">${esc(quiz.code)}</div>
+        <p class="ws-tools-hint" style="text-align:center">Partage ce code aux joueurs — ils le saisissent sur <b>lumaris.fr.eu.org/lumaquiz</b>.</p>
+        <div class="ws-tools" style="justify-content:center;flex-wrap:wrap">
+          <a class="ws-btn ws-btn-primary" href="${esc(hostUrl)}" target="_blank" rel="noopener">${uiIcon("external", 13)} Ouvrir l'affichage hôte</a>
+          <button class="ws-btn ws-btn-ghost" type="button" id="lqCopy">Copier le lien joueur</button>
+        </div>
+        <p class="ws-tools-hint" style="text-align:center;word-break:break-all"><a href="${esc(joinUrl)}" target="_blank" rel="noopener">${esc(joinUrl)}</a></p>
+        <p class="ws-tools-hint" style="text-align:center">Valide : ${Math.round((quiz.ttl_seconds || 21600) / 3600)} h — le quiz n'est stocké nulle part.</p>
+      </div>`;
+    root.querySelector("#lqCreate")?.remove();
+    root.querySelector("[data-close]")?.addEventListener("click", close);
+    root.querySelector("#lqCopy")?.addEventListener("click", async (e) => {
+      try {
+        await navigator.clipboard.writeText(joinUrl);
+        e.target.textContent = "Lien copié ✓";
+      } catch { /* clipboard indisponible */ }
+    });
+  };
+
+  root.querySelector("#lqCreate")?.addEventListener("click", async () => {
+    const btn = root.querySelector("#lqCreate");
+    const errEl = root.querySelector("#lqError");
+    const scope = root.querySelector("#lqScope").value;
+    const formats = [...formatsEl.querySelectorAll("input:checked")].map((i) => i.value);
+    errEl.textContent = "";
+    if (!formats.length) { errEl.textContent = "Choisis au moins un type de question."; return; }
+    btn.disabled = true;
+    btn.textContent = "Génération en cours…";
+    try {
+      const payload = {
+        count: Number(root.querySelector("#lqCount").value) || 10,
+        difficulty: Number(root.querySelector("#lqDifficulty").value) || 3,
+        time_per_question: Number(root.querySelector("#lqTime").value) || 20,
+        formats,
+      };
+      if (scope.startsWith("chapter:")) {
+        payload.scope = "chapter";
+        payload.chapter_id = Number(scope.slice(8));
+      } else {
+        payload.scope = "subject";
+        payload.subject_id = Number(subject.subject_id);
+      }
+      if (formats.includes("written")) {
+        payload.grader_provider = root.querySelector("#lqGrader").value;
+      }
+      const quiz = await apiQuizCreate(payload);
+      showResult(quiz);
+    } catch (e) {
+      errEl.textContent = e?.message || "La génération a échoué.";
+      btn.disabled = false;
+      btn.textContent = "Générer le quiz";
+    }
+  });
+}

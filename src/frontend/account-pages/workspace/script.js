@@ -23,6 +23,7 @@ import {
 import { openChapterExport } from "./chapter-export.js";
 import { openChapterTranslations, chapterTranslationsData } from "./chapter-translations.js";
 import { mountSubjectCalculator, mountSubjectConverter } from "./subject-tools.js?v=20261210b";
+import { openLumaQuizModal } from "./lumaquiz.js";
 import { renderTimetable, edtStats, apiEd, prefetchTimetable, initTimetable } from "./timetable.js";
 import { renderNotes, notesStats, setKnownSubjects, prefetchNotes } from "./notes.js";
 import { initDatePicker, setDayHeat, lumarisDateField, refreshDatePickerLabels, selectDate } from "./date-picker.js";
@@ -1531,6 +1532,7 @@ function renderSubjectDetail() {
       </div>
       <div class="ws-tools">
         <button class="ws-btn ws-btn-primary" type="button" data-global-synthesis>${uiIcon("refresh", 13)} Synthèse de cette matière</button>
+        <button class="ws-btn ws-btn-ghost" type="button" data-lumaquiz>${uiIcon("sparkles", 13)} Quiz en direct</button>
         <button class="ws-btn ws-btn-ghost" type="button" data-exam-templates>${uiIcon("clipboard", 13)} Méthodes d'apprentissage${(() => { const n = parseExamTemplates(s.exam_templates).length; return n ? ` · ${n}` : ""; })()}</button>
       </div>
       <p class="ws-tools-hint">Révision globale des cours datés, avec exercices rapides ou flashcards — les méthodes d'apprentissage se choisissent à la création d'un contrôle (le template basique commun se règle dans les paramètres Lumaris).</p>
@@ -1571,6 +1573,7 @@ function renderSubjectDetail() {
     : `<div class="ws-group ws-subj-tool" data-tool-mount="${activeTab}"><div class="ws-tools-hint">Chargement…</div></div>`;
   host.innerHTML = bodyHTML;
   host.querySelector("[data-exam-templates]")?.addEventListener("click", () => openSubjectTemplatesModal(s));
+  host.querySelector("[data-lumaquiz]")?.addEventListener("click", () => openLumaQuizModal({ subject: s, chapters: nonBooks }));
   if (activeTab === "calculator") mountSubjectCalculator(host.querySelector('[data-tool-mount="calculator"]'));
   if (activeTab === "converter") mountSubjectConverter(host.querySelector('[data-tool-mount="converter"]'));
 
@@ -5390,7 +5393,9 @@ function onChapterTool(tool, chapter) {
       minutes: estimateMinutes(chapter, "activities"),
       detail: "Exercices et tests générés à partir du cours.",
       confirmLabel: "Générer les activités",
-      onGo: () => runActivities(lessonId),
+      extra: `<label class="ws-field ws-field-check" style="margin-top:12px"><input type="checkbox" data-instant-only>
+        <span><strong>Correction instantanée</strong> — uniquement des questions sans saisie clavier (QCM, vrai/faux, texte à trous, association…) : réponses, indices et justifications pré-calculés, aucune latence à la correction.</span></label>`,
+      onGo: (el) => runActivities(lessonId, !!el?.querySelector("[data-instant-only]")?.checked),
     });
   }
   if (tool === "run") return openTestSimulation(chapter);
@@ -5710,10 +5715,10 @@ async function runFlashcards(lessonId) {
   } catch (e) { toast(e.message); }
 }
 
-async function runActivities(lessonId) {
+async function runActivities(lessonId, instantOnly = false) {
   toast("Génération des activités… cela peut prendre une minute");
   try {
-    const r = await apiLearning("activities", { lesson_id: lessonId, count: 10 });
+    const r = await apiLearning("activities", { lesson_id: lessonId, count: 10, ...(instantOnly ? { keyboard_input: false } : {}) });
     toast(`${r.count} activités générées (${(r.components || []).join(", ")})`);
     await loadAll();
   } catch (e) { toast(e.message); }

@@ -4036,3 +4036,11 @@ span.ws-subject-icon-lg {
 .ws-rec-presets .ws-btn { padding: 4px 10px; font-size: .74rem; }
 .ws-sg-body { margin-top: 12px; }
 .ws-suggest-item input[type="checkbox"] { accent-color: #8cecff; flex: none; }
+
+/* LumaQuiz creation modal */
+.ws-field-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ws-field-checks { display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 4px 0; }
+.ws-field-check input[type="checkbox"] { accent-color: #8cecff; }
+.lq-result { text-align: center; }
+.lq-code { margin: 14px auto; padding: 12px 28px; border-radius: 14px; background: rgba(140,236,255,.1); border: 1px solid rgba(140,236,255,.3); font: 800 2rem 'DM Mono', ui-monospace, monospace; letter-spacing: .35em; color: #8cecff; display: inline-block; }
+@media (max-width: 560px) { .ws-field-row { grid-template-columns: 1fr; } }
