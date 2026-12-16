@@ -2795,6 +2795,7 @@ function chapterDashboardHTML(chapter) {
               ${chapterActionHTML("session-exercise", "exercise", "S’entraîner", "Exercices avec corrections", "ws-path-exercise")}
               ${chapterActionHTML("session-review", "cards", "Mémoriser", "Flashcards à réviser", "ws-path-review")}
               ${chapterActionHTML("quiz", "quiz", "Se tester", "Quiz et évaluation du cours", "ws-path-quiz")}
+              ${chapterActionHTML("lumaquiz", "sparkle", "Quiz en direct", "LumaQuiz multijoueur — code à 6 chiffres", "ws-path-lumaquiz")}
             </div>
           </section>
         </div>
@@ -5272,6 +5273,10 @@ function onChapterTool(tool, chapter) {
     return Array.isArray(activities) && activities.length
       ? openTestSimulation(chapter)
       : onChapterTool("activities", chapter);
+  }
+  if (tool === "lumaquiz") {
+    const subject = subjectOfChapter(chapter);
+    return subject ? openLumaQuizModal({ subject, chapters: chaptersOf(subject.subject_id).filter((c) => !flagOn(c.is_book)), chapter }) : undefined;
   }
   if (tool === "learn") return openLearnSession(chapter, "guided");
   if (tool === "import") {

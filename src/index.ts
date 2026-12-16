@@ -253,7 +253,12 @@ export default {
     // 🧠 LumaQuiz directory — code à 6 chiffres → compte
     // main-client-worker enregistre chaque quiz créé ; la page publique
     // /lumaquiz interroge lookup pour router le joueur vers le bon worker.
+    // Stockage : Cache API uniquement — aucune persistance (les quiz
+    // expirent de toute façon après 6 h).
     // =========================
+    const lumaquizKey = (code: string) =>
+      new Request(`https://lumaquiz-directory.internal/code/${code}`);
+
     if (url.pathname === "/api/lumaquiz/register" && method === "POST") {
       try {
         const payload: any = await request.json().catch(() => null);
@@ -266,16 +271,10 @@ export default {
             !/^[A-Za-z0-9_-]{1,64}$/.test(username)) {
           return Response.json({ ok: false }, { status: 403, headers: { "Cache-Control": "no-store" } });
         }
-        const db = (env as any).LUMAQUIZ_DB;
-        if (!db) return Response.json({ ok: false, error: "no_db" }, { status: 500 });
-        await db.prepare(
-          "CREATE TABLE IF NOT EXISTS lumaquiz_codes (code TEXT PRIMARY KEY, username TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"
-        ).run();
-        const now = Date.now();
-        await db.prepare(
-          "INSERT INTO lumaquiz_codes (code, username, created_at, expires_at) VALUES (?, ?, ?, ?) " +
-          "ON CONFLICT(code) DO UPDATE SET username = excluded.username, created_at = excluded.created_at, expires_at = excluded.expires_at"
-        ).bind(code, username, now, now + ttl * 1000).run();
+        const record = { username, expires_at: Date.now() + ttl * 1000 };
+        await caches.default.put(lumaquizKey(code), new Response(JSON.stringify(record), {
+          headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${ttl}` },
+        }));
         return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
       } catch {
         return Response.json({ ok: false }, { status: 500, headers: { "Cache-Control": "no-store" } });
@@ -288,16 +287,13 @@ export default {
         if (!/^\d{6}$/.test(code)) {
           return Response.json({ found: false }, { status: 404, headers: { "Cache-Control": "no-store" } });
         }
-        const db = (env as any).LUMAQUIZ_DB;
-        if (!db) return Response.json({ found: false }, { status: 404, headers: { "Cache-Control": "no-store" } });
-        const row = await db.prepare(
-          "SELECT username FROM lumaquiz_codes WHERE code = ? AND expires_at > ?"
-        ).bind(code, Date.now()).first();
-        if (!row?.username) {
+        const hit = await caches.default.match(lumaquizKey(code));
+        const record: any = hit ? await hit.json().catch(() => null) : null;
+        if (!record?.username || (record.expires_at && record.expires_at <= Date.now())) {
           return Response.json({ found: false }, { status: 404, headers: { "Cache-Control": "no-store" } });
         }
         return Response.json(
-          { found: true, username: row.username },
+          { found: true, username: record.username },
           { headers: { "Cache-Control": "no-store" } }
         );
       } catch {
