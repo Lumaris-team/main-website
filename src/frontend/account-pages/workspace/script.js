@@ -196,7 +196,9 @@ const TASK_VIEWS = {
   all: { tables: ["tasks", "events", "repeat_tasks", "repeat_events"], title: "Toutes", empty: ["Rien ici", "Créez votre première tâche ou événement."] },
   recurring: { tables: ["repeat_tasks", "repeat_events"], title: "Récurrentes", empty: ["Aucun élément récurrent", "Les tâches et événements récurrents apparaîtront ici."] },
   events: { tables: ["events", "repeat_events"], title: "Événements", empty: ["Aucun événement", "Les événements apparaîtront ici."] },
-  afterclass: { tables: ["tasks", "events", "repeat_tasks", "repeat_events"], title: "Après-cours", filter: (row) => Number(row.after_class), empty: ["Rien à faire après le cours", "Cochez « Après le cours » sur une tâche pour la retrouver ici."] },
+  // Après-cours = tâches marquées « après le cours » + toutes les tâches
+  // prévues aujourd'hui (miroir de la vue iOS) — jamais triées par jour.
+  afterclass: { tables: ["tasks", "events", "repeat_tasks", "repeat_events"], title: "Après-cours", filter: (row, table) => Number(row.after_class) || rowOccursOn(row, table || "", dayKeyOf(new Date())), empty: ["Rien à faire après le cours", "Les tâches marquées « Après le cours » et celles prévues aujourd'hui sont regroupées ici."] },
   trash: { tables: ["trash_tasks", "trash_events"], title: "Corbeille", empty: ["Corbeille vide", "Les éléments supprimés arrivent ici."] },
 };
 const SUBJECT_VIEWS = ["subjects", "subject", "subject-trash", "chapter"];
@@ -872,7 +874,10 @@ function compareItems(a, b) {
 
 // Generic grouper used by renderTaskGroups: returns ordered [{key,label,color,items}].
 function groupItems(rows, view) {
-  const mode = state.groupBy;
+  // « Après-cours » n'est jamais regroupé par échéance (retard / aujourd'hui
+  // / cette semaine…) — c'est une file « à faire après les cours », triée
+  // simplement. Les regroupements par attribut choisis restent possibles.
+  const mode = view === "afterclass" && state.groupBy === "due" ? "none" : state.groupBy;
   const groups = new Map();
   const push = (key, label, color, item) => {
     if (!groups.has(key)) groups.set(key, { key, label, color: color || "", items: [] });
@@ -1896,7 +1901,7 @@ function rowsForView() {
     for (const row of state.tables[t] || []) {
       if (hiddenSubs.has(Number(row.task_id))) continue;
       if (!matchesQText(row.title, row.text_body, row.subject_id ? subjectName(row.subject_id) : "", row.path, row.comments)) continue;
-      if (view.filter && !view.filter(row)) continue;
+      if (view.filter && !view.filter(row, t)) continue;
       if (!attrFilterMatch(row)) continue;
       if (!durMatch(row)) continue;
       if (state.dayFilter && state.view === "recurring" && !rowOccursOn(row, t, state.dayFilter)) continue;
@@ -1936,7 +1941,7 @@ function renderDayAgenda() {
     for (const row of state.tables[t] || []) {
       if (hiddenSubs.has(Number(row.task_id))) continue;
       if (!matchesQText(row.title, row.text_body, row.subject_id ? subjectName(row.subject_id) : "", row.path, row.comments)) continue;
-      if (TASK_VIEWS[state.view].filter && !TASK_VIEWS[state.view].filter(row)) continue;
+      if (TASK_VIEWS[state.view].filter && !TASK_VIEWS[state.view].filter(row, t)) continue;
       if (!attrFilterMatch(row)) continue;
       if (!durMatch(row)) continue;
       const keys = occurrenceDaysInWindow(row, t, winStart, winEnd);
@@ -1983,7 +1988,7 @@ function renderDayAgenda() {
 
 function renderTaskGroups() {
   const groupsEl = $("#taskGroups");
-  if (state.dayFilter && !["trash", "recurring"].includes(state.view)) return renderDayAgenda();
+  if (state.dayFilter && !["trash", "recurring", "afterclass"].includes(state.view)) return renderDayAgenda();
   const rows = rowsForView();
   if (!rows.length) {
     const [t, s] = TASK_VIEWS[state.view].empty;
@@ -5734,7 +5739,7 @@ function bindUI() {
   $("#sectionTabs").addEventListener("click", (e) => {
     const btn = e.target.closest(".ws-seg");
     if (!btn) return;
-    state.view = btn.dataset.section === "subjects" ? "subjects" : btn.dataset.section === "timetable" ? "timetable" : btn.dataset.section === "notes" ? "notes" : "all";
+    state.view = btn.dataset.section === "subjects" ? "subjects" : btn.dataset.section === "timetable" ? "timetable" : btn.dataset.section === "notes" ? "notes" : "afterclass";
     if (btn.dataset.section === "subjects") state.subjectsView = "all";
     state.currentSubject = null;
     state.currentChapter = null;
