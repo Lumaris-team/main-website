@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="fr" data-auth-pending>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#080912">
+    <title>Compte - Lumaris-Team Dashboard</title>
+    <meta name="description" content="Gérez votre profil, votre mot de passe et vos notifications.">
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <script type="module" src="/account-pages/init-auth.js"></script>
+    <script type="module" src="/lib/settings.js"></script>
+    <link rel="stylesheet" href="/styles/sidebar.css">
+    <link rel="stylesheet" href="/styles/block.css">
+    <link rel="stylesheet" href="/pages/account/style.css">
+    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261215-account"></script>
+  </head>
+  <body>
+    <site-navbar site="client-worker" current="account"></site-navbar>
+
+    <main class="account-main">
+      <div class="account-hero bento-block">
+        <span class="block-eyebrow">Compte</span>
+        <h1>Votre compte</h1>
+        <p>Profil, mot de passe et notifications. Les réglages de l'application restent dans Paramètres.</p>
+      </div>
+
+      <section class="account-card bento-block" aria-labelledby="profileTitle">
+        <h2 id="profileTitle">Profil</h2>
+        <form id="profileForm" class="account-form" autocomplete="off">
+          <label class="account-field">
+            <span>Prénom</span>
+            <input class="account-input" id="firstName" name="first_name" maxlength="60" type="text">
+          </label>
+          <label class="account-field">
+            <span>Nom</span>
+            <input class="account-input" id="lastName" name="last_name" maxlength="60" type="text">
+          </label>
+          <div class="account-actions">
+            <button class="button primary" type="submit" id="profileSave">Enregistrer</button>
+            <span class="account-status" id="profileStatus" role="status"></span>
+          </div>
+        </form>
+      </section>
+
+      <section class="account-card bento-block" aria-labelledby="passwordTitle">
+        <h2 id="passwordTitle">Mot de passe</h2>
+        <p class="account-hint">Minimum 8 caractères. Le nouveau mot de passe remplace celui utilisé pour la connexion.</p>
+        <form id="passwordForm" class="account-form" autocomplete="off">
+          <label class="account-field">
+            <span>Mot de passe actuel</span>
+            <input class="account-input" id="currentPassword" name="current" type="password" autocomplete="current-password" required>
+          </label>
+          <label class="account-field">
+            <span>Nouveau mot de passe</span>
+            <input class="account-input" id="newPassword" name="next" type="password" minlength="8" autocomplete="new-password" required>
+          </label>
+          <label class="account-field">
+            <span>Confirmer le nouveau mot de passe</span>
+            <input class="account-input" id="confirmPassword" type="password" minlength="8" autocomplete="new-password" required>
+          </label>
+          <div class="account-actions">
+            <button class="button primary" type="submit" id="passwordSave">Changer le mot de passe</button>
+            <span class="account-status" id="passwordStatus" role="status"></span>
+          </div>
+        </form>
+      </section>
+
+      <section class="account-card bento-block" aria-labelledby="notifTitle">
+        <div class="account-card-head">
+          <h2 id="notifTitle">Notifications <span class="account-badge" id="notifUnread" hidden></span></h2>
+          <button class="button secondary" type="button" id="notifReadAll">Tout marquer comme lu</button>
+        </div>
+        <ul class="account-notifs" id="notifList"></ul>
+        <p class="account-empty" id="notifEmpty" hidden>Aucune notification.</p>
+        <span class="account-status" id="notifStatus" role="status"></span>
+      </section>
+    </main>
+
+    <script type="module" src="/pages/account/script.js"></script>
+  </body>
+</html>

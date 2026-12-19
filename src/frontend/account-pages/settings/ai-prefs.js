@@ -1,8 +1,9 @@
-// Workspace settings — AI provider priorities per context.
-// Each context (lesson / revision / exercise / assistant) stores an ordered
-// provider plan in workspace_prefs ("ai.<context>"):
+// Préférences IA — ordre des providers par contexte.
+// Chaque contexte (lesson / revision / exercise / assistant) stocke un plan
+// ordonné dans workspace_prefs « ai.<contexte> » :
 //   { providers: [{ provider, model, use_search, halt_on_error, enabled }] }
-// Model catalogs are fetched live from /api/settings/ai-models?provider=…
+// Les modèles viennent du catalogue live de la clé du compte
+// (/api/settings/ai-models?provider=…) : aucune liste n'est codée en dur.
 
 import { authedFetch } from "/lib/auth.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
@@ -14,40 +15,28 @@ const CONTEXTS = [
   { key: "assistant", label: "Assistant", hint: "Questions/réponses, assistant de chapitre" },
 ];
 
+const PROVIDERS = ["gemini", "groq", "workers"];
 const PROVIDER_LABELS = { gemini: "Gemini", groq: "Groq", workers: "Workers AI" };
 
-// Sensible defaults — used until the user saves a plan for the context.
-const DEFAULT_PLANS = {
-  lesson: [
-    { provider: "gemini", model: "gemini-2.5-flash", use_search: true, halt_on_error: false, enabled: true },
-    { provider: "groq", model: "llama-3.3-70b-versatile", use_search: false, halt_on_error: false, enabled: true },
-    { provider: "workers", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fastest", use_search: false, halt_on_error: false, enabled: true },
-  ],
-  revision: [
-    { provider: "groq", model: "llama-3.1-8b-instant", use_search: false, halt_on_error: false, enabled: true },
-    { provider: "gemini", model: "gemini-2.5-flash-lite", use_search: true, halt_on_error: false, enabled: true },
-    { provider: "workers", model: "@cf/meta/llama-3.2-3b-instruct", use_search: false, halt_on_error: false, enabled: true },
-  ],
-  exercise: [
-    { provider: "gemini", model: "gemini-2.5-flash", use_search: true, halt_on_error: false, enabled: true },
-    { provider: "workers", model: "@cf/qwen/qwen2.5-coder-32b-instruct", use_search: false, halt_on_error: false, enabled: true },
-    { provider: "groq", model: "openai/gpt-oss-120b", use_search: false, halt_on_error: false, enabled: true },
-  ],
-  assistant: [
-    { provider: "gemini", model: "gemini-2.5-flash-lite", use_search: true, halt_on_error: false, enabled: true },
-    { provider: "groq", model: "llama-3.3-70b-versatile", use_search: false, halt_on_error: false, enabled: true },
-    { provider: "workers", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fastest", use_search: false, halt_on_error: false, enabled: true },
-  ],
+const state = {
+  catalogs: {},            // provider → modèles live (tableau vide si indisponible)
+  plans: {},               // contexte → plan de travail (providers[]), null = défauts
+  customized: new Set(),   // contextes ayant un plan enregistré
+  status: {},              // contexte → { text, error }
+  busy: new Set(),         // contextes en cours de sauvegarde / réinitialisation
 };
 
-const catalogs = {};   // provider → { blurb, models: [{id,label,description,cost,quality}] }
-const savedPlans = {}; // context → plan|null (null = using defaults)
+let root = null;
+let initialized = false;
+
+const label = (provider) => PROVIDER_LABELS[provider] || provider;
+const modelsOf = (provider) => state.catalogs[provider] ?? [];
 
 function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
 }
 
 async function api(path, options = {}) {
@@ -58,218 +47,341 @@ async function api(path, options = {}) {
   return data;
 }
 
+// Défaut tant qu'aucun plan n'est enregistré : chaque provider disposant d'un
+// catalogue, avec son premier modèle live.
+function defaultProviders() {
+  return PROVIDERS
+    .filter((p) => modelsOf(p).length)
+    .map((p) => ({ provider: p, model: modelsOf(p)[0].id, use_search: p === "gemini", halt_on_error: false, enabled: true }));
+}
+
+function planOf(ctxKey) {
+  state.plans[ctxKey] ??= defaultProviders();
+  return state.plans[ctxKey];
+}
+
+// Un modèle est valide s'il est renseigné et, quand le catalogue est connu,
+// présent dans celui-ci.
+function isAvailable(entry) {
+  if (!entry.model) return false;
+  const models = modelsOf(entry.provider);
+  return !models.length || models.some((m) => m.id === entry.model);
+}
+
 async function loadCatalogs() {
-  await Promise.all(["gemini", "groq", "workers"].map(async (p) => {
+  await Promise.all(PROVIDERS.map(async (p) => {
     try {
-      catalogs[p] = await api(`/api/settings/ai-models?provider=${p}`);
+      const data = await api(`/api/settings/ai-models?provider=${p}`);
+      state.catalogs[p] = Array.isArray(data?.models) ? data.models : [];
     } catch {
-      catalogs[p] = { ok: false, models: [], blurb: "" };
+      state.catalogs[p] = [];
     }
   }));
 }
 
 async function loadPlans() {
-  try {
-    const data = await api("/api/settings/workspace", { method: "GET" });
-    for (const ctx of CONTEXTS) {
-      const entry = data?.prefs?.[`ai.${ctx.key}`];
-      const plan = entry?.value;
-      savedPlans[ctx.key] = plan?.providers?.length ? plan : null;
+  const data = await api("/api/settings/workspace", { method: "GET" });
+  for (const ctx of CONTEXTS) {
+    const providers = data?.prefs?.[`ai.${ctx.key}`]?.value?.providers;
+    if (Array.isArray(providers) && providers.length) {
+      state.plans[ctx.key] = providers.map((e) => ({ ...e }));
+      state.customized.add(ctx.key);
     }
-  } catch {
-    for (const ctx of CONTEXTS) savedPlans[ctx.key] = null;
   }
 }
 
-// Working plan per context — the SAME object is mutated by the UI and sent
-// on save, so edits are never lost between renders.
-function currentPlan(ctxKey) {
-  if (!savedPlans[ctxKey]) {
-    savedPlans[ctxKey] = { providers: JSON.parse(JSON.stringify(DEFAULT_PLANS[ctxKey])) };
-  }
-  return savedPlans[ctxKey];
+// ---------- Rendu ----------
+
+function iconButton({ action, title, icon: iconName, dir, danger = false, disabled = false }) {
+  const btn = el("button", `aip-icon-btn${danger ? " is-danger" : ""}`);
+  btn.type = "button";
+  btn.dataset.action = action;
+  if (dir) btn.dataset.dir = dir;
+  btn.title = title;
+  btn.setAttribute("aria-label", title);
+  btn.innerHTML = uiIcon(iconName, 14);
+  btn.disabled = disabled;
+  return btn;
 }
 
-function providerRow(ctxKey, entry, index, plan) {
-  const row = el("div", "aip-row");
-  row.dataset.index = String(index);
+function buildRow(entry, index, plan, busy) {
+  const li = el("li", "aip-row");
+  li.dataset.index = String(index);
 
-  const head = el("div", "aip-row-head");
-  const pos = el("span", "aip-pos", `${index + 1}.`);
-  const name = el("span", "aip-name", PROVIDER_LABELS[entry.provider] || entry.provider);
-  head.append(pos, name);
+  const pos = el("span", "aip-pos", String(index + 1));
+  pos.setAttribute("aria-hidden", "true");
 
-  const nav = el("span", "aip-nav");
-  const up = el("button", "aip-move", ""); up.type = "button"; up.title = "Monter"; up.innerHTML = uiIcon("chevron-up", 13);
-  const down = el("button", "aip-move", ""); down.type = "button"; down.title = "Descendre"; down.innerHTML = uiIcon("chevron-down", 13);
-  up.disabled = index === 0;
-  down.disabled = index === plan.providers.length - 1;
-  up.addEventListener("click", () => { moveProvider(ctxKey, index, -1); });
-  down.addEventListener("click", () => { moveProvider(ctxKey, index, 1); });
-  nav.append(up, down);
-  head.append(nav);
-  row.append(head);
+  const main = el("div", "aip-main");
+  main.append(el("span", "aip-name", label(entry.provider)));
 
-  const body = el("div", "aip-row-body");
-
-  // Model select
-  const cat = catalogs[entry.provider] || { models: [] };
+  // Modèle : uniquement ceux du catalogue live.
+  const models = modelsOf(entry.provider);
   const select = el("select", "field-input aip-model");
-  const known = new Set(cat.models.map((m) => m.id));
-  if (entry.model && !known.has(entry.model)) {
-    const opt = el("option", "", entry.model);
-    opt.value = entry.model;
-    select.append(opt);
-  }
-  for (const m of cat.models) {
-    const opt = el("option", "", `${m.label}${m.cost ? ` · ${m.cost}` : ""}`);
-    opt.value = m.id;
-    opt.title = [m.description, m.quality ? `Qualité : ${m.quality}` : ""].filter(Boolean).join(" — ");
-    select.append(opt);
+  select.dataset.field = "model";
+  select.setAttribute("aria-label", `Modèle ${label(entry.provider)}`);
+  select.disabled = busy;
+  if (!models.length) {
+    select.append(new Option("Catalogue indisponible", ""));
+    select.disabled = true;
+  } else {
+    if (entry.model && !models.some((m) => m.id === entry.model)) {
+      const stale = new Option(`${entry.model} — indisponible`, entry.model);
+      stale.title = "Ce modèle n'est plus proposé. Choisissez-en un autre.";
+      select.append(stale);
+    }
+    for (const m of models) {
+      const opt = new Option(`${m.label || m.id}${m.cost ? ` · ${m.cost}` : ""}`, m.id);
+      opt.title = [m.description, m.quality ? `Qualité : ${m.quality}` : ""].filter(Boolean).join(" — ");
+      select.append(opt);
+    }
   }
   select.value = entry.model || "";
-  select.addEventListener("change", () => { entry.model = select.value; });
-  body.append(select);
 
-  // Toggles
   const flags = el("div", "aip-flags");
-  const mkFlag = (label, key, title) => {
+  const flag = (text, field, checked, title) => {
     const lab = el("label", "aip-flag");
-    const cb = el("input");
-    cb.type = "checkbox";
-    cb.checked = !!entry[key];
-    cb.title = title;
-    cb.addEventListener("change", () => { entry[key] = cb.checked; });
-    lab.append(cb, el("span", "", label));
+    lab.title = title;
+    const input = el("input");
+    input.type = "checkbox";
+    input.dataset.field = field;
+    input.checked = checked;
+    input.disabled = busy;
+    lab.append(input, el("span", "", text));
     return lab;
   };
   flags.append(
-    mkFlag("AI Search", "use_search", "Injecter du contexte AI Search avant l'appel"),
-    mkFlag("Bloquer si échec", "halt_on_error", "Si ce provider échoue, ne pas essayer les suivants"),
-    mkFlag("Désactivé", "_disabled", "Ignorer ce provider pour ce contexte"),
+    flag("AI Search", "use_search", !!entry.use_search, "Injecter du contexte AI Search avant l'appel"),
+    flag("Bloquer si échec", "halt_on_error", !!entry.halt_on_error, "Si ce provider échoue, ne pas essayer les suivants"),
+    flag("Désactivé", "disabled", entry.enabled === false, "Ignorer ce provider pour ce contexte"),
   );
-  // _disabled maps to enabled=false
-  flags.lastChild.querySelector("input").addEventListener("change", (e) => {
-    entry.enabled = !e.target.checked;
-    e.target.checked = !entry.enabled;
-  });
-  const enabledFlag = flags.lastChild.querySelector("input");
-  enabledFlag.checked = entry.enabled === false;
-  body.append(flags);
+  main.append(select, flags);
 
-  const remove = el("button", "aip-remove", "");
-  remove.innerHTML = uiIcon("x", 12);
-  remove.type = "button";
-  remove.title = "Retirer ce provider";
-  remove.addEventListener("click", () => {
-    plan.providers.splice(index, 1);
-    renderContext(ctxKey);
-  });
-  body.append(remove);
+  const tools = el("div", "aip-tools");
+  const name = label(entry.provider);
+  tools.append(
+    iconButton({ action: "move", dir: "-1", title: `Monter ${name}`, icon: "chevron-up", disabled: busy || index === 0 }),
+    iconButton({ action: "move", dir: "1", title: `Descendre ${name}`, icon: "chevron-down", disabled: busy || index === plan.length - 1 }),
+    iconButton({ action: "remove", title: `Retirer ${name}`, icon: "x", danger: true, disabled: busy }),
+  );
 
-  row.append(body);
-  return row;
+  li.append(pos, main, tools);
+  return li;
 }
 
-function moveProvider(ctxKey, index, dir) {
-  const plan = currentPlan(ctxKey);
-  const j = index + dir;
-  if (j < 0 || j >= plan.providers.length) return;
-  [plan.providers[index], plan.providers[j]] = [plan.providers[j], plan.providers[index]];
-  savedPlans[ctxKey] = plan;
-  renderContext(ctxKey);
-}
+function buildCard(ctx) {
+  const busy = state.busy.has(ctx.key);
+  const plan = planOf(ctx.key);
+  const custom = state.customized.has(ctx.key);
 
-function renderContext(ctxKey) {
-  const card = document.getElementById(`aip-${ctxKey}`);
-  if (!card) return;
-  const plan = currentPlan(ctxKey);
-  const list = card.querySelector(".aip-list");
-  list.innerHTML = "";
-  plan.providers.forEach((entry, i) => list.append(providerRow(ctxKey, entry, i, plan)));
+  const card = el("article", "settings-panel bento-block aip-card");
+  card.dataset.ctx = ctx.key;
 
-  // Add-provider buttons for providers not yet in the plan
-  const addWrap = card.querySelector(".aip-add");
-  addWrap.innerHTML = "";
-  for (const p of ["gemini", "groq", "workers"]) {
-    if (plan.providers.some((e) => e.provider === p)) continue;
-    const btn = el("button", "button secondary aip-add-btn", `+ ${PROVIDER_LABELS[p]}`);
+  const head = el("header", "aip-card-head");
+  head.append(
+    el("h4", "aip-card-title", ctx.label),
+    el("span", `aip-badge${custom ? " is-custom" : ""}`, custom ? "Personnalisé" : "Par défaut"),
+    el("p", "aip-card-hint", ctx.hint),
+  );
+
+  const list = el("ol", "aip-list");
+  list.setAttribute("aria-label", `Ordre des providers — ${ctx.label}`);
+  plan.forEach((entry, i) => list.append(buildRow(entry, i, plan, busy)));
+  if (!plan.length) list.append(el("li", "aip-empty", "Aucun provider disponible pour ce compte."));
+
+  const add = el("div", "aip-add");
+  for (const p of PROVIDERS) {
+    if (plan.some((e) => e.provider === p) || !modelsOf(p).length) continue;
+    const btn = el("button", "button secondary aip-add-btn", `+ ${label(p)}`);
     btn.type = "button";
-    btn.addEventListener("click", () => {
-      const cat = catalogs[p] || {};
-      const first = cat.models?.[0]?.id || DEFAULT_PLANS[ctxKey].find((d) => d.provider === p)?.model || "";
-      plan.providers.push({ provider: p, model: first, use_search: false, halt_on_error: false, enabled: true });
-      savedPlans[ctxKey] = plan;
-      renderContext(ctxKey);
-    });
-    addWrap.append(btn);
+    btn.dataset.action = "add";
+    btn.dataset.provider = p;
+    btn.disabled = busy;
+    add.append(btn);
+  }
+
+  const foot = el("div", "aip-foot");
+  const save = el("button", "button primary", busy ? "Enregistrement…" : "Enregistrer");
+  save.type = "button";
+  save.dataset.action = "save";
+  save.disabled = busy;
+  const reset = el("button", "button secondary", "Réinitialiser");
+  reset.type = "button";
+  reset.dataset.action = "reset";
+  reset.disabled = busy || !custom;
+  const st = state.status[ctx.key];
+  const status = el("span", `aip-status${st?.error ? " is-error" : ""}`, st?.text || "");
+  status.setAttribute("role", "status");
+  foot.append(save, reset, status);
+
+  card.append(head, list, add, foot);
+  return card;
+}
+
+function renderCard(ctxKey) {
+  const ctx = CONTEXTS.find((c) => c.key === ctxKey);
+  const current = root?.querySelector(`[data-ctx="${ctxKey}"]`);
+  if (!ctx || !current) return;
+  const next = buildCard(ctx);
+  current.replaceWith(next);
+  return next;
+}
+
+function setStatus(ctxKey, text, error = false) {
+  state.status[ctxKey] = { text, error };
+  const node = root?.querySelector(`[data-ctx="${ctxKey}"] .aip-status`);
+  if (node) {
+    node.textContent = text;
+    node.classList.toggle("is-error", error);
   }
 }
 
 function renderAll() {
-  const root = document.getElementById("aiPrefsRoot");
-  if (!root) return;
-  root.innerHTML = "";
-  for (const ctx of CONTEXTS) {
-    const card = el("article", "settings-panel bento-block aip-card");
-    card.id = `aip-${ctx.key}`;
-    const head = el("div", "aip-card-head");
-    head.append(el("h3", "aip-card-title", ctx.label), el("span", "aip-card-hint", ctx.hint));
-    card.append(head);
-    card.append(el("div", "aip-list"));
-    const addWrap = el("div", "aip-add");
-    card.append(addWrap);
-    const foot = el("div", "aip-foot");
-    const saveBtn = el("button", "button primary", "Enregistrer");
-    saveBtn.type = "button";
-    saveBtn.addEventListener("click", async () => {
-      saveBtn.disabled = true;
-      saveBtn.textContent = "Enregistrement…";
-      try {
-        const plan = currentPlan(ctx.key);
-        await api("/api/settings/workspace", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ setting: `ai.${ctx.key}`, value: plan }),
-        });
-        savedPlans[ctx.key] = plan;
-        saveBtn.textContent = "Enregistré";
-      } catch (e) {
-        saveBtn.textContent = `Échec : ${e?.message || e}`;
-      }
-      setTimeout(() => { saveBtn.disabled = false; saveBtn.textContent = "Enregistrer"; }, 1800);
-    });
-    const resetBtn = el("button", "button secondary", "Réinitialiser");
-    resetBtn.type = "button";
-    resetBtn.addEventListener("click", async () => {
-      resetBtn.disabled = true;
-      try {
-        await api("/api/settings/workspace", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ setting: `ai.${ctx.key}` }),
-        });
-        savedPlans[ctx.key] = null;
-        renderContext(ctx.key);
-      } catch { /* keep current */ }
-      resetBtn.disabled = false;
-    });
-    const status = el("span", "aip-status");
-    foot.append(saveBtn, resetBtn, status);
-    card.append(foot);
-    root.append(card);
+  root.replaceChildren(...CONTEXTS.map(buildCard));
+}
+
+function renderError(message) {
+  root.replaceChildren(el("p", "state-msg", `Impossible de charger les préférences IA : ${message}`));
+}
+
+// ---------- Actions ----------
+
+// Après un re-rendu de carte, rend le focus au contrôle équivalent (repli : Enregistrer).
+function refocus(ctxKey, selector) {
+  const card = renderCard(ctxKey);
+  const target = card?.querySelector(`${selector}:not([disabled])`) || card?.querySelector('[data-action="save"]');
+  target?.focus();
+}
+
+function editEntry(ctxKey, index, mutate) {
+  const entry = planOf(ctxKey)[index];
+  if (!entry) return;
+  mutate(entry);
+  setStatus(ctxKey, "");
+}
+
+async function save(ctxKey) {
+  const ctx = CONTEXTS.find((c) => c.key === ctxKey);
+  const plan = planOf(ctxKey);
+  if (!plan.length) return setStatus(ctxKey, "Ajoutez au moins un provider.", true);
+  const bad = plan.find((e) => !isAvailable(e));
+  if (bad) {
+    return setStatus(ctxKey, `Modèle indisponible pour ${label(bad.provider)} — choisissez-en un autre.`, true);
   }
-  for (const ctx of CONTEXTS) renderContext(ctx.key);
+
+  state.busy.add(ctxKey);
+  setStatus(ctxKey, "");
+  renderCard(ctxKey);
+  try {
+    const providers = plan.map((e) => ({
+      provider: e.provider,
+      model: e.model,
+      use_search: !!e.use_search,
+      halt_on_error: !!e.halt_on_error,
+      enabled: e.enabled !== false,
+    }));
+    await api("/api/settings/workspace", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ setting: `ai.${ctx.key}`, value: { providers } }),
+    });
+    state.customized.add(ctxKey);
+    state.status[ctxKey] = { text: "Enregistré", error: false };
+  } catch (e) {
+    state.status[ctxKey] = { text: `Échec : ${e?.message || e}`, error: true };
+  } finally {
+    state.busy.delete(ctxKey);
+    refocus(ctxKey, "save");
+  }
+}
+
+async function reset(ctxKey) {
+  state.busy.add(ctxKey);
+  renderCard(ctxKey);
+  try {
+    await api("/api/settings/workspace", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ setting: `ai.${ctxKey}` }),
+    });
+    state.plans[ctxKey] = null;
+    state.customized.delete(ctxKey);
+    state.status[ctxKey] = { text: "Réinitialisé aux défauts", error: false };
+  } catch (e) {
+    state.status[ctxKey] = { text: `Échec : ${e?.message || e}`, error: true };
+  } finally {
+    state.busy.delete(ctxKey);
+    refocus(ctxKey, "reset");
+  }
+}
+
+function onClick(event) {
+  const btn = event.target.closest("[data-action]");
+  if (!btn || !root.contains(btn)) return;
+  const ctxKey = btn.closest("[data-ctx]")?.dataset.ctx;
+  if (!ctxKey || btn.disabled) return;
+  const index = Number(btn.closest("[data-index]")?.dataset.index);
+
+  switch (btn.dataset.action) {
+    case "move": {
+      const plan = planOf(ctxKey);
+      const j = index + Number(btn.dataset.dir);
+      if (j < 0 || j >= plan.length) return;
+      [plan[index], plan[j]] = [plan[j], plan[index]];
+      refocus(ctxKey, `[data-action="move"][data-dir="${btn.dataset.dir}"]`);
+      break;
+    }
+    case "remove":
+      planOf(ctxKey).splice(index, 1);
+      refocus(ctxKey, '[data-action="add"]');
+      break;
+    case "add": {
+      const provider = btn.dataset.provider;
+      const first = modelsOf(provider)[0];
+      if (!first) return;
+      planOf(ctxKey).push({ provider, model: first.id, use_search: false, halt_on_error: false, enabled: true });
+      refocus(ctxKey, `[data-action="add"][data-provider="${provider}"]`);
+      break;
+    }
+    case "save":
+      save(ctxKey);
+      break;
+    case "reset":
+      reset(ctxKey);
+      break;
+  }
+}
+
+function onChange(event) {
+  const input = event.target;
+  const field = input.dataset.field;
+  if (!field) return;
+  const ctxKey = input.closest("[data-ctx]")?.dataset.ctx;
+  const index = Number(input.closest("[data-index]")?.dataset.index);
+  if (!ctxKey) return;
+
+  if (field === "model") {
+    editEntry(ctxKey, index, (e) => { e.model = input.value; });
+  } else if (field === "disabled") {
+    editEntry(ctxKey, index, (e) => { e.enabled = !input.checked; });
+  } else {
+    editEntry(ctxKey, index, (e) => { e[field] = input.checked; });
+  }
 }
 
 export async function initAiPrefs() {
-  const root = document.getElementById("aiPrefsRoot");
+  root = document.getElementById("aiPrefsRoot");
   if (!root) return;
+  if (!initialized) {
+    initialized = true;
+    root.addEventListener("click", onClick);
+    root.addEventListener("change", onChange);
+  }
+  root.replaceChildren(el("p", "state-msg", "Chargement des modèles…"));
   try {
-    await Promise.all([loadCatalogs(), loadPlans()]);
+    await loadCatalogs();
+    await loadPlans();
     renderAll();
   } catch (e) {
-    root.innerHTML = "";
-    root.append(el("p", "state-msg", `Impossible de charger les préférences IA : ${e?.message || e}`));
+    renderError(e?.message || String(e));
   }
 }

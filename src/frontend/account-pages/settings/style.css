@@ -1280,42 +1280,57 @@ body {
 }
 .ws-subhead:first-of-type { margin-top: 8px; }
 
-.aip-card { padding: 16px 18px; margin-bottom: 14px; }
-.aip-card-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
-.aip-card-title { margin: 0; font-size: 1rem; font-weight: 700; }
-.aip-card-hint { font-size: .78rem; opacity: .6; }
-.aip-list { display: flex; flex-direction: column; gap: 8px; }
+.aip-card { padding: 18px 20px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 12px; }
+.aip-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.aip-card-title { margin: 0; font-size: 1rem; font-weight: 700; color: var(--settings-text); }
+.aip-card-hint { flex-basis: 100%; margin: 0; font-size: .8rem; color: var(--settings-muted); }
+.aip-badge {
+  font-size: .7rem; font-weight: 600; letter-spacing: .02em;
+  padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--settings-input-border); color: var(--settings-muted);
+}
+.aip-badge.is-custom { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-soft); }
+
+.aip-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.aip-empty { font-size: .85rem; color: var(--settings-muted); padding: 8px 0; }
 .aip-row {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px 14px; border-radius: 12px;
+  border: 1px solid var(--settings-input-border); background: var(--settings-input);
+}
+.aip-pos {
+  flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: .75rem; font-weight: 700; color: var(--settings-text);
   border: 1px solid var(--settings-input-border);
-  border-radius: 12px;
-  padding: 10px 12px;
-  background: var(--settings-input);
 }
-.aip-row-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.aip-pos { font-weight: 700; color: var(--settings-text); opacity: .7; min-width: 22px; }
-.aip-name { font-weight: 700; font-size: .9rem; }
-.aip-nav { margin-left: auto; display: flex; gap: 4px; }
-.aip-move {
-  width: 26px; height: 26px; border-radius: 8px;
-  border: 1px solid var(--settings-input-border);
-  background: transparent; color: var(--settings-text);
-  cursor: pointer; font-size: .8rem; line-height: 1;
+.aip-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.aip-name { font-weight: 700; font-size: .9rem; color: var(--settings-text); }
+.aip-model { width: 100%; }
+.aip-flags { display: flex; gap: 6px 14px; flex-wrap: wrap; }
+.aip-flag {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: .78rem; color: var(--settings-muted); cursor: pointer; white-space: nowrap;
 }
-.aip-move:disabled { opacity: .3; cursor: default; }
-.aip-move:hover:not(:disabled) { background: rgba(140,236,255,.12); }
-.aip-row-body { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.aip-model { flex: 1 1 220px; min-width: 180px; }
-.aip-flags { display: flex; gap: 12px; flex-wrap: wrap; }
-.aip-flag { display: inline-flex; align-items: center; gap: 5px; font-size: .78rem; cursor: pointer; white-space: nowrap; }
-.aip-remove {
-  border: none; background: transparent; color: #fb7185;
-  cursor: pointer; font-size: .9rem; padding: 4px 6px; border-radius: 8px;
+.aip-flag input { margin: 0; accent-color: var(--accent); }
+
+.aip-tools { display: flex; gap: 4px; flex: 0 0 auto; }
+.aip-icon-btn {
+  width: 30px; height: 30px; border-radius: 8px;
+  display: grid; place-items: center; cursor: pointer;
+  border: 1px solid transparent; background: transparent; color: var(--settings-text);
 }
-.aip-remove:hover { background: rgba(251,113,133,.12); }
-.aip-add { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.aip-icon-btn:hover:not(:disabled) { background: var(--accent-soft); }
+.aip-icon-btn.is-danger:hover:not(:disabled) { background: rgba(251,113,133,.12); color: var(--danger); }
+.aip-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.aip-icon-btn:disabled { opacity: .3; cursor: default; }
+
+.aip-add { display: flex; gap: 8px; flex-wrap: wrap; }
 .aip-add-btn { font-size: .78rem; padding: 6px 12px; }
-.aip-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-.aip-status { font-size: .78rem; opacity: .7; }
+.aip-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
+.aip-status { font-size: .78rem; color: var(--settings-muted); }
+.aip-status:empty { display: none; }
+.aip-status.is-error { color: var(--danger); }
 
 /* Tokens providers (section IA) */
 .cred-grid { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 560px; }

@@ -166,11 +166,40 @@
       </div>
       <ol class="pipeline-track">
         <li class="reveal"><span>01</span><strong>workers.dev bloqué</strong><p>Domaine personnalisé uniquement.</p></li>
-        <li class="reveal"><span>02</span><strong>Amorçage public</strong><p>Clés Supabase + Turnstile, puis échange de session.</p></li>
+        <li class="reveal"><span>02</span><strong>Amorçage public</strong><p>Vérification Turnstile, puis échange de session.</p></li>
         <li class="reveal"><span>03</span><strong>Gardien JWT Bearer</strong><p>Chaque route /api/* est vérifiée. Sans jeton : 401.</p></li>
         <li class="reveal"><span>04</span><strong>Aiguillage du routeur</strong><p>Workspace, IA, fichiers, outils, notes et réglages.</p></li>
         <li class="reveal"><span>05</span><strong>Assets statiques</strong><p>Frontend avec correctif SVG et cache, routes propres.</p></li>
       </ol>
+    </section>
+    <section class="faq" id="faq">
+      <div class="section-head">
+        <p class="eyebrow"><span class="pulse"></span>Questions fréquentes</p>
+        <h2>Ce qu'il faut <em>savoir.</em></h2>
+        <p>Les réponses courtes, avec le comportement réel de l'application.</p>
+      </div>
+      <div class="faq-list">
+        <details class="faq-item reveal">
+          <summary>Faut-il un compte ÉcoleDirecte pour utiliser Lumaris ?</summary>
+          <p>Non. Le workspace, les flashcards, la calculatrice, le convertisseur et les fichiers fonctionnent sans lien scolaire. La connexion ÉcoleDirecte sert uniquement à récupérer vos notes, devoirs et emploi du temps.</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>À quelle fréquence les notes sont-elles vérifiées ?</summary>
+          <p>Toutes les 4 heures, par une tâche planifiée. Lorsqu'une nouvelle note apparaît, une alerte e-mail vous est envoyée.</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>Comment fonctionne la répétition espacée SM-2 ?</summary>
+          <p>Chaque carte garde son propre facteur de facilité et son intervalle. Une réussite allonge le délai avant la prochaine révision, un échec le raccourcit. Une séance de révision présente d'abord les cartes dues.</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>Que devient le texte de mes leçons envoyé à l'IA ?</summary>
+          <p>Le texte est transmis au modèle choisi pour être nettoyé selon vos consignes, puis pour générer le cours et les flashcards. Vous pouvez choisir le modèle et les préférences IA dans les réglages.</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>Combien de temps dure ma session ?</summary>
+          <p>Le jeton JWT expire au bout d'une heure et est renouvelé automatiquement tant que vous utilisez l'application. Sans session valide, chaque route /api/* refuse la requête.</p>
+        </details>
+      </div>
     </section>
     <section class="cta-band">
       <div class="cta-inner reveal">
