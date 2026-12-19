@@ -103,7 +103,7 @@ footer a { font-size: 10px; }
 	.hero { display: block; height: 120vh; min-height: 860px; padding: 130px 20px 55px; }
 	.hero-stage { height: 430px; margin-top: 10px; }
 	.hero-copy { max-width: 100%; }
-	.hero h1 { font-size: 58px; }
+	.hero h1 { font-size: clamp(40px, 13vw, 58px); }
 	.hero-actions { flex-wrap: wrap; gap: 18px; }
 	.hero-meta { right: 20px; bottom: 22px; left: 20px; font-size: 8px; }
 	.hero-meta span:nth-child(2) { display: none; }
@@ -188,6 +188,14 @@ main > * { position: relative; z-index: 1; }
    clipped: 2 lines at line-height 1.04 + padding for glyph descent. */
 .experience-copy h1 { position: relative; z-index: 4; max-width: none; min-height: 2.08em; max-height: 2.75em; overflow: hidden; padding-bottom: .3em; line-height: 1.04; }
 .experience-copy .hero-intro { position: relative; z-index: 4; max-width: 720px; min-height: 3.56em; max-height: 3.8em; overflow: hidden; padding-bottom: .2em; line-height: 1.78; }
+/* Short landscape viewports (e.g. 1280x440): drop the 700px frame floor and
+   scale the copy to the height so the block stays fully on screen. */
+@media (min-width: 761px) and (max-height: 620px) {
+	.experience-frame { min-height: 0; }
+	.experience-copy { top: 50%; }
+	.experience-copy h1 { font-size: clamp(26px, 6.2vh, 56px); }
+	.experience-copy .hero-intro { font-size: 13px; line-height: 1.6; min-height: 0; max-height: none; overflow: visible; }
+}
 /* Every text swap fades out and back in. */
 .experience-copy { transition: opacity .35s ease, transform .35s ease; }
 .experience-copy.is-changing { opacity: 0; transform: translateY(calc(-50% + 10px)); }
@@ -203,8 +211,8 @@ main > * { position: relative; z-index: 1; }
 	.experience-shell { height: 700vh; }
 	.experience-frame { display: block; min-height: 0; padding: 0; }
 	.experience-copy { top: 57%; left: 20px; width: calc(100% - 40px); max-width: 100%; transform: translateY(-50%); }
-	.experience-copy .hero-intro { max-width: 100%; }
-	.experience-copy h1 { font-size: 58px; }
+	.experience-copy .hero-intro { max-width: 100%; min-height: 0; max-height: none; overflow: visible; }
+	.experience-copy h1 { font-size: clamp(38px, 12.5vw, 58px); min-height: 0; }
 	.experience-frame .hero-stage { height: 100%; margin-top: 0; }
 	.experience-progress { right: 20px; bottom: 55px; left: 20px; }
 	.experience-frame .hero-meta { right: 20px; bottom: 22px; left: 20px; }

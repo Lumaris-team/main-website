@@ -1,4 +1,3 @@
-This directory contains only the 3D logo sources used by the homepage.
-
-Published logo images and favicons are maintained by the shared-assets
-repository and served from https://shared-assets.lumaris.fr.eu.org/logo/logo.png.
+The homepage 3D logo now lives in the shared-assets repository, not here.
+It is served from https://shared-assets.lumaris.fr.eu.org/logo/3d.glb, and its
+colours come from https://shared-assets.lumaris.fr.eu.org/logo/logo.png.

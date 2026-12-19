@@ -145,9 +145,28 @@ export function loadModel() {
   }, undefined, reject));
 }
 
+const LOGO_BASE_URL = 'https://shared-assets.lumaris.fr.eu.org/logo/';
+const logoTextureLoader = new THREE.TextureLoader();
+
 export function loadLogo() {
-  return new Promise((resolve, reject) => loader.load('/assets/logo/3d.glb', (gltf) => {
+  return new Promise((resolve, reject) => loader.load(LOGO_BASE_URL + '3d.glb', (gltf) => {
     logo = gltf.scene;
+    // Show the logo exactly as logo.png: unlit, no tone mapping, so the scene
+    // lights and galaxy colours never alter the logo's colours or shine.
+    const logoTexture = logoTextureLoader.load(LOGO_BASE_URL + 'logo.png');
+    logoTexture.colorSpace = THREE.SRGBColorSpace;
+    logo.traverse((child) => {
+      if (!child.isMesh) return;
+      const source = child.material;
+      child.material = new THREE.MeshBasicMaterial({
+        map: source.map ? logoTexture : null,
+        color: source.map ? 0xffffff : source.color.clone(),
+        side: THREE.DoubleSide,
+        transparent: source.transparent,
+        toneMapped: false
+      });
+      source.dispose();
+    });
     logo.scale.setScalar(0.015);
     logo.position.set(0, logoBaseY, 0.15);
     scene.add(logo);
@@ -284,7 +303,7 @@ loadLongTube().catch((error) => console.error('Lumaris long tube failed to load'
 // load event as a fallback in case fonts.ready stalls.
 if (document.fonts?.ready) document.fonts.ready.then(() => { refreshLowerMetrics(); scheduleBootReveal(); });
 window.addEventListener('load', () => { refreshLowerMetrics(); scheduleBootReveal(); }, { once: true });
-window.addEventListener('resize', () => { resize(); resizeLongTube(); updateLongTubeScroll(); }); resize();
+window.addEventListener('resize', () => { resize(); resizeLongTube(); updateLongTubeScroll(); if (experienceCopyRevealed) fitExperienceTitle(); }); resize();
 updateLongTubeScroll();
 window.addEventListener('pointermove', (event) => {
   targetRotation = (event.clientX / window.innerWidth - 0.5) * 0.9;
