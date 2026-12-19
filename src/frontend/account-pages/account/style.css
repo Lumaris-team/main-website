@@ -1,0 +1,242 @@
+* { box-sizing: border-box; }
+
+:root {
+  --bg: #080912;
+  --line: rgba(255, 255, 255, .09);
+  --text: #f2f0eb;
+  --muted: #9a98a6;
+  --accent: #8cecff;
+  --danger: #fb7185;
+  --radius: 18px;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text);
+}
+
+.account-main {
+  width: min(760px, calc(100vw - 32px));
+  margin: 108px auto 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.account-hero h1 {
+  margin: 16px 0 12px;
+  font-size: clamp(2rem, 3.4vw, 3rem);
+  line-height: 1.05;
+}
+
+/* ---------- Animation d'entrée ---------- */
+@keyframes acc-rise {
+  from { opacity: 0; transform: translate3d(0, 26px, 0) scale(.985); filter: blur(10px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+
+@keyframes acc-word {
+  from { opacity: 0; transform: translate3d(0, .55em, 0); filter: blur(8px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+
+@keyframes acc-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes acc-line {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.account-hero .block-eyebrow,
+.account-hero p {
+  animation: acc-fade .8s ease both;
+}
+.account-hero .block-eyebrow { animation-delay: .05s; }
+.account-hero p { animation-delay: .65s; }
+
+.acc-word {
+  display: inline-block;
+  animation: acc-word .9s cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: calc(var(--w, 0) * 90ms + 160ms);
+}
+
+/* Filet d'accent qui se déploie sous le titre */
+.account-hero h1::after {
+  content: "";
+  display: block;
+  width: 64px;
+  height: 2px;
+  margin-top: 18px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent), transparent);
+  transform-origin: left center;
+  animation: acc-line 1s cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: .7s;
+}
+
+.account-main > .account-card {
+  animation: acc-rise 1s cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: calc(var(--card, 1) * 130ms + 380ms);
+}
+.account-main > .account-card:nth-of-type(1) { --card: 1; }
+.account-main > .account-card:nth-of-type(2) { --card: 2; }
+.account-main > .account-card:nth-of-type(3) { --card: 3; }
+
+/* Champs et actions de chaque carte, décalés dans la carte */
+.account-form > * {
+  animation: acc-rise .8s cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: calc(var(--card, 1) * 130ms + 520ms + var(--f, 0) * 70ms);
+}
+.account-form > :nth-child(1) { --f: 0; }
+.account-form > :nth-child(2) { --f: 1; }
+.account-form > :nth-child(3) { --f: 2; }
+.account-form > :nth-child(4) { --f: 3; }
+.account-form > :nth-child(5) { --f: 4; }
+
+.account-hint,
+.account-card-head,
+.account-notifs,
+.account-empty {
+  animation: acc-fade .9s ease both;
+  animation-delay: calc(var(--card, 1) * 130ms + 480ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-main *,
+  .account-main *::after {
+    animation: none !important;
+  }
+}
+
+.account-hero p,
+.account-hint {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.account-card {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.account-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.account-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.account-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.account-input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(255, 255, 255, .05);
+  color: var(--text);
+  font: inherit;
+}
+
+.account-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.account-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.account-status {
+  font-size: .9rem;
+  color: var(--accent);
+}
+
+.account-status.is-error {
+  color: var(--danger);
+}
+
+.account-badge {
+  min-width: 22px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #06121a;
+  font-size: .8rem;
+  text-align: center;
+}
+
+.account-notifs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.account-notif {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .03);
+}
+
+.account-notif.is-unread {
+  border-color: rgba(140, 236, 255, .35);
+}
+
+.account-notif-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.account-notif-text span,
+.account-notif-text time,
+.account-empty {
+  color: var(--muted);
+  font-size: .88rem;
+}
+
+.account-notif-actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}

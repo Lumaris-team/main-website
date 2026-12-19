@@ -31,6 +31,15 @@ form { display: grid; gap: 18px; }
 .submit-icon { color: #4a43a0; font-size: 16px; }
 .signup-alt { margin: 24px 0 0; color: var(--muted); font-size: 12.5px; text-align: center; }
 .signup-alt a { color: var(--cyan); text-decoration: none; }
+.submit:focus-visible, .signup-alt a:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.submit:disabled { opacity: .55; cursor: default; transform: none; box-shadow: none; }
+@keyframes signup-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.signup-card { animation: signup-rise .7s cubic-bezier(.2,.7,.2,1) both; }
+.signup-mark { animation: signup-rise .7s .08s cubic-bezier(.2,.7,.2,1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .signup-card, .signup-mark { animation: none; }
+  .submit { transition: none; }
+}
 @media (max-width: 520px) {
   .signup-shell { padding: 104px 16px 40px; }
   .signup-card { padding: 32px 22px; border-radius: 20px; }

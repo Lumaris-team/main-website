@@ -4,8 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#080912">
-  <meta name="robots" content="index, follow">
-  <meta name="description" content="Découvrez les principes de sécurité de Lumaris : authentification, protection des données, confidentialité et bonnes pratiques pour un espace d'apprentissage fiable.">
+  <meta name="description" content="Sécurité de Lumaris : vérification Turnstile, sessions JWT courtes, cookies HttpOnly, secrets hors du code et limitation des tentatives de connexion.">
   <title>Lumaris — Sécurité</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,89 +12,18 @@
   <link rel="icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
   <link rel="stylesheet" href="/pages/security/style.css">
   <link rel="canonical" href="https://lumaris.fr.eu.org/security">
-  <link rel="manifest" href="/site.webmanifest">
+  <meta name="robots" content="index, follow">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://lumaris.fr.eu.org/security">
   <meta property="og:title" content="Lumaris — Sécurité">
-  <meta property="og:description" content="Page sécurité de Lumaris : authentification, protection des données et bonnes pratiques (en cours de rédaction).">
+  <meta property="og:description" content="Comment Lumaris protège votre compte : Turnstile, sessions JWT courtes, cookies HttpOnly, secrets hors du code.">
   <meta property="og:site_name" content="Lumaris">
   <meta property="og:locale" content="fr_FR">
   <meta property="og:image" content="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Lumaris — Sécurité">
-  <meta name="twitter:description" content="Page sécurité de Lumaris (en cours de rédaction).">
-  <meta name="twitter:image" content="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-    <script type="application/ld+json">
-  {
-  "@context": "https://schema.org",
-  "@type": "WebPage",
-  "name": "Sécurité — Lumaris",
-  "url": "https://lumaris.fr.eu.org/security",
-  "description": "Page sécurité de Lumaris : authentification, protection des données et bonnes pratiques.",
-  "image": "https://shared-assets.lumaris.fr.eu.org/logo/logo.png",
-  "isPartOf": {
-    "@type": "WebSite",
-    "@id": "https://lumaris.fr.eu.org/"
-  },
-  "inLanguage": "fr-FR"
-}
-  </script>
-  <script type="application/ld+json">
-  {
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Accueil",
-      "item": "https://lumaris.fr.eu.org/"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Sécurité",
-      "item": "https://lumaris.fr.eu.org/security"
-    }
-  ]
-}
-  </script>
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <meta name="format-detection" content="telephone=no">
+  <meta name="twitter:description" content="Comment Lumaris protège votre compte et vos sessions.">
   <meta name="color-scheme" content="dark">
-  <meta name="language" content="French">
-  <meta name="revisit-after" content="7 days">
-  <meta name="rating" content="general">
-  <meta name="doc-rights" content="public">
-  <meta name="doc-type" content="Public Web Page">
-  <meta name="audience" content="students, teachers, parents, education">
-  <meta name="classification" content="Education">
-  <meta name="page-topic" content="security, data protection, authentication, privacy">
-  <meta name="page-type" content="website">
-  <meta name="target-keywords" content="Lumaris, sécurité, protection des données, authentification, vie privée, RGPD, JWT, Turnstile">
-  <meta name="author" content="Daniel Ersen, Lumaris-team">
-  <meta name="publisher" content="Lumaris-team">
-  <meta name="copyright" content="© 2026 Lumaris-team">
-  <meta name="googlebot" content="index, follow">
-  <meta name="bingbot" content="index, follow">
-  <link rel="alternate" hreflang="fr" href="https://lumaris.fr.eu.org/security">
-  <link rel="alternate" hreflang="x-default" href="https://lumaris.fr.eu.org/security">
-  <link rel="icon" type="image/png" sizes="512x512" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <link rel="icon" type="image/png" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <link rel="apple-touch-icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <meta property="og:image:width" content="512">
-  <meta property="og:image:height" content="512">
-  <meta property="og:image:alt" content="Logo Lumaris">
-  <meta property="og:image:type" content="image/png">
-  <meta property="og:updated_time" content="2026-10-18T00:00:00+00:00">
-  <meta property="og:published_time" content="2026-10-18T00:00:00+00:00">
-  <meta name="twitter:site" content="@lumaris_team">
-  <meta name="twitter:creator" content="@danielersen">
-  <meta name="twitter:image:alt" content="Logo Lumaris">
-  <meta name="geo.region" content="FR">
-  <meta name="geo.placename" content="France">
-  <meta name="ICBM" content="46.2276, 2.2137">
 </head>
 <body>
   <div class="noise" aria-hidden="true"></div>
@@ -104,10 +32,88 @@
     <section class="page-hero">
       <div class="page-hero-inner">
         <p class="eyebrow"><span class="pulse"></span>Sécurité</p>
-        <h1>Bientôt <em>disponible.</em></h1>
-        <p class="hero-intro">Notre page sécurité est en cours de rédaction. Elle détaillera l'authentification, la protection des données et les bonnes pratiques.</p>
+        <h1>Protégé à chaque <em>étape.</em></h1>
+        <p class="hero-intro">Lumaris manipule des données scolaires. Chaque connexion passe par une vérification humaine, chaque session expire vite, et chaque route de l'API exige un jeton valide. Voici ce qui se passe réellement, sans jargon inutile.</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="/sign-in">Se connecter <span>↗</span></a>
+          <a class="text-link" href="#controls">Voir les protections <span>↓</span></a>
+        </div>
       </div>
-      <div class="hero-meta"><span>SÉCURITÉ</span><span>04</span></div>
+      <div class="hero-meta"><span>SÉCURITÉ</span><span>Vérifier · Authentifier · Expirer</span><span>04</span></div>
+    </section>
+
+    <section class="controls" id="controls">
+      <div class="section-head">
+        <p class="eyebrow"><span class="pulse"></span>Les protections</p>
+        <h2>Six verrous, <em>un seul parcours.</em></h2>
+        <p>Ces mécanismes sont en place dans le code des workers, pas seulement dans la documentation.</p>
+      </div>
+      <div class="controls-grid">
+        <article class="control reveal">
+          <span class="control-index">01</span>
+          <h3>Vérification anti-robot</h3>
+          <p>Le formulaire de connexion du site exige un jeton Cloudflare Turnstile. Sans lui, la tentative est rejetée avant tout contrôle du mot de passe.</p>
+        </article>
+        <article class="control reveal">
+          <span class="control-index">02</span>
+          <h3>Sessions courtes</h3>
+          <p>Le jeton d'accès dure une heure. Il est renouvelé grâce à un jeton à usage unique, qui ne peut servir qu'une fois, et qui est lui-même lié à l'adresse IP d'origine.</p>
+        </article>
+        <article class="control reveal">
+          <span class="control-index">03</span>
+          <h3>Cookie de session protégé</h3>
+          <p>La session du site est stockée dans un cookie <code>HttpOnly</code>, <code>Secure</code> et <code>SameSite=Lax</code>. Un script de page ne peut donc pas le lire, et il ne voyage qu'en HTTPS.</p>
+        </article>
+        <article class="control reveal">
+          <span class="control-index">04</span>
+          <h3>Secrets hors du code</h3>
+          <p>Les mots de passe et clés de signature sont conservés dans le Secret Store de Cloudflare, jamais dans le dépôt. Les comparaisons se font à temps constant pour ne pas fuir d'information.</p>
+        </article>
+        <article class="control reveal">
+          <span class="control-index">05</span>
+          <h3>Limitation des tentatives</h3>
+          <p>Après dix tentatives infructueuses, le serveur refuse les essais suivants pendant une fenêtre donnée. Cela freine les attaques par force brute.</p>
+        </article>
+        <article class="control reveal">
+          <span class="control-index">06</span>
+          <h3>API fermée par défaut</h3>
+          <p>Chaque route <code>/api/*</code> exige un jeton Bearer valide. Le domaine <code>workers.dev</code> est bloqué : seul le domaine personnalisé répond.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="flow" id="flow">
+      <div class="section-head">
+        <p class="eyebrow"><span class="pulse"></span>Le parcours d'une connexion</p>
+        <h2>De la page de connexion <em>à vos données.</em></h2>
+      </div>
+      <ol class="flow-track">
+        <li class="reveal"><span>01</span><strong>Vérification</strong><p>Turnstile valide que l'utilisateur est humain.</p></li>
+        <li class="reveal"><span>02</span><strong>Authentification</strong><p>Le worker d'authentification contrôle les identifiants et la limite d'essais.</p></li>
+        <li class="reveal"><span>03</span><strong>Session</strong><p>Un JWT d'une heure est émis, le cookie de session est posé sur le domaine du site.</p></li>
+        <li class="reveal"><span>04</span><strong>Renouvellement</strong><p>Avant expiration, un nouveau jeton remplace le précédent. Sans session valide, plus rien ne répond.</p></li>
+      </ol>
+    </section>
+
+    <section class="principles">
+      <div class="principles-inner reveal">
+        <div>
+          <p class="eyebrow"><span class="pulse"></span>Nos principes</p>
+          <h2>Collecter <em>le strict nécessaire.</em></h2>
+        </div>
+        <ul>
+          <li>Lumaris n'affiche que les données nécessaires à votre espace : notes, devoirs, emploi du temps et vos propres fichiers.</li>
+          <li>Le code du site est publié sous licence MIT : ces affirmations peuvent être vérifiées directement dans le code.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="report">
+      <div class="report-card reveal">
+        <p class="eyebrow"><span class="pulse"></span>Signaler une faille</p>
+        <h2>Un doute, <em>un signalement.</em></h2>
+        <p>Si vous repérez une faille, merci de la signaler en privé avant toute publication. Contactez l'équipe via l'organisation <a href="https://github.com/Lumaris-team">Lumaris-team</a> sans détailler l'exploit publiquement.</p>
+      </div>
     </section>
   </main>
   <footer class="site-footer">
@@ -116,5 +122,6 @@
     <span>SÉCURITÉ</span>
   </footer>
   <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261215-lumaquiz"></script>
+  <script type="module" src="/pages/security/script.js"></script>
 </body>
 </html>

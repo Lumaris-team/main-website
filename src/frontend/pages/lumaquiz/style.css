@@ -37,6 +37,16 @@ h1 em { color: var(--cyan); font-style: normal; }
 .feature span { color: var(--muted); font-size: 12.5px; line-height: 1.55; }
 
 .hero-meta { position: absolute; right: 36px; bottom: 30px; left: 36px; display: flex; justify-content: space-between; color: #5d5c69; font: 10px 'DM Mono', monospace; letter-spacing: .1em; }
+.how { padding: 90px 36px 110px; background: linear-gradient(180deg, transparent, rgba(22,17,47,.35) 40%, transparent); }
+.how-head { max-width: 640px; margin: 0 auto 48px; text-align: center; }
+.how-head h2 { margin: 0; font-size: clamp(32px, 4vw, 52px); font-weight: 500; letter-spacing: -.06em; line-height: 1.05; }
+.how-head h2 em { color: var(--cyan); font-style: normal; }
+.how-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; max-width: 1040px; margin: 0 auto; padding: 0; list-style: none; }
+.how-step { padding: 26px 22px; border: 1px solid var(--line); border-radius: 18px; background: rgba(255,255,255,.03); }
+.how-n { color: var(--violet); font: 11px 'DM Mono', monospace; letter-spacing: .14em; }
+.how-step h3 { margin: 26px 0 10px; font-size: 17px; letter-spacing: -.02em; }
+.how-step p { margin: 0; color: #b0afb9; font-size: 13px; line-height: 1.65; }
+
 .site-footer { max-width: 1240px; margin: 0 auto; width: 100%; padding: 34px 36px 60px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: #5d5c69; font: 10px 'DM Mono', monospace; letter-spacing: .1em; }
 .site-footer nav { display: flex; gap: 20px; }
 .site-footer a { color: var(--muted); text-decoration: none; }
@@ -44,9 +54,12 @@ h1 em { color: var(--cyan); font-style: normal; }
 
 @media (max-width: 720px) {
   .features { grid-template-columns: 1fr; }
+  .how-grid { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 640px) {
   .page-hero { padding: 120px 20px 70px; }
+  .how { padding: 70px 20px 80px; }
+  .how-grid { grid-template-columns: 1fr; }
   h1 { font-size: clamp(34px, 10vw, 48px); }
   .hero-meta { right: 20px; bottom: 22px; left: 20px; font-size: 8px; }
   .site-footer { padding: 26px 20px 45px; gap: 10px; }
