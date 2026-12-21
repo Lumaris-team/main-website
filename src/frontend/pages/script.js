@@ -62,8 +62,10 @@ let longTubeTargetProgress = 0;
 let previousLongTubeProgress = 0;
 let longTubeRenderer;
 let longTubeCamera;
-const logoBaseY = 1.36;
-const logoViewTilt = Math.atan2(logoBaseY - camera.position.y, camera.position.z - 0.15);
+let logoTargetX = 0;
+let logoTargetY = 0;
+let logoViewTilt = 0;
+const logoCentre = new THREE.Vector3();
 let isExperienceVisible = true;
 let activeStep = -1;
 let longTubeActiveStep = -1;
@@ -168,7 +170,7 @@ export function loadLogo() {
       source.dispose();
     });
     logo.scale.setScalar(0.015);
-    logo.position.set(0, logoBaseY, 0.15);
+    logo.position.set(0, 0, 0.15);
     scene.add(logo);
     updateLogoPosition();
     resolve(logo);
@@ -268,19 +270,35 @@ function updateLongTubeScroll() {
   }
 }
 
+// Computes where the logo's centre must sit: flat above the experience copy,
+// left-aligned with it. Follows the copy's real position (responsive layout, text swaps).
 function updateLogoPosition() {
   if (!logo) return;
   const stageBounds = stage.getBoundingClientRect();
-  const textBounds = experienceCopy.getBoundingClientRect();
-  const depth = camera.position.z - logo.position.z;
-  const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth;
-  const halfWidth = halfHeight * camera.aspect;
-  const textLeft = textBounds.left - stageBounds.left;
-  const textWorldX = (textLeft / stageBounds.width * 2 - 1) * halfWidth;
-  const logoBounds = new THREE.Box3().setFromObject(logo);
-  const logoWidth = logoBounds.max.x - logoBounds.min.x;
-  logo.position.x = textWorldX + logoWidth / 2;
-  logo.position.y = logoBaseY;
+  const eyebrowBounds = experienceCopy.querySelector('.eyebrow').getBoundingClientRect();
+  // Unproject a DOM point through the real camera (any tilt/offset) onto the logo's plane.
+  camera.updateMatrixWorld();
+  const domToLogoPlane = (clientX, clientY) => {
+    const ndc = new THREE.Vector3(
+      ((clientX - stageBounds.left) / stageBounds.width) * 2 - 1,
+      -((clientY - stageBounds.top) / stageBounds.height) * 2 + 1,
+      0.5
+    ).unproject(camera);
+    const dir = ndc.sub(camera.position).normalize();
+    const t = (logo.position.z - camera.position.z) / dir.z;
+    return camera.position.clone().addScaledVector(dir, t);
+  };
+  // Measure the logo at rest (no spin/tilt) so its footprint stays stable.
+  const savedRotation = logo.rotation.clone();
+  logo.rotation.set(0, 0, 0);
+  logo.updateMatrixWorld(true);
+  const size = new THREE.Box3().setFromObject(logo).getSize(new THREE.Vector3());
+  logo.rotation.copy(savedRotation);
+  const textLeft = domToLogoPlane(eyebrowBounds.left, eyebrowBounds.top);
+  const gapBottom = domToLogoPlane(eyebrowBounds.left, eyebrowBounds.top - 26);
+  logoTargetX = textLeft.x + size.x / 2;
+  logoTargetY = gapBottom.y + size.y / 2;
+  logoViewTilt = Math.atan2(logoTargetY - camera.position.y, camera.position.z - logo.position.z);
 }
 
 function refreshLowerMetrics() {
@@ -431,10 +449,15 @@ function animate(time = 0) {
     galaxy.scale.setScalar((portrait ? 0.2 : 0.3) + Math.sin(modelScrollProgress * Math.PI) * (portrait ? 0.018 : 0.025));
   }
   if (isExperienceVisible && logo) {
+    // The copy moves with its reveal/scroll transform: re-read its real position every frame.
+    updateLogoPosition();
     logoSpinAngle += 0.0018 + scrollRotationMomentum * 0.7;
     logo.rotation.y = logoSpinAngle;
     logo.rotation.x = logoViewTilt;
-    logo.position.y = logoBaseY + Math.sin(time * 0.001) * 0.035;
+    // Re-centre on the logo's real bounding box so spin and tilt never shift it off the copy.
+    const centre = new THREE.Box3().setFromObject(logo).getCenter(logoCentre);
+    logo.position.x += logoTargetX - centre.x;
+    logo.position.y += logoTargetY + Math.sin(time * 0.001) * 0.035 - centre.y;
   }
   scrollRotationMomentum *= 0.92;
   if (isExperienceVisible) renderer.render(scene, camera);
