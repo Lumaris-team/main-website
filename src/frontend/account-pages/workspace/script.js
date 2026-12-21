@@ -6034,10 +6034,12 @@ function aiProviderNotice(providers) {
 // Warm every ED-backed cache once the main data is in — strictly ordered:
 // planning (emploi du temps) → devoirs (tasks côté ED) → notes. Each step is
 // best-effort so a slow/blocked ED never delays or breaks the workspace.
+// Timetable + notes (ED) chargent en parallèle ; la barre de stats est
+// repeinte si l'utilisateur est déjà sur la vue concernée.
 async function prefetchWorkspace() {
-  try { await prefetchTimetable(); } catch { /* best-effort */ }
+  await Promise.allSettled([prefetchTimetable(), prefetchNotes()]);
+  if (state.view === "timetable" || state.view === "notes") renderStats();
   try { await prefetchHomeworks(); } catch { /* best-effort */ }
-  try { await prefetchNotes(); } catch { /* best-effort */ }
 }
 
 function init() {
