@@ -14,65 +14,142 @@ document.addEventListener('keydown', e => {
     menu.focus();
   }
 });
-import('./landscape.js').then(({landscape}) => landscape(document.querySelector('#sky')));
+
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const tracks = new Map();
+for (const shell of document.querySelectorAll('[data-track]')) {
+  const slides = [...shell.querySelectorAll('.slide')];
+  const buttons = [...shell.querySelectorAll('.segments button')];
+  const advance = shell.querySelector('.advance');
+  const counter = shell.querySelector('.counter');
+  const badge = shell.querySelector('.emblem');
+  const frame = shell.querySelector('.frame');
+  const state = { progress: 0 };
+  tracks.set(shell.querySelector('canvas'), state);
+  let index = -1;
+  let distance;
+  function show() {
+    const top = shell.getBoundingClientRect().top;
+    state.progress = Math.max(0, Math.min(1, -top / distance));
+    const next = Math.min(slides.length - 1, Math.floor(state.progress * slides.length));
+    shell.style.setProperty('--progress', state.progress);
+    state.wake?.();
+    if (index === next) return;
+    index = next;
+    slides.forEach((slide, i) => {
+      slide.inert = distance > 1 && i !== index;
+      slide.classList.toggle('current', i === index);
+      buttons[i].setAttribute('aria-current', String(i === index));
+    });
+    counter.textContent = '0' + (index + 1) + ' / 0' + slides.length;
+    advance.setAttribute('aria-label', index === slides.length - 1 ? 'Passer à la suite' : 'Étape suivante');
+  }
+  function measure() {
+    if (badge) {
+      const tallest = Math.max(...slides.map(slide => slide.offsetHeight));
+      frame.style.setProperty('--copy-half', tallest / 2 + 'px');
+      state.reposition?.();
+    }
+    index = -1;
+    distance = Math.max(1, shell.offsetHeight - frame.offsetHeight);
+    show();
+  }
+  function move(i) {
+    const dy = i === slides.length ? shell.offsetHeight - (shell.nextElementSibling.id === 'demo' ? 82 : 0)
+      : distance * (i === 0 ? 0 : (i + .35) / slides.length);
+    window.scrollBy({top: shell.getBoundingClientRect().top + dy, behavior: motion.matches ? 'instant' : 'smooth'});
+  }
+  buttons.forEach((b, i) => b.onclick = () => move(i));
+  advance.onclick = () => move(index + 1);
+  shell.style.setProperty('--count', slides.length);
+  shell.classList.add('interactive');
+  measure();
+  const observer = new ResizeObserver(measure);
+  observer.observe(frame);
+  slides.forEach(slide => observer.observe(slide));
+  window.addEventListener('scroll', show, {passive: true});
+  window.addEventListener('pageshow', measure);
+}
+
+// WebGL is optional. Only load models when approaching their section.
+const scenes = new IntersectionObserver(entries => {
+  for (const {target, isIntersecting} of entries) {
+    if (!isIntersecting) continue;
+    scenes.unobserve(target);
+    if (!window.WebGL2RenderingContext || !target.getContext('webgl2', {alpha:true, antialias:true})) continue;
+    import('/assets/orbit/scene.js').then(({ mount }) =>
+      mount(target, tracks.get(target), target.closest('.frame')?.querySelector('.emblem'))
+    ).catch(() => { /* Keep the pre-rendered model in place. */ });
+  }
+}, {rootMargin:'500px'});
+document.querySelectorAll('.stage canvas, .art canvas').forEach(canvas => scenes.observe(canvas));
 
 if (document.querySelector('#demo')) {
-  const views = document.querySelectorAll('[data-view]');
-  function selectView(id) {
-    for (const button of views) {
-      const selected = id === button.dataset.view;
-      button.setAttribute('aria-pressed', String(selected));
-      document.getElementById(button.dataset.view).hidden = !selected;
+  const tour = document.querySelector('#demo');
+  const tabs = [...tour.querySelectorAll('nav a')];
+  const shots = [...tour.querySelectorAll('figure')];
+  const modal = tour.querySelector('dialog');
+  const image = modal.querySelector('img');
+  const [close, prev, next] = modal.querySelectorAll('button');
+  let active;
+  function select(index) {
+    active = (index + shots.length) % shots.length;
+    shots.forEach((item, i) => {
+      item.hidden = i !== active;
+      tabs[i].setAttribute('aria-current', String(i === active));
+    });
+    if (modal.open) {
+      const current = shots[active].querySelector('img');
+      const mobile = shots[active].querySelector('source');
+      image.src = matchMedia(mobile.media).matches ? mobile.srcset : current.src;
+      image.alt = current.alt;
+      modal.querySelector('span').textContent = tabs[active].textContent;
     }
   }
-  for (const button of views) button.onclick = () => selectView(button.dataset.view);
-  document.querySelector('[data-open]').onclick = () => {
-    selectView('cards');
-    document.querySelector('#flash').focus();
-  };
-  document.querySelector('.tasks').onchange = () => {
-    const n = document.querySelectorAll('.tasks :checked').length;
-    document.querySelector('#completed').textContent = n + ' sur 3 terminé' + (n > 1 ? 's' : '');
-  };
-  const deck = [
-    ['Quel pigment capte la lumière ?', 'La chlorophylle.'],
-    ['Où a lieu la photosynthèse ?', 'Dans les chloroplastes.'],
-    ['Que fabrique la plante à partir d’eau et de CO₂ ?', 'Du glucose, grâce à l’énergie lumineuse.'],
-  ];
-  let index = 0;
-  let back = false;
-  const flash = document.querySelector('#flash');
-  function showCard() {
-    document.querySelector('#cardIndex').textContent = 'SVT · Carte ' + (index + 1) + ' / ' + deck.length;
-    const hint = document.createElement('small');
-    hint.textContent = back ? 'Revoir la question' : 'Afficher la réponse';
-    flash.replaceChildren(deck[index][Number(back)], hint);
+  function deepLink() {
+    if (location.hash === '#fonctionnalites') {
+      location.replace('/how-it-works#fonctionnalites');
+      return;
+    }
+    const match = tabs.findIndex(tab => tab.hash === location.hash);
+    if (match >= 0 || location.hash === '#demo') {
+      select(Math.max(0, match));
+      tour.scrollIntoView();
+    }
   }
-  flash.onclick = () => { back = !back; showCard(); };
-  document.querySelector('#next').onclick = () => {
-    back = false;
-    index = (index + 1) % deck.length;
-    showCard();
-  };
-  showCard();
-  const answers = document.querySelectorAll('#answers button');
-  answers.forEach((answer,i) => {
-    answer.onclick = () => {
-      answers.forEach(button => delete button.dataset.right);
-      answer.dataset.right = String(i === 1);
-      document.querySelector('#verdict').textContent = i === 1
-        ? 'Bravo ! La photosynthèse libère du dioxygène (O₂).'
-        : 'Essayez encore. Ce gaz nous permet de respirer.';
-    };
+  select(0);
+  deepLink();
+  window.addEventListener('hashchange', deepLink);
+  function openTab(i) {
+    select(i);
+    history.replaceState(null, '', tabs[active].hash);
+  }
+  tabs.forEach((tab, i) => tab.onclick = event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    openTab(i);
   });
-  const grade = document.querySelector('#grade');
-  grade.oninput = () => {
-    const n = grade.valueAsNumber;
-    document.querySelector('#score').textContent = n.toLocaleString('fr-FR') + ' / 20';
-    document.querySelector('#mean').textContent = ((30+n)/3).toLocaleString('fr-FR',{maximumFractionDigits:2}) + ' / 20';
-  };
-  grade.oninput();
+  for (const shot of shots) {
+    shot.querySelector('a').onclick = event => {
+      if (!modal.showModal || event.metaKey || event.ctrlKey) return;
+      event.preventDefault();
+      modal.showModal();
+      select(active);
+    };
+  }
+  close.onclick = () => modal.close();
+  prev.onclick = () => openTab(active - 1);
+  next.onclick = () => openTab(active + 1);
+  modal.addEventListener('close', () => shots[active].querySelector('a').focus({preventScroll:true}));
+  tour.addEventListener('keydown', e => {
+    if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    openTab(active + (e.key === 'ArrowLeft' ? -1 : 1));
+    if (!modal.open) tabs[active].focus();
+  });
+}
 
+if (document.querySelector('#guide')) {
   const search = document.querySelector('#search');
   const filters = document.querySelectorAll('[data-filter]');
   const groups = document.querySelectorAll('#guide details');
@@ -102,5 +179,28 @@ if (document.querySelector('#demo')) {
     update();
   };
   search.oninput = update;
-  update();
+  function openSection() {
+    search.value = '';
+    if (location.hash === '#methodes') {
+      document.querySelector('[data-filter=methods]').click();
+      document.querySelector('#fonctionnalites').scrollIntoView();
+      return;
+    }
+    const group = document.getElementById(location.hash.slice(1));
+    if (group?.matches('#guide details')) {
+      document.querySelector('[data-filter=all]').click();
+      group.open = true;
+      group.scrollIntoView();
+    } else {
+      document.querySelector('[data-filter=all]').click();
+      if (location.hash === '#fonctionnalites') document.querySelector('#fonctionnalites').scrollIntoView();
+    }
+  }
+  document.querySelectorAll('a[href$="#fonctionnalites"]').forEach(link => {
+    link.addEventListener('click', () => {
+      if (location.hash === '#fonctionnalites') openSection();
+    });
+  });
+  window.addEventListener('hashchange', openSection);
+  openSection();
 }

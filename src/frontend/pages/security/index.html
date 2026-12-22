@@ -16,33 +16,57 @@
   <meta property="og:image" content="https://lumaris.fr.eu.org/assets/logo/lumaris.png">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
+  <link rel="preload" href="/assets/orbit/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/pages/style.css">
 
   <script type="module" src="/pages/script.js"></script>
 
 </head>
 <body class="security">
-<canvas id="sky" aria-hidden="true"></canvas>
 <a href="#main" class="skip">Aller au contenu</a>
 <header class="top wrap">
   <a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
   <nav id="links" aria-label="Navigation principale">
-    <a href="/#fonctionnalites">Fonctionnalités</a>
+    <a href="/#demo">Démo</a>
+    <a href="/how-it-works#fonctionnalites">Fonctionnalités</a>
     <a href="/how-it-works">Comment ça marche</a>
     <a href="/lumaquiz">LumaQuiz</a>
     <a href="/about-us">À propos</a>
+    <a aria-current="page" href="/security">Sécurité</a>
   </nav>
   <a class="login" href="/sign-in">Se connecter <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
   <button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg aria-hidden="true"><use href="/pages/icons.svg#menu"/></svg></button>
 </header>
-<main id="main" class="article wrap"><div class="intro"><div class="kicker">Sécurité</div><h1>Votre espace et <em>vos données.</em></h1><p>Ce que la connexion enregistre, les services que vous pouvez relier et les précautions à prendre sur un appareil partagé.</p></div>
-<div class="steps"><section><small>01</small><div><h2>Connexion au site</h2><p>Le formulaire utilise Cloudflare Turnstile et votre identifiant Lumaris. Le serveur vérifie votre mot de passe et délivre un jeton d’accès valable une heure, renouvelable pendant votre utilisation.</p></div></section>
-<section><small>02</small><div><h2>Rester connecté</h2><p>Cette option permet de retrouver votre session via un cookie HttpOnly et Secure, renouvelé lors de son utilisation pour une durée maximale de 30 jours à chaque fois. Sur un ordinateur partagé, laissez-la décochée et déconnectez-vous en partant.</p></div></section>
-<section><small>03</small><div><h2>Accès public et privé</h2><p>Les exemples du site utilisent des données fictives. Rejoindre une partie LumaQuiz nécessite le code de l’hôte et un pseudo. Gardez le code dans votre groupe. Les données de travail nécessitent une session.</p></div></section>
-<section><small>04</small><div><h2>Services associés</h2><p>ÉcoleDirecte sert à récupérer les informations scolaires et MEGA à gérer vos fichiers. Lorsque vous utilisez l’assistant, le contenu nécessaire à la réponse est transmis au fournisseur du modèle choisi. Évitez les informations personnelles inutiles.</p></div></section>
-<section><small>05</small><div><h2>Signaler un problème</h2><p>Contactez <a href="https://github.com/Lumaris-team">l’équipe Lumaris</a> en privé. Ne publiez ni identifiants, ni jetons, ni captures contenant des données scolaires.</p></div></section>
-</div>
-<div class="actions"><a class="primary" href="/#demo">Essayer la démo</a><a class="secondary" href="/#fonctionnalites">Toutes les fonctionnalités</a></div></main>
-<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a><nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/#fonctionnalites">Fonctionnalités</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-in">Connexion</a></nav></footer>
+<main id="main">
+  <section class="page-hero wrap">
+    <div><div class="kicker">Sécurité</div>
+      <h1>Votre espace,<br><em>vos accès.</em></h1>
+      <p>Un parent consulte les résultats. Un invité répond à un quiz. Un élève organise son travail. Chaque rôle donne accès aux fonctions dont il a besoin.</p>
+      <a class="primary" href="#controls">Comprendre les accès <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
+    </div>
+    <div class="seal" aria-hidden="true"><i></i><i></i><i></i><svg viewBox="0 0 64 72"><path d="M32 3 59 14v20Q59 54 32 69 5 54 5 34V14Z M20 35l8 8 16-17"/></svg></div>
+  </section>  <section id="controls" class="band wrap">
+    <div class="kicker">Les contrôles</div><h2>De la connexion <em>à la session.</em></h2>
+    <div class="tiles">
+      <article><small>01</small><h3>Vérification</h3><p>Le formulaire web utilise Cloudflare Turnstile pour limiter les connexions automatisées.</p></article>
+      <article><small>02</small><h3>Tentatives limitées</h3><p>Le service d’authentification limite les essais répétés depuis une même adresse réseau.</p></article>
+      <article><small>03</small><h3>Session temporaire</h3><p>Le site conserve les jetons courants dans l’onglet et les renouvelle pendant votre utilisation.</p></article>
+      <article><small>04</small><h3>Rester connecté</h3><p>Cette option utilise un cookie Secure et HttpOnly. Sur un ordinateur partagé, laissez-la décochée et déconnectez-vous en partant.</p></article>
+      <article><small>05</small><h3>Lecture parentale</h3><p>Un accès parent configuré permet de consulter le travail et les résultats. Les commandes de modification sont réservées à l’élève.</p></article>
+      <article><small>06</small><h3>Partie invitée</h3><p>Un joueur reçoit un jeton limité à sa place sur le serveur de l’hôte. Gardez le lien de commande privé et transmettez seulement le code ou le lien joueur.</p></article>
+    </div>
+  </section>
+  <section id="donnees" class="band wrap">
+    <div class="kicker">Les données</div><h2>Ce que vous <em>partagez.</em></h2>
+    <div class="tiles">
+      <article><small>01</small><h3>ÉcoleDirecte et fichiers</h3><p>Les services reliés fournissent les données scolaires et les documents. Le réglage ÉcoleDirecte permet de retirer les identifiants enregistrés.</p></article>
+      <article><small>02</small><h3>Assistant IA</h3><p>Le texte ou les documents nécessaires à la réponse sont transmis au service sélectionné. Évitez les informations personnelles inutiles.</p></article>
+      <article><small>03</small><h3>Export et restauration</h3><p>Exportez vos données structurées au format JSON dans les réglages. La restauration les fusionne avec les données présentes. Les fichiers MEGA restent sur MEGA.</p></article>
+    </div>
+  </section>
+  <section id="report" class="band wrap split"><h2>Signaler <em>un problème.</em></h2><p>Contactez <a href="https://github.com/Lumaris-team">l’équipe Lumaris ↗</a> en précisant la page et les circonstances. Ne publiez aucun mot de passe, lien privé ou document scolaire.</p></section></main>
+<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
+  <nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/how-it-works#fonctionnalites">Fonctionnalités</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-up">Accès</a></nav>
+</footer>
 </body>
 </html>

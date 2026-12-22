@@ -16,29 +16,31 @@
   <meta property="og:image" content="https://lumaris.fr.eu.org/assets/logo/lumaris.png">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
+  <link rel="preload" href="/assets/orbit/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/pages/style.css">
 
   <script type="module" src="/pages/script.js"></script>
   <script type="module" src="/pages/lumaquiz/script.js"></script>
 </head>
 <body class="lumaquiz">
-<canvas id="sky" aria-hidden="true"></canvas>
 <a href="#main" class="skip">Aller au contenu</a>
 <header class="top wrap">
   <a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
   <nav id="links" aria-label="Navigation principale">
-    <a href="/#fonctionnalites">Fonctionnalités</a>
+    <a href="/#demo">Démo</a>
+    <a href="/how-it-works#fonctionnalites">Fonctionnalités</a>
     <a href="/how-it-works">Comment ça marche</a>
     <a aria-current="page" href="/lumaquiz">LumaQuiz</a>
     <a href="/about-us">À propos</a>
+    <a href="/security">Sécurité</a>
   </nav>
   <a class="login" href="/sign-in">Se connecter <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
   <button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg aria-hidden="true"><use href="/pages/icons.svg#menu"/></svg></button>
 </header>
-<main id="main" class="join wrap">
-<section><div class="kicker"><svg aria-hidden="true"><use href="/pages/icons.svg#quiz"/></svg> LumaQuiz</div><h1>À vous <em>de jouer.</em></h1>
+<main id="main"><div class="join wrap">
+<section><div class="kicker"><svg aria-hidden="true"><use href="/pages/icons.svg#quiz"/></svg> LumaQuiz</div><h1>Le quiz qui <em>révise avec vous.</em></h1>
 <p>Rejoignez le quiz de votre groupe avec le code de l’hôte. Aucun compte nécessaire.</p>
-<p>Pour créer une partie, ouvrez un chapitre dans votre espace, choisissez la difficulté et partagez le code. Les points et les séries déterminent le podium.</p></section>
+<p><a href="#how">Comment créer une partie ? ↓</a></p></section>
 <section class="join-card"><h2>Rejoindre une partie</h2><form id="joinForm" novalidate>
             <label for="pseudo">Pseudo</label>
             <input id="pseudo" name="pseudo" type="text" maxlength="20" placeholder="ex. Léa" autocomplete="off" required>
@@ -47,7 +49,18 @@
             <button type="submit" id="joinBtn">Rejoindre la partie</button>
             <p class="join-error" id="joinError" role="alert"></p>
           </form></section>
+</div>  <section class="band wrap split game" id="how">
+    <div><div class="kicker">LumaQuiz en direct</div><h2>De la leçon <em>au podium.</em></h2>
+      <ol><li><b>Préparez les questions.</b> Ouvrez un chapitre, choisissez la difficulté et les formats. L’IA prépare le quiz à partir du cours.</li>
+      <li><b>Partagez le code.</b> Les invités saisissent leur pseudo et les six chiffres. Seul l’hôte lance la partie.</li>
+      <li><b>Répondez en direct.</b> Vrai ou faux, choix unique ou multiple, réponse rédigée… répondez avant la fin du temps imparti.</li>
+      <li><b>Découvrez le classement.</b> Suivez les points, les séries et le podium final.</li></ol><a class="primary" href="#joinForm">Rejoindre une partie ↑</a>
+    </div>
+    <img src="/assets/preview/quiz390.jpg" width="390" height="844" loading="lazy" alt="Capture d’une partie d’exemple, deuxième question de géographie">
+  </section>
 </main>
-<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a><nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/#fonctionnalites">Fonctionnalités</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-in">Connexion</a></nav></footer>
+<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
+  <nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/how-it-works#fonctionnalites">Fonctionnalités</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-up">Accès</a></nav>
+</footer>
 </body>
 </html>

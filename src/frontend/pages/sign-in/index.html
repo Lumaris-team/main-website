@@ -16,26 +16,30 @@
   <meta property="og:image" content="https://lumaris.fr.eu.org/assets/logo/lumaris.png">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
+  <link rel="preload" href="/assets/orbit/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/pages/style.css">
   <link rel="stylesheet" href="/pages/sign-in/style.css">
   <script type="module" src="/pages/script.js"></script>
   <script type="module" src="/pages/sign-in/script.js"></script>
 </head>
 <body class="sign-in">
-<canvas id="sky" aria-hidden="true"></canvas>
 <a href="#main" class="skip">Aller au contenu</a>
 <header class="top wrap">
   <a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
   <nav id="links" aria-label="Navigation principale">
-    <a href="/#fonctionnalites">Fonctionnalités</a>
+    <a href="/#demo">Démo</a>
+    <a href="/how-it-works#fonctionnalites">Fonctionnalités</a>
     <a href="/how-it-works">Comment ça marche</a>
     <a href="/lumaquiz">LumaQuiz</a>
     <a href="/about-us">À propos</a>
+    <a href="/security">Sécurité</a>
   </nav>
   <a class="login" aria-current="page" href="/sign-in">Se connecter <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
   <button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg aria-hidden="true"><use href="/pages/icons.svg#menu"/></svg></button>
 </header>
-<main id="main" class="signin-shell"><section class="signin-card" aria-label="Connexion">
+<main id="main" class="signin-shell wrap">
+  <div class="art"><canvas id="signin-scene" aria-hidden="true"></canvas></div>
+  <section class="signin-card" aria-label="Connexion">
       <img src="/assets/logo/lumaris.png" alt="Lumaris" class="signin-logo">
       <h1>Se <em>connecter.</em></h1>
       <form id="signin-form" method="post" action="/sign-in" autocomplete="on">
@@ -61,8 +65,10 @@
         <div id="turnstile-container" class="turnstile-container"></div>
         <button type="submit" class="submit">Se connecter <span>↗</span></button>
       </form>
-      <p class="signin-alt">Nouveau ici ? <a href="/how-it-works">Découvrez comment Lumaris fonctionne</a></p>
+      <p class="signin-alt">Nouveau ici ? <a href="/sign-up">Découvrir les options d’accès</a></p>
     </section></main>
-<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a><nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/#fonctionnalites">Fonctionnalités</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-in">Connexion</a></nav></footer>
+<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
+  <nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/how-it-works#fonctionnalites">Fonctionnalités</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-up">Accès</a></nav>
+</footer>
 </body>
 </html>

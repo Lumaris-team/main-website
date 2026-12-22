@@ -16,30 +16,38 @@
   <meta property="og:image" content="https://lumaris.fr.eu.org/assets/logo/lumaris.png">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
+  <link rel="preload" href="/assets/orbit/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/pages/style.css">
 
   <script type="module" src="/pages/script.js"></script>
 
 </head>
 <body class="sign-up">
-<canvas id="sky" aria-hidden="true"></canvas>
 <a href="#main" class="skip">Aller au contenu</a>
 <header class="top wrap">
   <a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
   <nav id="links" aria-label="Navigation principale">
-    <a href="/#fonctionnalites">Fonctionnalités</a>
+    <a href="/#demo">Démo</a>
+    <a href="/how-it-works#fonctionnalites">Fonctionnalités</a>
     <a href="/how-it-works">Comment ça marche</a>
     <a href="/lumaquiz">LumaQuiz</a>
     <a href="/about-us">À propos</a>
+    <a href="/security">Sécurité</a>
   </nav>
   <a class="login" href="/sign-in">Se connecter <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
   <button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg aria-hidden="true"><use href="/pages/icons.svg#menu"/></svg></button>
 </header>
-<main id="main" class="article wrap"><div class="intro"><div class="kicker">Accès à Lumaris</div><h1>Découvrir <em>Lumaris.</em></h1><p>La création de compte en ligne n’est pas encore ouverte. Vous pouvez explorer la démo et rejoindre un quiz sans identifiant.</p></div>
-<div class="steps"><section><small>01</small><div><h2>Vous avez déjà un compte ?</h2><p><a href="/sign-in">Connectez-vous avec votre identifiant Lumaris.</a></p></div></section>
-<section><small>02</small><div><h2>Vous avez reçu un code ?</h2><p><a href="/lumaquiz">Rejoignez une partie avec votre pseudo et les six chiffres.</a></p></div></section>
-</div>
-<div class="actions"><a class="primary" href="/#demo">Essayer la démo</a><a class="secondary" href="/#fonctionnalites">Toutes les fonctionnalités</a></div></main>
-<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a><nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/#fonctionnalites">Fonctionnalités</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-in">Connexion</a></nav></footer>
+<main id="main" class="access wrap">
+    <section class="signup-card">
+      <div class="kicker">Accès à Lumaris</div>
+      <h1>Votre espace,<br><em>à vous.</em></h1>
+      <p>La création de compte en ligne n’est pas encore ouverte. Si vous avez reçu un identifiant Lumaris, utilisez-le pour vous connecter.</p>
+      <a class="primary" href="/sign-in">Se connecter ↗</a>
+      <p>Sans compte, vous pouvez <a href="/lumaquiz">rejoindre un quiz</a> ou <a href="/#demo">parcourir la démo</a>.</p>
+    </section>
+  </main>
+<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
+  <nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/how-it-works#fonctionnalites">Fonctionnalités</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-up">Accès</a></nav>
+</footer>
 </body>
 </html>

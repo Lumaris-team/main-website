@@ -22,7 +22,7 @@ test('public pages are readable without JavaScript or an account', async () => {
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /<h1>/);
-    if (path === '/') {
+    if (path === '/how-it-works') {
       for (const term of ['Leitner', 'ÉcoleDirecte', 'Espace parents', 'JavaScript', 'LumaQuiz', 'MEGA', 'Réveils']) assert.ok(html.includes(term));
     }
   }
@@ -89,4 +89,31 @@ test('a live game code stays with the creator, can expire and never returns a se
   await directory.alarm();
   assert.equal(saved,undefined);
   assert.equal((await register('other')).status,200);
+});
+
+test('the public tour serves both scroll tracks, the original models and responsive captures', async () => {
+  const html = await (await site.fetch(request('/'), { ASSETS })).text();
+  const tracks = html.split('<section data-track').slice(1);
+  assert.deepEqual(tracks.map(track => track.match(/class="slide"/g).length), [4, 6]);
+  assert.match(tracks[0], /id="scene"/);
+  assert.match(tracks[1], /id="long-tube-scene"/);
+  const asset = path => readFile(new URL('../src/frontend' + path, import.meta.url));
+  for (const model of ['homepage', 'long-tube', '3d']) {
+    const file = await asset('/assets/models/' + model + '.glb');
+    assert.equal(file.toString('ascii', 0, 4), 'glTF');
+    assert.equal(file.readUInt32LE(8), file.length);
+  }
+  const sources = [...html.matchAll(/(?:srcset|src)="(\/assets\/preview\/[^"]+\.jpg)"/g)];
+  assert.equal(sources.length, 10);
+  for (const [, path] of sources) assert.equal((await asset(path)).readUInt16BE(0), 0xffd8);
+});
+
+test('each tour link resolves to a public page and an existing section', async () => {
+  const home = await (await site.fetch(request('/'), { ASSETS })).text();
+  for (const [, path, id] of home.matchAll(/href="(\/[^"#]*)#([^"]+)"/g)) {
+    const html = await (await site.fetch(request(path), { ASSETS })).text();
+    if (id === 'methodes') {
+      assert.equal(html.match(/data-group="methods"/g).length, 11);
+    } else assert.ok(html.includes('id="' + id + '"'), path + '#' + id);
+  }
 });
