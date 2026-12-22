@@ -1,89 +1,45 @@
 <!doctype html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#080912">
-  <meta name="robots" content="noindex, nofollow">
-  <title>Lumaris — Créer un compte</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <link rel="stylesheet" href="/pages/sign-up/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Accès à Lumaris — Lumaris</title>
+  <meta name="description" content="La création de compte en ligne n’est pas encore ouverte. Vous pouvez explorer la démo et rejoindre un quiz sans identifiant.">
+  <meta name="theme-color" content="#080b1b">
+  <meta name="robots" content="noindex, follow">
   <link rel="canonical" href="https://lumaris.fr.eu.org/sign-up">
-  <meta property="og:type" content="website">
+  <link rel="icon" href="/assets/logo/lumaris.png">
+  <link rel="manifest" href="/site.webmanifest">
   <meta property="og:url" content="https://lumaris.fr.eu.org/sign-up">
-  <meta property="og:title" content="Lumaris — Créer un compte">
-  <meta property="og:description" content="Créez votre compte Lumaris pour accéder à votre espace d'apprentissage intelligent : notes, devoirs, outils et fichiers.">
-  <meta property="og:site_name" content="Lumaris">
+  <meta property="og:title" content="Accès à Lumaris — Lumaris">
+  <meta property="og:description" content="La création de compte en ligne n’est pas encore ouverte. Vous pouvez explorer la démo et rejoindre un quiz sans identifiant.">
+  <meta property="og:image" content="https://lumaris.fr.eu.org/assets/logo/lumaris.png">
+  <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
-  <meta property="og:image" content="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Lumaris — Créer un compte">
-  <meta name="twitter:description" content="Créez votre compte Lumaris pour accéder à votre espace d'apprentissage intelligent.">
-  <meta name="twitter:image" content="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-    <script type="application/ld+json">
-  {
-  "@context": "https://schema.org",
-  "@type": "WebPage",
-  "name": "Créer un compte — Lumaris",
-  "url": "https://lumaris.fr.eu.org/sign-up",
-  "description": "Créez votre compte Lumaris pour accéder à votre espace d'apprentissage intelligent.",
-  "image": "https://shared-assets.lumaris.fr.eu.org/logo/logo.png",
-  "isPartOf": {
-    "@type": "WebSite",
-    "@id": "https://lumaris.fr.eu.org/"
-  },
-  "inLanguage": "fr-FR"
-}
-  </script>
-  <script type="application/ld+json">
-  {
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Accueil",
-      "item": "https://lumaris.fr.eu.org/"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Créer un compte",
-      "item": "https://lumaris.fr.eu.org/sign-up"
-    }
-  ]
-}
-  </script>
+  <link rel="stylesheet" href="/pages/style.css">
+
+  <script type="module" src="/pages/script.js"></script>
+
 </head>
-<body>
-  <div class="noise" aria-hidden="true"></div>
-  <header class="site-header"><site-navbar site="main-website"></site-navbar></header>
-  <main class="signup-shell">
-    <section class="signup-card" aria-label="Créer un compte">
-      <div class="signup-mark"><img src="https://shared-assets.lumaris.fr.eu.org/logo/logo.png" alt="Lumaris"></div>
-      <p class="eyebrow"><span class="pulse"></span>Rejoindre Lumaris</p>
-      <h1>Votre espace,<br><em>à vous.</em></h1>
-      <p class="signup-sub">Créez votre identifiant pour retrouver vos outils scolaires au même endroit.</p>
-      <form id="signup-form" autocomplete="on">
-        <label class="field">
-          <span>Pseudo</span>
-          <input type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="64" placeholder="p. ex. daniel">
-        </label>
-        <label class="field">
-          <span>Adresse e-mail</span>
-          <input type="email" name="email" autocomplete="email" required placeholder="vous@exemple.com">
-        </label>
-        <p id="signup-message" class="form-message" role="status" hidden></p>
-        <button type="submit" class="submit">Créer mon compte <span class="submit-icon">↗</span></button>
-      </form>
-      <p class="signup-alt">Vous avez déjà un compte ? <a href="/sign-in">Se connecter</a></p>
-    </section>
-  </main>
-  <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261215-lumaquiz"></script>
-  <script type="module" src="/pages/sign-up/script.js"></script>
+<body class="sign-up">
+<canvas id="sky" aria-hidden="true"></canvas>
+<a href="#main" class="skip">Aller au contenu</a>
+<header class="top wrap">
+  <a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
+  <nav id="links" aria-label="Navigation principale">
+    <a href="/#fonctionnalites">Fonctionnalités</a>
+    <a href="/how-it-works">Comment ça marche</a>
+    <a href="/lumaquiz">LumaQuiz</a>
+    <a href="/about-us">À propos</a>
+  </nav>
+  <a class="login" href="/sign-in">Se connecter <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
+  <button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg aria-hidden="true"><use href="/pages/icons.svg#menu"/></svg></button>
+</header>
+<main id="main" class="article wrap"><div class="intro"><div class="kicker">Accès à Lumaris</div><h1>Découvrir <em>Lumaris.</em></h1><p>La création de compte en ligne n’est pas encore ouverte. Vous pouvez explorer la démo et rejoindre un quiz sans identifiant.</p></div>
+<div class="steps"><section><small>01</small><div><h2>Vous avez déjà un compte ?</h2><p><a href="/sign-in">Connectez-vous avec votre identifiant Lumaris.</a></p></div></section>
+<section><small>02</small><div><h2>Vous avez reçu un code ?</h2><p><a href="/lumaquiz">Rejoignez une partie avec votre pseudo et les six chiffres.</a></p></div></section>
+</div>
+<div class="actions"><a class="primary" href="/#demo">Essayer la démo</a><a class="secondary" href="/#fonctionnalites">Toutes les fonctionnalités</a></div></main>
+<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a><nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/#fonctionnalites">Fonctionnalités</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-in">Connexion</a></nav></footer>
 </body>
 </html>

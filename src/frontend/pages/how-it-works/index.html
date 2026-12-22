@@ -1,224 +1,49 @@
 <!doctype html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#080912">
-  <meta name="description" content="Découvrez comment Lumaris réunit un workspace complet pour vos cours et révisions — leçons nettoyées par IA, flashcards SM-2, révisions ciblées sur les lacunes — plus un assistant IA multi-modèles, vos fichiers, vos outils et votre application iOS dans un seul espace d'apprentissage.">
-  <title>Lumaris — Comment ça marche</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <link rel="stylesheet" href="/pages/how-it-works/style.css">
-  <link rel="canonical" href="https://lumaris.fr.eu.org/how-it-works">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comment ça marche — Lumaris</title>
+  <meta name="description" content="Voici comment passer du cours de lundi à la dernière révision, avec ou sans ÉcoleDirecte.">
+  <meta name="theme-color" content="#080b1b">
   <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://lumaris.fr.eu.org/how-it-works">
+  <link rel="icon" href="/assets/logo/lumaris.png">
   <link rel="manifest" href="/site.webmanifest">
-  <meta property="og:type" content="website">
   <meta property="og:url" content="https://lumaris.fr.eu.org/how-it-works">
-  <meta property="og:title" content="Lumaris — Comment ça marche">
-  <meta property="og:description" content="Comment fonctionne Lumaris : connecter ÉcoleDirecte, importer et nettoyer ses leçons avec l'IA, réviser en répétition espacée SM-2 et rester prévenu des nouvelles notes.">
-  <meta property="og:site_name" content="Lumaris">
+  <meta property="og:title" content="Comment ça marche — Lumaris">
+  <meta property="og:description" content="Voici comment passer du cours de lundi à la dernière révision, avec ou sans ÉcoleDirecte.">
+  <meta property="og:image" content="https://lumaris.fr.eu.org/assets/logo/lumaris.png">
+  <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
-  <meta property="og:image" content="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Lumaris — Comment ça marche">
-  <meta name="twitter:description" content="Comment fonctionne Lumaris : connecter ÉcoleDirecte, réviser en SM-2, organiser votre travail et rester prévenu.">
-  <meta name="twitter:image" content="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-    <script type="application/ld+json">
-  {
-  "@context": "https://schema.org",
-  "@type": "WebPage",
-  "name": "Comment ça marche — Lumaris",
-  "url": "https://lumaris.fr.eu.org/how-it-works",
-  "description": "Comment fonctionne Lumaris : connecter ÉcoleDirecte, importer et nettoyer ses leçons avec l'IA, réviser en répétition espacée SM-2 et rester prévenu des nouvelles notes.",
-  "image": "https://shared-assets.lumaris.fr.eu.org/logo/logo.png",
-  "isPartOf": {
-    "@type": "WebSite",
-    "@id": "https://lumaris.fr.eu.org/"
-  },
-  "inLanguage": "fr-FR"
-}
-  </script>
-  <script type="application/ld+json">
-  {
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Accueil",
-      "item": "https://lumaris.fr.eu.org/"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Comment ça marche",
-      "item": "https://lumaris.fr.eu.org/how-it-works"
-    }
-  ]
-}
-  </script>
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <meta name="format-detection" content="telephone=no">
-  <meta name="color-scheme" content="dark">
-  <meta name="language" content="French">
-  <meta name="revisit-after" content="7 days">
-  <meta name="rating" content="general">
-  <meta name="doc-rights" content="public">
-  <meta name="doc-type" content="Public Web Page">
-  <meta name="audience" content="students, teachers, parents, education">
-  <meta name="classification" content="Education">
-  <meta name="page-topic" content="education, e-learning, school management, how it works">
-  <meta name="page-type" content="website">
-  <meta name="target-keywords" content="Lumaris, comment ça marche, Éducation, ÉcoleDirecte, notes, devoirs, emploi du temps, IA, intelligence artificielle, étudiant, plateforme éducative, Cloudflare Workers">
-  <meta name="author" content="Daniel Ersen, Lumaris-team">
-  <meta name="publisher" content="Lumaris-team">
-  <meta name="copyright" content="© 2026 Lumaris-team">
-  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
-  <meta name="googlebot" content="index, follow">
-  <meta name="bingbot" content="index, follow">
-  <link rel="alternate" hreflang="fr" href="https://lumaris.fr.eu.org/how-it-works">
-  <link rel="alternate" hreflang="x-default" href="https://lumaris.fr.eu.org/how-it-works">
-  <link rel="icon" type="image/png" sizes="512x512" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <link rel="icon" type="image/png" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <link rel="apple-touch-icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <meta property="og:image:width" content="512">
-  <meta property="og:image:height" content="512">
-  <meta property="og:image:alt" content="Logo Lumaris">
-  <meta property="og:image:type" content="image/png">
-  <meta property="og:updated_time" content="2026-10-18T00:00:00+00:00">
-  <meta property="og:published_time" content="2026-10-18T00:00:00+00:00">
-  <meta name="twitter:site" content="@lumaris_team">
-  <meta name="twitter:creator" content="@danielersen">
-  <meta name="twitter:image:alt" content="Logo Lumaris">
-  <meta name="geo.region" content="FR">
-  <meta name="geo.placename" content="France">
-  <meta name="ICBM" content="46.2276, 2.2137">
+  <link rel="stylesheet" href="/pages/style.css">
+
+  <script type="module" src="/pages/script.js"></script>
+
 </head>
-<body>
-  <div class="noise" aria-hidden="true"></div>
-  <header class="site-header"><site-navbar site="main-website"></site-navbar></header>
-  <main>
-    <section class="page-hero" id="top">
-      <div class="page-hero-inner">
-        <p class="eyebrow"><span class="pulse"></span>Comment ça marche</p>
-        <p class="hero-step">01 / 04 — Connecter</p>
-        <h1>Une connexion.<br>Toute votre <em>vie scolaire.</em></h1>
-        <p class="hero-intro">Lumaris est un workspace complet pour vos cours : importez vos leçons, l'IA corrige le texte et génère cours, flashcards et tests — puis les flashcards se programment en répétition espacée SM-2 et les lacunes détectées reçoivent des ressources ciblées. Le tout accompagné d'un assistant multi-modèles, de fichiers, d'outils, d'une application iOS et d'une session JWT synchronisée en D1.</p>
-        <div class="hero-actions">
-          <a class="button button-primary" href="/sign-in">Se connecter <span>↗</span></a>
-          <a class="text-link" href="#steps">Voir les 4 étapes <span>↓</span></a>
-        </div>
-        <dl class="hero-stats">
-          <div><dt>07</dt><dd>espaces — accueil, workspace, IA, fichiers, outils, sites, réglages</dd></div>
-          <div><dt>4h</dt><dd>rythme de vérification des notes via cron + Workflow</dd></div>
-          <div><dt>01</dt><dd>session JWT qui protège chaque route /api/*</dd></div>
-        </dl>
-      </div>
-      <div class="hero-meta"><span>COMMENT ÇA MARCHE</span><span>Connecter - Apprendre - Organiser - Prévenir</span><span>01 — 04</span></div>
-    </section>
-    <section class="steps" id="steps">
-      <div class="section-head">
-        <p class="eyebrow"><span class="pulse"></span>Le parcours</p>
-        <h2>Quatre étapes, <em>zéro friction.</em></h2>
-        <p>Chaque étape correspond à un vrai module du worker client. Ici, pas de discours marketing.</p>
-      </div>
-      <ol class="steps-grid" id="steps-grid"></ol>
-    </section>
-    <section class="toolbox" id="toolbox">
-      <div class="section-head">
-        <p class="eyebrow"><span class="pulse"></span>L'étape 04, en détail</p>
-        <h2>La <em>boîte à outils.</em></h2>
-        <p>Trois vrais outils sont livrés dans la page Outils, servis par <code>/api/tools/*</code>. Pas des maquettes — du code qui fonctionne.</p>
-      </div>
-      <div class="toolbox-grid">
-        <article class="tool-card reveal">
-          <span class="step-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/calculator.svg"></span>
-          <h3>Calculatrice scientifique</h3>
-          <p>Un vrai moteur d'expressions avec fonctions, mémoire et historique. Chaque résultat peut rejoindre l'historique synchronisé.</p>
-          <ul><li>Trigonométrie, logarithmes, puissances, racines</li><li>Historique synchronisé — GET / POST / DELETE calcul-history</li><li>Touches second-mode pour les opérations avancées</li></ul>
-          <span class="step-route">GET /api/tools/calcul-history</span>
-        </article>
-        <article class="tool-card reveal">
-          <span class="step-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/converter.svg"></span>
-          <h3>Convertisseur d'unités</h3>
-          <p>Longueurs, volumes et contenances depuis des tables locales — plus les devises en direct via l'API de taux de change.</p>
-          <ul><li>20+ longueurs, 30+ volumes, 40+ contenances</li><li>Années-lumière, parsecs, barils, magnums…</li><li>Devises au taux réel, précision à 6 décimales</li></ul>
-          <span class="step-route">POST /api/tools/convert</span>
-        </article>
-        <article class="tool-card reveal">
-          <span class="step-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/code.svg"></span>
-          <h3>Exécuteur de code</h3>
-          <p>Exécutez du JavaScript directement dans le navigateur avec une sortie console — pratique pour vérifier un calcul ou tester un snippet sans quitter Lumaris.</p>
-          <ul><li>JavaScript exécuté côté client, sans installation</li><li>Sortie console et gestion des erreurs</li><li>Idéal pour les exercices et vérifications rapides</li></ul>
-          <span class="step-route">Exécution navigateur — /api/tools/*</span>
-        </article>
-      </div>
-    </section>
-    <section class="pipeline" id="pipeline">
-      <div class="section-head">
-        <p class="eyebrow"><span class="pulse"></span>En coulisses</p>
-        <h2>Le <em>pipeline</em> des requêtes.</h2>
-        <p>Exactement ce qui se passe dans le point d'entrée du worker à chaque appel.</p>
-      </div>
-      <ol class="pipeline-track">
-        <li class="reveal"><span>01</span><strong>workers.dev bloqué</strong><p>Domaine personnalisé uniquement.</p></li>
-        <li class="reveal"><span>02</span><strong>Amorçage public</strong><p>Vérification Turnstile, puis échange de session.</p></li>
-        <li class="reveal"><span>03</span><strong>Gardien JWT Bearer</strong><p>Chaque route /api/* est vérifiée. Sans jeton : 401.</p></li>
-        <li class="reveal"><span>04</span><strong>Aiguillage du routeur</strong><p>Workspace, IA, fichiers, outils, notes et réglages.</p></li>
-        <li class="reveal"><span>05</span><strong>Assets statiques</strong><p>Frontend avec correctif SVG et cache, routes propres.</p></li>
-      </ol>
-    </section>
-    <section class="faq" id="faq">
-      <div class="section-head">
-        <p class="eyebrow"><span class="pulse"></span>Questions fréquentes</p>
-        <h2>Ce qu'il faut <em>savoir.</em></h2>
-        <p>Les réponses courtes, avec le comportement réel de l'application.</p>
-      </div>
-      <div class="faq-list">
-        <details class="faq-item reveal">
-          <summary>Faut-il un compte ÉcoleDirecte pour utiliser Lumaris ?</summary>
-          <p>Non. Le workspace, les flashcards, la calculatrice, le convertisseur et les fichiers fonctionnent sans lien scolaire. La connexion ÉcoleDirecte sert uniquement à récupérer vos notes, devoirs et emploi du temps.</p>
-        </details>
-        <details class="faq-item reveal">
-          <summary>À quelle fréquence les notes sont-elles vérifiées ?</summary>
-          <p>Toutes les 4 heures, par une tâche planifiée. Lorsqu'une nouvelle note apparaît, une alerte e-mail vous est envoyée.</p>
-        </details>
-        <details class="faq-item reveal">
-          <summary>Comment fonctionne la répétition espacée SM-2 ?</summary>
-          <p>Chaque carte garde son propre facteur de facilité et son intervalle. Une réussite allonge le délai avant la prochaine révision, un échec le raccourcit. Une séance de révision présente d'abord les cartes dues.</p>
-        </details>
-        <details class="faq-item reveal">
-          <summary>Que devient le texte de mes leçons envoyé à l'IA ?</summary>
-          <p>Le texte est transmis au modèle choisi pour être nettoyé selon vos consignes, puis pour générer le cours et les flashcards. Vous pouvez choisir le modèle et les préférences IA dans les réglages.</p>
-        </details>
-        <details class="faq-item reveal">
-          <summary>Combien de temps dure ma session ?</summary>
-          <p>Le jeton JWT expire au bout d'une heure et est renouvelé automatiquement tant que vous utilisez l'application. Sans session valide, chaque route /api/* refuse la requête.</p>
-        </details>
-      </div>
-    </section>
-    <section class="cta-band">
-      <div class="cta-inner reveal">
-        <p class="eyebrow"><span class="pulse"></span>Prêt quand vous l'êtes</p>
-        <h2>À voir dans <em>votre orbite.</em></h2>
-        <p>Connectez-vous avec votre compte lié à l'école.</p>
-        <div class="hero-actions">
-          <a class="button button-light" href="/sign-in">Se connecter <span>↗</span></a>
-          <a class="text-link" href="/about-us">Rencontrer l'équipe <span>→</span></a>
-        </div>
-      </div>
-    </section>
-  </main>
-  <footer class="site-footer">
-    <span>LUMARIS</span>
-    <nav><a href="/">Accueil</a><a href="/about-us">À propos</a><a href="/security">Sécurité</a><a href="/sign-in">Se connecter</a></nav>
-    <span>COMMENT ÇA MARCHE</span>
-  </footer>
-  <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261215-lumaquiz"></script>
-  <script type="module" src="/pages/how-it-works/script.js"></script>
+<body class="how-it-works">
+<canvas id="sky" aria-hidden="true"></canvas>
+<a href="#main" class="skip">Aller au contenu</a>
+<header class="top wrap">
+  <a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
+  <nav id="links" aria-label="Navigation principale">
+    <a href="/#fonctionnalites">Fonctionnalités</a>
+    <a aria-current="page" href="/how-it-works">Comment ça marche</a>
+    <a href="/lumaquiz">LumaQuiz</a>
+    <a href="/about-us">À propos</a>
+  </nav>
+  <a class="login" href="/sign-in">Se connecter <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
+  <button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg aria-hidden="true"><use href="/pages/icons.svg#menu"/></svg></button>
+</header>
+<main id="main" class="article wrap"><div class="intro"><div class="kicker">Comment ça marche</div><h1>Un contrôle de SVT <em>vendredi ?</em></h1><p>Voici comment passer du cours de lundi à la dernière révision, avec ou sans ÉcoleDirecte.</p></div>
+<div class="steps"><section><small>01</small><div><h2>Lundi · Préparez le chapitre</h2><p>Créez la matière SVT, puis le chapitre « La photosynthèse ». Photographiez votre cahier, importez le PDF du professeur ou dictez vos notes. Relisez le texte extrait et corrigez les passages ambigus.</p></div></section>
+<section><small>02</small><div><h2>Mardi · Organisez la semaine</h2><p>Ajoutez le contrôle de vendredi, son barème et les chapitres à revoir. Choisissez des créneaux de révision. Si vous avez relié ÉcoleDirecte, consultez aussi vos cours et les devoirs déjà prévus.</p></div></section>
+<section><small>03</small><div><h2>Mercredi · Testez votre mémoire</h2><p>Retournez une flashcard seulement après avoir cherché la réponse. Votre évaluation détermine quand revoir la carte. Pour les notions difficiles, demandez un exemple à l’assistant ou créez une carte mentale.</p></div></section>
+<section><small>04</small><div><h2>Jeudi · Passez un examen blanc</h2><p>Répondez à un QCM chronométré puis reprenez vos erreurs. Pour réviser en groupe, lancez <a href="/lumaquiz">LumaQuiz</a> depuis le chapitre et envoyez le code aux autres élèves.</p></div></section>
+<section><small>05</small><div><h2>Après le contrôle · Faites le point</h2><p>Consultez la note ÉcoleDirecte ou saisissez-la dans Lumaris. Revenez sur les lacunes du chapitre avant la prochaine évaluation. Exportez votre fiche pour la relire hors ligne.</p></div></section>
+<section><small>06</small><div><h2>Faut-il un compte ?</h2><p>La démo, le catalogue et la participation à un quiz sont publics. Pour enregistrer votre travail, utilisez votre identifiant Lumaris. ÉcoleDirecte et MEGA sont des connexions facultatives. La disponibilité des fonctions IA dépend du modèle et du quota du compte.</p></div></section>
+</div>
+<div class="actions"><a class="primary" href="/#demo">Essayer la démo</a><a class="secondary" href="/#fonctionnalites">Toutes les fonctionnalités</a></div></main>
+<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a><nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/#fonctionnalites">Fonctionnalités</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-in">Connexion</a></nav></footer>
 </body>
 </html>

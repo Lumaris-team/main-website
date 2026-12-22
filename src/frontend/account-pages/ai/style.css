@@ -59,6 +59,7 @@ a {
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+  align-content: start;
 }
 
 /* ===================== MAIN ===================== */
@@ -460,10 +461,10 @@ a {
 }
 
 .ai-chat-container:empty::before {
-  content: "Start a conversation...";
+  content: "Posez une question pour commencer.";
   color: var(--muted);
   text-align: center;
-  margin-top: 100px;
+  margin-top: 32px;
   font-size: 1rem;
 }
 

@@ -16,7 +16,7 @@
     <script type="module" src="/account-pages/init-auth.js"></script>
     <script type="module" src="/lib/settings.js"></script>
     <link rel="stylesheet" href="/pages/home/style.css">
-    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261215-lumaquiz"></script>
+    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261222"></script>
   </head>
   <body>
     <site-navbar site="client-worker" current="home"></site-navbar>
@@ -26,11 +26,11 @@
       <header class="dash-hero">
         <div class="hero-copy">
           <p class="hero-eyebrow"><span class="pulse"></span><span id="dateLabel">—</span></p>
-          <h1>Bonjour,<br><em id="userName">vous</em><span class="hero-caret" aria-hidden="true"></span></h1>
+          <h1>Bonjour,<br><em id="userName">vous</em></h1>
           <p class="hero-sub" id="smartSub">Chargement de votre espace…</p>
         </div>
         <div class="hero-visual">
-          <canvas id="meshCanvas" aria-hidden="true"></canvas>
+          <canvas id="dashboardSky" aria-hidden="true"></canvas>
           <div class="clock-pill">
             <span class="status-dot"></span>
             <span id="clockLabel">--:--</span>
@@ -45,7 +45,7 @@
           <strong id="workAlertTitle">Semaine chargée</strong>
           <span id="workAlertText"></span>
         </div>
-        <a class="dash-alert-link" href="/pages/workspace">Ouvrir le workspace →</a>
+        <a class="dash-alert-link" href="/pages/workspace#all">Voir les tâches →</a>
       </div>
 
       <!-- ============ KPIs ============ -->
@@ -97,7 +97,7 @@
         <div class="panel">
           <header class="panel-head">
             <h2>Nouvelles notes</h2>
-            <a class="panel-link" href="/pages/workspace">Notes →</a>
+            <a class="panel-link" href="/pages/workspace#notes">Notes →</a>
           </header>
           <div class="mark-list" id="newMarks"><div class="dash-skel"></div><div class="dash-skel"></div></div>
         </div>
@@ -115,7 +115,7 @@
         <div class="panel">
           <header class="panel-head">
             <h2>Prochains contrôles</h2>
-            <a class="panel-link" href="/pages/workspace">Matières →</a>
+            <a class="panel-link" href="/pages/workspace#subjects">Matières →</a>
           </header>
           <div class="test-list" id="testList"><div class="dash-skel"></div><div class="dash-skel"></div></div>
         </div>
@@ -127,7 +127,7 @@
         <a class="quick-link" href="/pages/ai"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/sparkles.svg"></span><span>Intelligence</span></a>
         <a class="quick-link" href="/pages/files"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/database.svg"></span><span>Fichiers</span></a>
         <a class="quick-link" href="/pages/tools"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/wrench.svg"></span><span>Outils</span></a>
-        <a class="quick-link" href="/pages/websites"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/web.svg"></span><span>Websites</span></a>
+        <a class="quick-link" href="/pages/websites"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/web.svg"></span><span>Sites favoris</span></a>
         <a class="quick-link" href="/pages/all"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/all.svg"></span><span>Toutes les pages</span></a>
         <a class="quick-link" href="/pages/settings"><span class="quick-ico" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/settings.svg"></span><span>Réglages</span></a>
       </section>

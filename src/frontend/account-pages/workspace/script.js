@@ -1,3 +1,4 @@
+import { taskDay, taskDate, taskDone } from "/lib/task-dates.mjs";
 import { authedFetch, refreshSession, showAuthOverlay } from "/lib/auth.js";
 import { renderAiMarkup, renderCourseMarkup } from "./ai-markup.js";
 import { initAiMath } from "./ai-math.js";
@@ -204,7 +205,7 @@ const TASK_VIEWS = {
 const SUBJECT_VIEWS = ["subjects", "subject", "subject-trash", "chapter"];
 
 const state = {
-  view: "afterclass",      // tasks section: all|repeat|events|afterclass|trash — subjects: subjects|subject
+  view: ["notes", "subjects", "timetable", "all"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "afterclass",
   tables: {},
   subjects: [],
   chapters: [],
@@ -322,7 +323,7 @@ function recurrenceHTML(entity) {
   const [th = "", tm = ""] = String(rec.time || "").split(":");
   const days = new Set((Array.isArray(rec.days) ? rec.days : []).map(Number));
   const doms = new Set((Array.isArray(rec.doms) && rec.doms.length ? rec.doms : (rec.dom ? [rec.dom] : [])).map(Number));
-  const anchor = entity?.remind_date ? new Date(entity.remind_date) : null;
+  const anchor = entity?.remind_date ? taskDate(entity.remind_date) : null;
   const skip = rec.skip && typeof rec.skip === "object" && !Array.isArray(rec.skip) ? rec.skip : {};
   const WD_SHORT = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
   const cdDays = (Array.isArray(skip.course_days) ? skip.course_days : []).map(Number)
@@ -638,7 +639,7 @@ function fromLines(v) {
 
 function toLocalInput(iso) {
   if (!iso) return "";
-  const d = new Date(iso);
+  const d = taskDate(iso);
   if (isNaN(d)) return "";
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
@@ -670,7 +671,7 @@ function easterSunday(y) {
   const day = ((h + l - 7 * m + 114) % 31) + 1;
   return { month, day };
 }
-const FR_HOLIDAY_FIXED = new Set(["1-1", "5-1", "8-5", "14-7", "15-8", "1-11", "11-11", "25-12"]);
+const FR_HOLIDAY_FIXED = new Set(["1-1", "5-1", "5-8", "7-14", "8-15", "11-1", "11-11", "12-25"]);
 function isFrenchHoliday(y, m, d) {
   if (FR_HOLIDAY_FIXED.has(`${m}-${d}`)) return true;
   const e = easterSunday(y);
@@ -727,7 +728,7 @@ function recurrenceParts(row) {
   const ad = parseMaybeJSON(row.additional_data);
   const rec = ad?.recurrence && typeof ad.recurrence === "object" && !Array.isArray(ad.recurrence) ? ad.recurrence : null;
   const freq = rec?.freq || row.frequency || "custom";
-  const anchor = row.remind_date ? new Date(row.remind_date) : null;
+  const anchor = row.remind_date ? taskDate(row.remind_date) : null;
   return { rec, freq, anchor: anchor && !isNaN(anchor) ? anchor : null };
 }
 
@@ -736,7 +737,7 @@ function recurrenceParts(row) {
 // its remind_date day. Local dates, consistent with the rest of the UI.
 function rowOccursOn(row, table, dayKey) {
   if (!table.includes("repeat")) {
-    return String(row.remind_date || "").slice(0, 10) === dayKey;
+    return taskDay(row.remind_date) === dayKey;
   }
   const { rec, freq, anchor } = recurrenceParts(row);
   if (!anchor) return freq === "daily";
@@ -750,7 +751,7 @@ function occurrenceDaysInWindow(row, table, winStart, winEnd) {
   const startKey = dayKeyOf(winStart);
   const endKey = dayKeyOf(winEnd);
   if (!table.includes("repeat")) {
-    const k = String(row.remind_date || "").slice(0, 10);
+    const k = taskDay(row.remind_date);
     return /^\d{4}-\d{2}-\d{2}$/.test(k) ? [k] : [];
   }
   const { rec, freq, anchor } = recurrenceParts(row);
@@ -765,7 +766,7 @@ function occurrenceDaysInWindow(row, table, winStart, winEnd) {
 
 function dueBucket(iso) {
   if (!iso) return "nodate";
-  const d = new Date(iso);
+  const d = taskDate(iso);
   if (isNaN(d)) return "nodate";
   const now = new Date();
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -841,9 +842,9 @@ function attrGroupOf({ row }) {
 // Sort key for an item — occKey (agenda occurrence day) wins over remind_date.
 function sortKeyOf(it) {
   if (it.occKey) return it.occKey;
-  const iso = it.row.remind_date;
+  const iso = it.row.next_date || it.row.remind_date;
   if (!iso) return null;
-  const t = new Date(iso).getTime();
+  const t = taskDate(iso).getTime();
   return isNaN(t) ? null : t;
 }
 
@@ -943,14 +944,14 @@ function fmtFilterDay(key) {
 
 function fmtDate(iso) {
   if (!iso) return "";
-  const d = new Date(iso);
+  const d = taskDate(iso);
   if (isNaN(d)) return "";
   const now = new Date();
   const tomorrow = new Date(now); tomorrow.setDate(tomorrow.getDate() + 1);
-  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  if (d.toDateString() === now.toDateString()) return `Aujourd'hui · ${time}`;
-  if (d.toDateString() === tomorrow.toDateString()) return `Demain · ${time}`;
-  return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ` · ${time}`;
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? "" : " · " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return `Aujourd’hui${time}`;
+  if (d.toDateString() === tomorrow.toDateString()) return `Demain${time}`;
+  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + time;
 }
 
 // Estimated work time stored as whole minutes (may exceed 60).
@@ -1052,7 +1053,7 @@ function buildDayHeat() {
   const localKey = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
   const addDate = (d, mins = 0) => { const k = localKey(d); bump(k, mins); };
   const add = (iso, mins = 0) => {
-    const d = String(iso || "").slice(0, 10);
+    const d = taskDay(iso);
     if (/^\d{4}-\d{2}-\d{2}$/.test(d)) bump(d, mins);
   };
   for (const t of ["tasks", "events"]) {
@@ -1066,7 +1067,7 @@ function buildDayHeat() {
   const end = new Date(today); end.setDate(end.getDate() + HEAT_WINDOW_DAYS);
 
   const expandRepeat = (r) => {
-    const anchor = r?.remind_date ? new Date(r.remind_date) : null;
+    const anchor = r?.remind_date ? taskDate(r.remind_date) : null;
     if (!anchor || isNaN(anchor)) { if (r?.remind_date) add(r.remind_date, r.duration); return; }
     anchor.setHours(0, 0, 0, 0);
 
@@ -1126,12 +1127,17 @@ async function loadAll() {
     // Templates ride along in the same Promise.all so the whole boot is a
     // single loading screen — no second overlay after the first render.
     const [tasksResp, subjectsResp, metaResp, tplResp] = await Promise.all([
-      apiTasks("list", { tables: ALL_TABLES }),
+      apiTasks("list", { tables: ALL_TABLES, today: dayKeyOf(new Date()) }),
       apiSubjects("list", { all_chapters: true }),
       apiTasks("meta", {}),
       apiTasks("templates", {}).catch(() => null),
     ]);
     state.tables = tasksResp?.tables || {};
+    for (const rows of Object.values(state.tables)) {
+      for (const row of rows) {
+        if (row.is_done != null) row.is_done = taskDone(row.is_done);
+      }
+    }
     state.subjects = subjectsResp?.subjects || [];
     state.chapters = subjectsResp?.chapters || [];
     state.trashChapters = subjectsResp?.trash_chapters || [];
@@ -1212,6 +1218,11 @@ function renderChrome() {
     taskTabs.querySelectorAll(".ws-seg").forEach((b) => {
       b.dataset.active = b.dataset.view === state.view ? "true" : "false";
     });
+  }
+
+  for (const tab of document.querySelectorAll(".ws-toolbar-nav [role=tablist] .ws-seg")) {
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", tab.dataset.active);
   }
 
   // Template menu — button shows the selected template name, ✎/🗑 appear with it
@@ -1827,7 +1838,7 @@ function chapterChipsHTML(c) {
   const fcDue = (() => {
     const cards = parseMaybeJSON(c.flashcards)?.cards;
     if (!Array.isArray(cards) || !cards.length) return 0;
-    const t = new Date().toISOString().slice(0, 10);
+    const t = dayKeyOf(new Date());
     return cards.filter((x) => {
       const d = /^\d{4}-\d{2}-\d{2}$/.test(x?.due || "") ? x.due : t;
       return d <= t;
@@ -2153,16 +2164,16 @@ function taskRowHTML({ table, row, occKey }) {
     ? new Set((() => { const p = parseMaybeJSON(row.done_dates); return Array.isArray(p) ? p.map(String) : []; })())
     : null;
   const done = isRepeat
-    ? (occKey ? doneSet.has(occKey) : doneSet.has(dayKeyOf(new Date())))
+    ? (occKey ? doneSet.has(occKey) : !row.next_date)
     : !!row.is_done;
   const isTrash = table.startsWith("trash_");
   const isEvent = tableKind(table) === "event";
   // In agenda mode occKey is the actual occurrence day (may differ from the
   // recurrence anchor remind_date); elsewhere it's undefined → remind_date.
-  const dueDate = occKey ? new Date(`${occKey}T12:00:00`) : row.remind_date;
+  const dueDate = occKey ? new Date(`${occKey}T12:00:00`) : (isRepeat ? row.next_date : row.remind_date);
   // occKey is a bare day (agenda view) — show the date only, no fake "12:00".
   const due = occKey
-    ? (dueDate && !isNaN(dueDate) ? dueDate.toLocaleDateString([], { day: "numeric", month: "short" }) : "")
+    ? (dueDate && !isNaN(dueDate) ? dueDate.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : "")
     : fmtDate(dueDate);
   const bucket = dueBucket(dueDate);
   const pri = Number(row.priority_id) || 0;
@@ -2693,7 +2704,7 @@ function chapterDashboardHTML(chapter) {
   const activities = parseMaybeJSON(chapter.tests)?.activities;
   const flashcards = Array.isArray(cards) ? cards : [];
   const quizzes = Array.isArray(activities) ? activities : [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayKeyOf(new Date());
   const dueCards = flashcards.filter((card) => !/^\d{4}-\d{2}-\d{2}$/.test(card?.due || "") || card.due <= today).length;
   const mastery = parseMaybeJSON(chapter.mastery);
   const masteryRaw = Number(mastery?.avg);
@@ -2715,7 +2726,7 @@ function chapterDashboardHTML(chapter) {
     return (Array.isArray(p) ? p : []).filter((e) => e && e.date)
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
   })();
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = dayKeyOf(new Date());
   const evalsHTML = evals.length ? evals.map((ev) => {
     const past = ev.date < todayKey;
     const d = new Date(`${ev.date}T12:00:00`);
@@ -4107,7 +4118,7 @@ async function openHomeworkSuggestions() {
     };
     body.innerHTML = `<div class="ws-suggest-list">${rows.map((t, i) => {
       const ad = (() => { try { return JSON.parse(t.additional_data || "{}"); } catch { return {}; } })();
-      const date = String(t.remind_date || "").slice(0, 10);
+      const date = taskDay(t.remind_date);
       const sub = [subjectName(t.subject_id), ad.ed_homework_id ? "ÉcoleDirecte" : null, ad.ed_evaluation ? "Évaluation" : null].filter(Boolean).join(" · ");
       const snippet = String(t.text_body || "").replace(/\s+/g, " ").trim();
       return `
@@ -4421,7 +4432,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
   if (kind === "chapter") {
     const courseDays = parseCourseDays(values.body, values.session_date);
     if (!id && !validCourseDay(values.session_date)) {
-      values.session_date = new Date().toISOString().slice(0, 10);
+      values.session_date = dayKeyOf(new Date());
     }
     let courseDate = courseDayForEdit(courseDays, values.session_date);
     if (!courseDate && validCourseDay(values.session_date)) courseDate = validCourseDay(values.session_date);
@@ -6044,7 +6055,7 @@ async function prefetchWorkspace() {
 
 function init() {
   const now = new Date();
-  $("#todayLabel").textContent = now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+  $("#todayLabel").textContent = now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
   initDatePicker();
   initAiMath();
   bindUI();

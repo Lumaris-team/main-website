@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="/styles/sidebar.css">
     <link rel="stylesheet" href="/styles/block.css">
     <link rel="stylesheet" href="/pages/account/style.css">
-    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261215-account"></script>
+    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261222"></script>
   </head>
   <body>
     <site-navbar site="client-worker" current="account"></site-navbar>
@@ -35,11 +35,11 @@
         <form id="profileForm" class="account-form" autocomplete="off">
           <label class="account-field">
             <span>Prénom</span>
-            <input class="account-input" id="firstName" name="first_name" maxlength="60" type="text">
+            <input class="account-input" id="firstName" autocomplete="given-name" name="first_name" maxlength="60" type="text">
           </label>
           <label class="account-field">
             <span>Nom</span>
-            <input class="account-input" id="lastName" name="last_name" maxlength="60" type="text">
+            <input class="account-input" id="lastName" autocomplete="family-name" name="last_name" maxlength="60" type="text">
           </label>
           <div class="account-actions">
             <button class="button primary" type="submit" id="profileSave">Enregistrer</button>

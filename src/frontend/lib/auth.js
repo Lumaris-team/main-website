@@ -22,25 +22,28 @@ const STORAGE_KEYS = {
 
 // --- JWT management ---------------------------------------------------------
 
+const accountUser = ACCOUNT_BASE.split("/")[2];
+const matchesAccount = username => !accountUser || username === accountUser;
+function getUsername() {
+  const name = sessionStorage.getItem(STORAGE_KEYS.username);
+  return matchesAccount(name) ? name : null;
+}
+
 function getJWT() {
-  return sessionStorage.getItem(STORAGE_KEYS.jwt) || localStorage.getItem(STORAGE_KEYS.jwt);
+  return getUsername() && sessionStorage.getItem(STORAGE_KEYS.jwt);
 }
 
 function getJWTExpiry() {
-  return Number(sessionStorage.getItem(STORAGE_KEYS.jwtExp) || localStorage.getItem(STORAGE_KEYS.jwtExp) || 0);
+  return Number(sessionStorage.getItem(STORAGE_KEYS.jwtExp) || 0);
 }
 
 function getOneTimeToken() {
-  return sessionStorage.getItem(STORAGE_KEYS.oneTimeToken) || localStorage.getItem(STORAGE_KEYS.oneTimeToken);
-}
-
-function getUsername() {
-  return sessionStorage.getItem(STORAGE_KEYS.username) || localStorage.getItem(STORAGE_KEYS.username);
+  return getUsername() && sessionStorage.getItem(STORAGE_KEYS.oneTimeToken);
 }
 
 // "student" | "parent" — baked into the JWT by authentication-client-worker.
 export function getRole() {
-  const stored = sessionStorage.getItem(STORAGE_KEYS.role) || localStorage.getItem(STORAGE_KEYS.role);
+  const stored = sessionStorage.getItem(STORAGE_KEYS.role);
   if (stored) return stored;
   const jwt = getJWT();
   if (!jwt) return "student";
@@ -60,7 +63,7 @@ function jwtExpiry(jwt, fallbackSeconds = 3600) {
   return Math.floor(Date.now() / 1000) + fallbackSeconds;
 }
 
-function storeJWT(jwt, oneTimeToken, username, expiresIn = 3600) {
+export function storeJWT(jwt, oneTimeToken, username, expiresIn = 3600) {
   const exp = jwtExpiry(jwt, expiresIn);
   let role = "student";
   try {
@@ -72,16 +75,12 @@ function storeJWT(jwt, oneTimeToken, username, expiresIn = 3600) {
   sessionStorage.setItem(STORAGE_KEYS.oneTimeToken, oneTimeToken);
   sessionStorage.setItem(STORAGE_KEYS.username, username);
   sessionStorage.setItem(STORAGE_KEYS.role, role);
-  // Also store in localStorage for persistence
-  localStorage.setItem(STORAGE_KEYS.jwt, jwt);
-  localStorage.setItem(STORAGE_KEYS.jwtExp, String(exp));
-  localStorage.setItem(STORAGE_KEYS.oneTimeToken, oneTimeToken);
-  localStorage.setItem(STORAGE_KEYS.username, username);
-  localStorage.setItem(STORAGE_KEYS.role, role);
+  // Persistence is provided by the first-party HttpOnly cookie only.
+  for (const key of Object.values(STORAGE_KEYS)) localStorage.removeItem(key);
 }
 
 function clearAuth() {
-  for (const key of Object.values(STORAGE_KEYS)) {
+  for (const key of [...Object.values(STORAGE_KEYS), "jwt", "oneTimeToken"]) {
     sessionStorage.removeItem(key);
     localStorage.removeItem(key);
   }
@@ -109,7 +108,9 @@ async function renewJWT() {
   return renewPromise;
 }
 
+let authEpoch = 0;
 async function doRenewJWT() {
+  const epoch = authEpoch;
   const username = getUsername();
   const oneTimeToken = getOneTimeToken();
 
@@ -124,7 +125,7 @@ async function doRenewJWT() {
 
       if (response.ok) {
         const data = await response.json();
-        if (data.valid && data.jwt && data.oneTimeToken) {
+        if (authEpoch === epoch && data.valid && data.jwt && data.oneTimeToken) {
           storeJWT(data.jwt, data.oneTimeToken, username);
           return data.jwt;
         }
@@ -140,7 +141,7 @@ async function doRenewJWT() {
   try {
     const res = await fetch("/auth/session", { credentials: "same-origin" });
     const data = await res.json().catch(() => null);
-    if (data?.valid && data.jwt && data.oneTimeToken && data.username) {
+    if (authEpoch === epoch && data?.valid && data.jwt && data.oneTimeToken && data.username && matchesAccount(data.username)) {
       storeJWT(data.jwt, data.oneTimeToken, data.username);
       return data.jwt;
     }
@@ -221,8 +222,10 @@ export async function authedFetch(input, init = {}) {
   if (res.status === 401) {
     // JWT expired or invalid — renew it. The one-time token must be kept:
     // it is what allows the renewal exchange to succeed.
-    jwt = await renewJWT();
+    const rejected = jwt;
+    jwt = getJWT() !== rejected && isJWTValid() ? getJWT() : await renewJWT();
     if (!jwt) {
+      if (getJWT() === rejected) clearAuth();
       redirectToAuth();
       throw new Error("Not authenticated");
     }
@@ -233,11 +236,7 @@ export async function authedFetch(input, init = {}) {
 }
 
 // --- Sign-in overlay --------------------------------------------------------
-// Instead of navigating to /sign-in when the session is invalid, the real
-// sign-in module is embedded in an iframe over a blurred backdrop. When the
-// iframe lands on /account/<user>/?jwt=...&token=...&username=..., the tokens
-// are stored and the page reloads into an authenticated state.
-
+// The same-origin card uses the standalone sign-in form and tab storage.
 let authOverlay = null;
 let authOverlayPoll = null;
 let authOverlayFailures = 0;
@@ -378,40 +377,7 @@ export async function guardPage() {
 // --- Navigation -------------------------------------------------------------
 
 export function navigateWithAuth(href) {
-  const jwt = getJWT();
-  const oneTimeToken = getOneTimeToken();
-  const username = getUsername();
-  
-  if (!jwt || !oneTimeToken || !username) {
-    window.location.href = href;
-    return;
-  }
-
-  const url = new URL(href, window.location.origin);
-  url.searchParams.set("jwt", jwt);
-  url.searchParams.set("token", oneTimeToken);
-  url.searchParams.set("username", username);
-  window.location.href = url.toString();
-}
-
-export function appendAuthParams(href) {
-  const jwt = getJWT();
-  const oneTimeToken = getOneTimeToken();
-  const username = getUsername();
-  
-  if (!jwt || !oneTimeToken || !username) {
-    return href;
-  }
-
-  try {
-    const url = new URL(href, window.location.origin);
-    url.searchParams.set("jwt", jwt);
-    url.searchParams.set("token", oneTimeToken);
-    url.searchParams.set("username", username);
-    return url.toString();
-  } catch (e) {
-    return href;
-  }
+  window.location.assign(href);
 }
 
 // --- Post-auth redirect -----------------------------------------------------
@@ -427,7 +393,7 @@ function setCookie(name, value, maxAgeSeconds) {
 
 function getCookie(name) {
   const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : null;
+  try { return match ? decodeURIComponent(match[1]) : null; } catch { return null; }
 }
 
 function deleteCookie(name) {
@@ -447,7 +413,7 @@ function redirectToAuth() {
   // A concurrent renewal may have just stored a fresh JWT — the caller that
   // lost the race must not kick the user back to sign-in.
   if (isJWTValid()) return;
-  const target = window.location.pathname + window.location.search;
+  const target = window.location.pathname + window.location.search + window.location.hash;
   if (target && !normalizePath(target).startsWith(normalizePath(AUTH_PAGE))) {
     setCookie(REDIRECT_COOKIE, target, REDIRECT_COOKIE_TTL);
   }
@@ -460,7 +426,7 @@ function consumePostAuthRedirect() {
   deleteCookie(REDIRECT_COOKIE);
   if (!target.startsWith(accountPath("/pages/"))) return false;
   if (normalizePath(target).startsWith(normalizePath(AUTH_PAGE))) return false;
-  if (normalizePath(target) === normalizePath(window.location.pathname + window.location.search)) {
+  if (normalizePath(target) === normalizePath(window.location.pathname + window.location.search + window.location.hash)) {
     return false;
   }
   navigateWithAuth(target);
@@ -494,10 +460,11 @@ export function stopJWTRenewal() {
 // --- Logout -----------------------------------------------------------------
 
 export async function logout({ redirectTo = null } = {}) {
+  authEpoch++;
   clearAuth();
   stopJWTRenewal();
   // Revoke the persistent "rester connecté" session + expire its cookie.
-  fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+  await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true, signal: AbortSignal.timeout(6000) }).catch(() => {});
   // Deliberate logout → send the user to the sign-in page; session expiry
   // keeps the embedded overlay (redirectToAuth callers don't pass redirectTo).
   if (redirectTo) {

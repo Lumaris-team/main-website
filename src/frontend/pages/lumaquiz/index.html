@@ -1,124 +1,53 @@
 <!doctype html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#080912">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rejoindre LumaQuiz — Lumaris</title>
+  <meta name="description" content="Un pseudo et un code à six chiffres suffisent pour jouer en direct, sans compte.">
+  <meta name="theme-color" content="#080b1b">
   <meta name="robots" content="index, follow">
-  <meta name="description" content="LumaQuiz — le quiz en direct style Kahoot propulsé par l'IA. Rejoins une partie avec ton pseudo et le code à 6 chiffres.">
-  <title>Lumaris — LumaQuiz</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <link rel="stylesheet" href="/pages/lumaquiz/style.css">
   <link rel="canonical" href="https://lumaris.fr.eu.org/lumaquiz">
+  <link rel="icon" href="/assets/logo/lumaris.png">
   <link rel="manifest" href="/site.webmanifest">
-  <meta property="og:type" content="website">
   <meta property="og:url" content="https://lumaris.fr.eu.org/lumaquiz">
-  <meta property="og:title" content="Lumaris — LumaQuiz">
-  <meta property="og:description" content="Quiz en direct générés par IA depuis tes cours. Rejoins une partie avec ton pseudo et le code à 6 chiffres.">
-  <meta property="og:site_name" content="Lumaris">
+  <meta property="og:title" content="Rejoindre LumaQuiz — Lumaris">
+  <meta property="og:description" content="Un pseudo et un code à six chiffres suffisent pour jouer en direct, sans compte.">
+  <meta property="og:image" content="https://lumaris.fr.eu.org/assets/logo/lumaris.png">
+  <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
-  <meta property="og:image" content="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Lumaris — LumaQuiz">
-  <meta name="twitter:description" content="Quiz en direct générés par IA depuis tes cours.">
-  <meta name="twitter:image" content="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <script type="application/ld+json">
-  {
-  "@context": "https://schema.org",
-  "@type": "WebPage",
-  "name": "LumaQuiz — Lumaris",
-  "url": "https://lumaris.fr.eu.org/lumaquiz",
-  "description": "Quiz en direct style Kahoot générés par IA depuis les cours Lumaris.",
-  "image": "https://shared-assets.lumaris.fr.eu.org/logo/logo.png",
-  "isPartOf": { "@type": "WebSite", "@id": "https://lumaris.fr.eu.org/" },
-  "inLanguage": "fr-FR"
-}
-  </script>
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <meta name="format-detection" content="telephone=no">
-  <meta name="color-scheme" content="dark">
-  <meta name="language" content="French">
-  <meta name="revisit-after" content="7 days">
-  <meta name="rating" content="general">
-  <meta name="doc-rights" content="public">
-  <meta name="twitter:image:alt" content="Logo Lumaris">
-  <meta name="geo.region" content="FR">
-  <meta name="geo.placename" content="France">
-  <meta name="ICBM" content="46.2276, 2.2137">
-</head>
-<body>
-  <div class="noise" aria-hidden="true"></div>
-  <header class="site-header"><site-navbar site="main-website"></site-navbar></header>
-  <main>
-    <section class="page-hero">
-      <div class="page-hero-inner">
-        <p class="eyebrow"><span class="pulse"></span>LumaQuiz</p>
-        <h1>Le quiz qui <em>révise</em> avec toi.</h1>
-        <p class="hero-intro">
-          LumaQuiz transforme tes cours en quiz en direct, style Kahoot. L'IA génère les
-          questions depuis le contenu de tes matières, tu crées la partie depuis ton espace
-          et tes camarades rejoignent avec un simple code à 6 chiffres.
-        </p>
+  <link rel="stylesheet" href="/pages/style.css">
 
-        <div class="join-card">
-          <h2>Rejoindre une partie</h2>
-          <form id="joinForm" novalidate>
+  <script type="module" src="/pages/script.js"></script>
+  <script type="module" src="/pages/lumaquiz/script.js"></script>
+</head>
+<body class="lumaquiz">
+<canvas id="sky" aria-hidden="true"></canvas>
+<a href="#main" class="skip">Aller au contenu</a>
+<header class="top wrap">
+  <a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
+  <nav id="links" aria-label="Navigation principale">
+    <a href="/#fonctionnalites">Fonctionnalités</a>
+    <a href="/how-it-works">Comment ça marche</a>
+    <a aria-current="page" href="/lumaquiz">LumaQuiz</a>
+    <a href="/about-us">À propos</a>
+  </nav>
+  <a class="login" href="/sign-in">Se connecter <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
+  <button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg aria-hidden="true"><use href="/pages/icons.svg#menu"/></svg></button>
+</header>
+<main id="main" class="join wrap">
+<section><div class="kicker"><svg aria-hidden="true"><use href="/pages/icons.svg#quiz"/></svg> LumaQuiz</div><h1>À vous <em>de jouer.</em></h1>
+<p>Rejoignez le quiz de votre groupe avec le code de l’hôte. Aucun compte nécessaire.</p>
+<p>Pour créer une partie, ouvrez un chapitre dans votre espace, choisissez la difficulté et partagez le code. Les points et les séries déterminent le podium.</p></section>
+<section class="join-card"><h2>Rejoindre une partie</h2><form id="joinForm" novalidate>
             <label for="pseudo">Pseudo</label>
             <input id="pseudo" name="pseudo" type="text" maxlength="20" placeholder="ex. Léa" autocomplete="off" required>
             <label for="code">Code de la partie</label>
-            <input id="code" name="code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="off" required>
+            <input id="code" name="code" type="text" inputmode="numeric" maxlength="12" placeholder="123456" autocomplete="off" required>
             <button type="submit" id="joinBtn">Rejoindre la partie</button>
             <p class="join-error" id="joinError" role="alert"></p>
-          </form>
-        </div>
-
-        <div class="features">
-          <div class="feature"><strong>Généré par IA</strong><span>questions calquées sur tes cours, difficulté au choix</span></div>
-          <div class="feature"><strong>En direct</strong><span>scores en temps réel, séries, podium final</span></div>
-          <div class="feature"><strong>QCM &amp; rédigé</strong><span>vrai/faux, choix multiples, réponses ouvertes corrigées par IA</span></div>
-        </div>
-      </div>
-      <div class="hero-meta"><span>LUMAQUIZ</span><span>EN DIRECT</span></div>
-    </section>
-
-    <section class="how" id="how">
-      <div class="how-head">
-        <p class="eyebrow"><span class="pulse"></span>Comment jouer</p>
-        <h2>De la <em>leçon</em> au podium.</h2>
-      </div>
-      <ol class="how-grid">
-        <li class="how-step">
-          <span class="how-n">01</span>
-          <h3>L'hôte crée la partie</h3>
-          <p>Depuis son espace Lumaris, il choisit le cours et le niveau de difficulté. L'IA rédige les questions à partir du contenu des matières.</p>
-        </li>
-        <li class="how-step">
-          <span class="how-n">02</span>
-          <h3>Les joueurs entrent le code</h3>
-          <p>Un code à 6 chiffres et un pseudo de 20 caractères maximum suffisent. Aucun compte n'est nécessaire pour rejoindre.</p>
-        </li>
-        <li class="how-step">
-          <span class="how-n">03</span>
-          <h3>On répond en direct</h3>
-          <p>QCM, vrai/faux, choix multiples ou réponse rédigée. Les réponses ouvertes sont corrigées par l'IA.</p>
-        </li>
-        <li class="how-step">
-          <span class="how-n">04</span>
-          <h3>Scores, séries, podium</h3>
-          <p>Les scores évoluent en temps réel, les bonnes réponses enchaînées comptent, et le classement final désigne le podium.</p>
-        </li>
-      </ol>
-    </section>
-  </main>
-  <footer class="site-footer">
-    <span>LUMARIS</span>
-    <nav><a href="/">Accueil</a><a href="/how-it-works">Comment ça marche</a><a href="/about-us">À propos</a><a href="/sign-in">Se connecter</a></nav>
-    <span>LUMAQUIZ</span>
-  </footer>
-  <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261215-lumaquiz"></script>
-  <script type="module" src="/pages/lumaquiz/script.js"></script>
+          </form></section>
+</main>
+<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a><nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/#fonctionnalites">Fonctionnalités</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-in">Connexion</a></nav></footer>
 </body>
 </html>

@@ -1,5 +1,6 @@
-import { createMesh3D } from "./mesh3d.js";
-import { navigateWithAuth, authedFetch } from "/lib/auth.js";
+import { taskDay, taskDone } from "/lib/task-dates.mjs";
+import { landscape } from "/pages/landscape.js";
+import { authedFetch } from "/lib/auth.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
 
 const syncLabel = document.getElementById("syncLabel");
@@ -7,8 +8,7 @@ const clockLabel = document.getElementById("clockLabel");
 const userNameEl = document.getElementById("userName");
 const dateLabel = document.getElementById("dateLabel");
 const smartSub = document.getElementById("smartSub");
-const meshCanvas = document.getElementById("meshCanvas");
-let mesh = null;
+
 
 /* ================= Helpers ================= */
 
@@ -67,10 +67,12 @@ async function api(path, payload = {}) {
 }
 
 async function apiGet(path) {
-  const res = await authedFetch(path);
+  const res = await authedFetch(path, { headers: { filter: "true" } });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
-  return data?.resp ?? data;
+  const resp = data?.resp ?? data;
+  if (resp?.error || resp?.ed_session_cold || resp?.ok === false) throw new Error("Données indisponibles");
+  return resp;
 }
 
 /* ================= Data ================= */
@@ -83,8 +85,8 @@ function taskItems(tables) {
     const isEvent = table.includes("events");
     const isRep = REPEAT_TABLES.has(table);
     for (const r of rows || []) {
-      const due = parseDay(isRep ? r.next_date : r.remind_date);
-      const done = isRep ? !r.next_date : !!r.is_done;
+      const due = isRep ? parseDay(r.next_date) : taskDay(r.remind_date) || parseDay(r.remind_date);
+      const done = isRep ? !r.next_date : taskDone(r.is_done);
       if (done || !due) continue;
       items.push({
         kind: isEvent ? "event" : "task",
@@ -101,12 +103,12 @@ function taskItems(tables) {
 function hwFields(devoir) {
   const title = devoir?.titre ?? devoir?.intitule ?? devoir?.devoir ??
     devoir?.aFaire?.devoir ?? devoir?.matiere?.aFaire?.devoir ?? devoir?.contenu ?? "Devoir";
-  const subject = devoir?.matiere?.libelle ?? devoir?.matiere?.nom ?? devoir?.matiereEnseignement ?? null;
+  const subject = devoir?.matiere?.libelle ?? devoir?.matiere?.nom ?? devoir?.matiereEnseignement ?? (typeof devoir?.matiere === "string" ? devoir.matiere : null);
   const doneRaw = devoir?.fait ?? devoir?.effectue ?? devoir?.aFaire?.fait ?? devoir?.aFaire?.effectue ?? 0;
   return {
     title: typeof title === "string" ? title : String(title ?? "Devoir"),
     subject: typeof subject === "string" ? subject : subject != null ? String(subject) : null,
-    done: !!doneRaw,
+    done: [true, 1, "1", "true"].includes(doneRaw),
   };
 }
 
@@ -114,10 +116,10 @@ function homeworkItems(resp) {
   const byDate = resp?.data && typeof resp.data === "object" ? resp.data : {};
   const items = [];
   for (const [date, list] of Object.entries(byDate)) {
-    if (!Array.isArray(list)) continue;
+    if (!Array.isArray(list) || !parseDay(date)) continue;
     for (const d of list) {
       const f = hwFields(d);
-      items.push({ ...f, due: date });
+      items.push({ ...f, due: parseDay(date) });
     }
   }
   return items;
@@ -125,7 +127,7 @@ function homeworkItems(resp) {
 
 async function loadDashboard() {
   const [tasksRes, subjectsRes, marksRes, hwRes] = await Promise.allSettled([
-    api("/api/tasks/list", { tables: ["tasks", "events", "repeat_tasks", "repeat_events"] }),
+    api("/api/tasks/list", { today: todayKey(), tables: ["tasks", "events", "repeat_tasks", "repeat_events"] }),
     api("/api/subjects/list", { all_chapters: true }),
     apiGet("/api/ed/marks"),
     apiGet("/api/ed/homeworks"),
@@ -156,14 +158,14 @@ async function loadDashboard() {
   const cutoff = addDaysKey(todayKey(), -14);
   const markDay = (m) => parseDay(m.date_saisie) || parseDay(m.date) || "";
   const newMarks = marks
-    .filter((m) => m.is_new && markDay(m) >= cutoff)
+    .filter((m) => [true, 1, "1", "true"].includes(m.is_new) && markDay(m) >= cutoff)
     .sort((a, b) => String(b.date_saisie || b.date || "").localeCompare(String(a.date_saisie || a.date || "")));
 
   // ---- Homeworks ED ----
   const hwAll = hwRes.status === "fulfilled" ? homeworkItems(hwRes.value) : null;
   const hwOpen = (hwAll || []).filter((h) => !h.done);
 
-  return { items, late, today, subjectRows, chapters, subjectName, tests, marks, newMarks, hwAll, hwOpen, hwFailed: hwRes.status === "rejected", marksFailed: marksRes.status === "rejected" };
+  return { tasksFailed: tasksRes.status === "rejected", subjectsFailed: subjectsRes.status === "rejected", items, late, today, subjectRows, chapters, subjectName, tests, marks, newMarks, hwAll, hwOpen, hwFailed: hwRes.status === "rejected", marksFailed: marksRes.status === "rejected" };
 }
 
 /* ================= Rendering ================= */
@@ -173,7 +175,7 @@ function setKpi(id, val, barPct) {
   if (el) el.textContent = val;
   requestAnimationFrame(() => {
     const b = document.getElementById(`${id}Bar`);
-    if (b) b.style.width = `${Math.min(100, Math.max(4, barPct))}%`;
+    if (b) b.style.width = `${Math.min(100, Math.max(0, barPct))}%`;
   });
 }
 
@@ -182,8 +184,9 @@ function renderKPIs(d) {
   setKpi("kpiTasks", remaining, Math.min(100, remaining * 6));
   setKpi("kpiLate", d.late.length, Math.min(100, d.late.length * 20));
   setKpi("kpiToday", d.today.length, Math.min(100, d.today.length * 20));
+  if (d.tasksFailed) for (const key of ["kpiTasks","kpiLate","kpiToday"]) setKpi(key, "–", 0);
   setKpi("kpiHw", d.hwAll === null ? "–" : d.hwOpen.length, Math.min(100, d.hwOpen.length * 8));
-  setKpi("kpiNotes", d.newMarks.length, Math.min(100, d.newMarks.length * 25));
+  setKpi("kpiNotes", d.marksFailed ? "–" : d.newMarks.length, Math.min(100, d.newMarks.length * 25));
 }
 
 function renderAlert(d) {
@@ -198,7 +201,7 @@ function renderAlert(d) {
     el.classList.add("is-bad");
     document.getElementById("workAlertTitle").textContent = `${d.late.length} tâche${d.late.length > 1 ? "s" : ""} en retard`;
     document.getElementById("workAlertText").textContent =
-      `La plus ancienne date du ${relDay(d.late.map((i) => i.due).sort()[0])}. Un peu de discipline et vous y êtes.`;
+      `La plus ancienne date du ${fmtDay(d.late.map((i) => i.due).sort()[0])}. Commencez par celle-ci.`;
   } else if (next3 >= 8) {
     el.hidden = false;
     el.classList.remove("is-bad");
@@ -218,19 +221,25 @@ function addDaysKey(key, n) {
 
 function renderSmartSub(d) {
   if (!d) return;
+  if (d.tasksFailed || d.subjectsFailed) {
+    smartSub.textContent = "Certaines données sont indisponibles. Actualisez pour réessayer.";
+    return;
+  }
   const parts = [];
-  const tKey = todayKey();
   if (d.late.length) parts.push(`${d.late.length} tâche${d.late.length > 1 ? "s" : ""} en retard`);
-  if (d.today.length) parts.push(`${d.today.length} pour aujourd'hui`);
+  if (d.today.length) parts.push(`${d.today.length} pour aujourd’hui`);
   const nextTest = d.tests[0];
   if (nextTest) {
     const sname = d.subjectName.get(String(nextTest.subject_id)) || "";
     parts.push(`prochain contrôle${sname ? ` de ${sname}` : ""} le ${relDay(nextTest.due).toLowerCase()}`);
   }
   if (d.newMarks.length) parts.push(`${d.newMarks.length} nouvelle${d.newMarks.length > 1 ? "s" : ""} note${d.newMarks.length > 1 ? "s" : ""}`);
-  smartSub.textContent = parts.length
-    ? `Il vous reste ${d.items.length} tâche${d.items.length > 1 ? "s" : ""} — ${parts.join(", ")}.`
-    : "Aucune échéance en vue — bon moment pour prendre de l'avance.";
+  if (!d.late.length && !d.today.length && d.items.length) parts.unshift(`${d.items.length} à venir`);
+  if (d.hwOpen.length) parts.push(`${d.hwOpen.length} devoir${d.hwOpen.length > 1 ? "s" : ""} à faire`);
+  const summary = parts.join(" · ");
+  smartSub.textContent = summary ? summary[0].toUpperCase() + summary.slice(1)
+    : d.hwFailed || d.marksFailed ? "Synchronisation ÉcoleDirecte indisponible."
+    : "Aucune échéance en vue. Profitez de cette pause !";
 }
 
 function renderWeek(d) {
@@ -303,12 +312,14 @@ function renderMarks(d) {
     return;
   }
   el.innerHTML = d.newMarks.slice(0, 6).map((m) => {
-    const ratio = m.note_sur ? m.note / m.note_sur : null;
+    const mark = String(m.note ?? "").trim().replace(",", ".");
+    const scale = Number(String(m.note_sur).replace(",", "."));
+    const ratio = mark && Number.isFinite(Number(mark)) && scale > 0 ? Number(mark) / scale : null;
     const pct20 = ratio !== null ? (ratio * 20) : null;
     const cls = pct20 === null ? "" : pct20 >= 14 ? "" : pct20 >= 10 ? "is-mid" : "is-low";
     const val = m.note_sur ? `${m.note}/${m.note_sur}` : `${m.note}`;
     return `<li>
-      <span class="mark-note ${cls}">${esc(val)}<small>${pct20 !== null ? `/20 ≈ ${pct20.toFixed(1)}` : ""}</small></span>
+      <span class="mark-note ${cls}">${esc(val)}<small>${pct20 !== null ? `≈ ${pct20.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}/20` : ""}</small></span>
       <span class="dl-body">
         <span class="dl-title">${esc(m.titre || m.matiere || "Note")}</span>
         <span class="dl-sub">${esc([m.matiere, m.periode, m.date].filter(Boolean).join(" · "))}</span>
@@ -344,6 +355,7 @@ function renderHomeworks(d) {
 
 function renderTests(d) {
   const el = document.getElementById("testList");
+  if (d.subjectsFailed) { el.innerHTML = '<li class="dl-empty">Contrôles indisponibles.</li>'; return; }
   if (!d.tests.length) {
     el.innerHTML = `<li class="dl-empty">Aucun contrôle planifié pour le moment.</li>`;
     return;
@@ -377,24 +389,21 @@ function updateClock() {
 }
 
 function setUserName() {
-  const username = sessionStorage.getItem("username") || localStorage.getItem("username");
+  const username = window.__ACCOUNT_BASE_PATH__?.split("/")[2];
   if (userNameEl && username) userNameEl.textContent = username;
 }
 
 function bootHome() {
   updateClock();
   setUserName();
-  if (!mesh && meshCanvas) {
-    mesh = createMesh3D(meshCanvas);
-    mesh.start();
-    return;
-  }
-  mesh?.refresh();
 }
 
+let version = 0;
 async function refreshData() {
+  const request = ++version;
   try {
     const d = await loadDashboard();
+    if (request !== version) return;
     renderKPIs(d);
     renderAlert(d);
     renderSmartSub(d);
@@ -408,29 +417,19 @@ async function refreshData() {
   }
 }
 
-function wireInternalLinks() {
-  document.querySelectorAll('a[href*="/pages/"]').forEach((link) => {
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      navigateWithAuth(link.getAttribute("href"));
-    });
-  });
-}
-
 document.addEventListener("DOMContentLoaded", () => {
+  landscape(document.getElementById("dashboardSky"), { compact: true });
   bootHome();
-  wireInternalLinks();
   refreshData();
 });
 window.addEventListener("site-navbar:refresh", (event) => {
-  const done = bootHome();
+  bootHome();
+  const done = refreshData();
   event.detail?.waitUntil?.(done);
 });
 
 setInterval(updateClock, 15000);
 
 document.addEventListener("visibilitychange", () => {
-  if (!mesh) return;
-  if (document.hidden) mesh.stop();
-  else mesh.start();
+  if (!document.hidden) updateClock();
 });

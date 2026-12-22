@@ -45,16 +45,15 @@ async function aiGet(sub, customName = null) {
   } catch {
     throw new Error("Réponse API invalide");
   }
-  if (json && json.error) {
-    throw new Error(json.error);
+  if (!res.ok || json?.error) {
+    throw new Error(json?.error || `HTTP ${res.status}`);
   }
   const data = json && Object.prototype.hasOwnProperty.call(json, "resp")
     ? json.resp
     : json;
-  if (data && data.ok === false && data.error) {
+  if (data?.error) {
     throw new Error(data.error);
   }
-  console.log("API Response for", sub, ":", data);
   return data;
 }
 
@@ -78,7 +77,7 @@ async function aiPost(sub, body, customName = null) {
   }
   if (!res.ok || json?.error) throw new Error(json?.error || `HTTP ${res.status}`);
   const data = json && Object.prototype.hasOwnProperty.call(json, "resp") ? json.resp : json;
-  if (data?.ok === false && data.error) throw new Error(data.error);
+  if (data?.error) throw new Error(data.error);
   return data;
 }
 
@@ -86,16 +85,18 @@ async function aiPost(sub, body, customName = null) {
 async function loadModels() {
   try {
     const data = await aiGet("categories");
-    console.log("Loaded models data:", data);
-    if (data && data.availableModels) {
+    if (!Array.isArray(data?.availableModels)) throw new Error("Liste des modèles indisponible");
+    if (data.availableModels) {
       state.models = data.availableModels;
       state.categorizedModels = data.categorizedModels || {};
-      console.log("Categorized models:", state.categorizedModels);
       populateModelSelects();
     }
   } catch (error) {
     console.error("Failed to load models:", error);
-    showError("Échec du chargement des modèles");
+    document.querySelector("#company-select .custom-select-trigger").textContent = "Indisponible";
+    document.querySelector("#model-select .custom-select-trigger").textContent = "Actualisez pour réessayer";
+    state.selectedModel = null;
+    showError("Modèles indisponibles. Actualisez pour réessayer.");
   }
 }
 
@@ -106,15 +107,12 @@ function populateModelSelects() {
   
   if (!categorySelect || !companySelect || !modelSelect) return;
   
-  // Setup category dropdown
-  setupCategoryDropdown(categorySelect);
-  
-  // Setup company dropdown
-  setupCompanyDropdown(companySelect);
-  
-  // Setup model dropdown
-  setupModelDropdown(modelSelect);
-  
+  if (!categorySelect.dataset.ready) {
+    setupCategoryDropdown(categorySelect);
+    setupCompanyDropdown(companySelect);
+    setupModelDropdown(modelSelect);
+    categorySelect.dataset.ready = "1";
+  }
   // Initial population
   populateCompanies();
 }
@@ -212,17 +210,17 @@ function populateCompanies() {
   
   optionsContainer.innerHTML = "";
   
-  console.log("Populating companies for category:", state.selectedCategory);
   const categoryModels = state.categorizedModels[state.selectedCategory] || [];
-  console.log("Category models:", categoryModels);
   
   if (categoryModels.length === 0) {
+    state.selectedCompany = state.selectedModel = null;
+    document.querySelector("#model-select .custom-options").replaceChildren();
+    document.querySelector("#model-select .custom-select-trigger").textContent = "Indisponible";
     trigger.textContent = "Aucun modèle disponible";
     return;
   }
   
   const companies = [...new Set(categoryModels.map(model => model.brand || "Inconnu"))].sort();
-  console.log("Available companies:", companies);
   
   companies.forEach(company => {
     const option = document.createElement("div");
@@ -264,11 +262,8 @@ function populateModels() {
   
   optionsContainer.innerHTML = "";
   
-  console.log("Populating models for category:", state.selectedCategory, "company:", state.selectedCompany);
   const categoryModels = state.categorizedModels[state.selectedCategory] || [];
-  console.log("Category models:", categoryModels);
   const companyModels = categoryModels.filter(model => (model.brand || "Inconnu") === state.selectedCompany);
-  console.log("Company models:", companyModels);
   
   if (companyModels.length === 0) {
     trigger.textContent = "Aucun modèle pour cette entreprise";
@@ -361,7 +356,7 @@ function setupPromptBar() {
 
   // Submit on Enter (but Shift+Enter for new line)
   promptInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       submitButton.click();
     }
@@ -369,7 +364,11 @@ function setupPromptBar() {
 
   submitButton.addEventListener("click", () => {
     const message = promptInput.value.trim();
-    if (!message) return;
+    if (!message || state.loading) return;
+    if (!state.selectedModel) {
+      showError("Choisissez un modèle disponible avant l’envoi.");
+      return;
+    }
 
     promptInput.value = "";
     promptInput.style.height = "auto";
@@ -378,10 +377,21 @@ function setupPromptBar() {
   });
 }
 
+let chatVersion = 0;
+function switchView() {
+  state.loading = false;
+  state.lastAssistantResponse = null;
+  document.getElementById("prompt-submit").disabled = false;
+  return ++chatVersion;
+}
+
 async function sendMessage(message) {
+  const version = chatVersion;
   const chatContainer = document.getElementById("chat-container");
   if (!chatContainer) return;
 
+  state.loading = true;
+  document.getElementById("prompt-submit").disabled = true;
   // Add user message
   const userMessageHtml = `
     <div class="chat-message user">
@@ -435,6 +445,7 @@ async function sendMessage(message) {
       assistantResponse: state.lastAssistantResponse || null,
     });
 
+    if (version !== chatVersion) return;
     // Remove loading message
     const loadingMessage = chatContainer.querySelector(".chat-message.loading");
     if (loadingMessage) {
@@ -469,13 +480,14 @@ async function sendMessage(message) {
         updateSelectorVisibility();
       }
     } else {
-      console.error("Invalid response structure:", response);
+
       const errorMsg = response?.error || "Ce modèle ne peut pas traiter cette demande";
       showError(errorMsg);
     }
   } catch (error) {
     console.error("Failed to send message:", error);
     
+    if (version !== chatVersion) return;
     // Remove loading message
     const loadingMessage = chatContainer.querySelector(".chat-message.loading");
     if (loadingMessage) {
@@ -493,6 +505,11 @@ async function sendMessage(message) {
     }
     
     showError(errorMsg);
+  } finally {
+    if (version === chatVersion) {
+      state.loading = false;
+      document.getElementById("prompt-submit").disabled = false;
+    }
   }
 }
 
@@ -636,6 +653,7 @@ function updateSelectorVisibility() {
 }
 
 function startNewConversation() {
+  switchView();
   state.conversationId = null;
   state.conversationName = null;
   state.isNewConversation = true;
@@ -667,6 +685,7 @@ function startNewConversation() {
 }
 
 async function showConversations(offset = 0) {
+  const version = switchView();
   // Hide selector when showing conversations
   state.selectorVisible = false;
   updateSelectorVisibility();
@@ -698,7 +717,8 @@ async function showConversations(offset = 0) {
 
   // Load conversations in background with custom request name
   const url = `conversations?offset=${offset}&limit=100`;
-  const data = await aiGet(url, "List Conversations");
+  const data = await aiGet(url, "List Conversations").catch(e => ({error:e.message}));
+  if (version !== chatVersion) return;
   const conversations = data.conversations || [];
   const hasMore = data.hasMore || false;
   const error = data.error;
@@ -758,7 +778,6 @@ async function showConversations(offset = 0) {
       e.preventDefault();
       e.stopPropagation();
       const convId = btn.dataset.loadConv;
-      console.log("Load button clicked for conversation:", convId);
       loadConversation(convId);
     });
   });
@@ -769,7 +788,6 @@ async function showConversations(offset = 0) {
       e.preventDefault();
       e.stopPropagation();
       const convId = btn.dataset.deleteConv;
-      console.log("Delete button clicked for conversation:", convId);
       deleteConversation(convId);
     });
   });
@@ -795,9 +813,11 @@ async function showConversations(offset = 0) {
 }
 
 async function loadConversation(conversationId, offset = 0, limit = 100) {
+  const version = switchView();
   try {
     const url = `conversations/${conversationId}?offset=${offset}&limit=${limit}`;
     const data = await aiGet(url, "Load Conversation");
+    if (version !== chatVersion) return;
 
     if (data && data.messages) {
       state.conversationId = conversationId;
@@ -914,7 +934,7 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
       }
     }
   } catch (error) {
-    console.error("Failed to load conversation:", error);
+    if (version !== chatVersion) return;
     showError("Échec du chargement de la conversation");
   }
 }
@@ -947,6 +967,7 @@ async function deleteConversation(conversationId) {
 }
 
 async function showLimits() {
+  const version = switchView();
   // Hide selector when showing limits
   state.selectorVisible = false;
   updateSelectorVisibility();
@@ -975,6 +996,7 @@ async function showLimits() {
 
   // Load limits in background
   const limits = await loadLimits();
+  if (version !== chatVersion) return;
 
   // Clear current chat
   chatContainer.innerHTML = "";
@@ -1025,13 +1047,13 @@ async function showLimits() {
 
 /* ===================== INITIALIZATION ===================== */
 async function init() {
-  await loadModels();
   setupSidebarButtons();
   setupPromptBar();
   setupNavbarRefreshListener();
 
   // Automatically start new conversation when page opens
   startNewConversation();
+  await loadModels();
 }
 
 function setupNavbarRefreshListener() {
@@ -1040,15 +1062,8 @@ function setupNavbarRefreshListener() {
     const current = detail.current || "home";
 
     // Only refresh if we're on the AI page
-    if (current !== "AI") return;
-
-    // Refresh models, conversations, and limits
-    const modelsPromise = loadModels();
-    const conversationsPromise = loadConversations();
-    const limitsPromise = loadLimits();
-
-    // Wait for all to complete
-    detail.waitUntil(Promise.all([modelsPromise, conversationsPromise, limitsPromise]));
+    if (current.toLowerCase() !== "ai") return;
+    detail.waitUntil(loadModels());
   };
 
   window.addEventListener("site-navbar:refresh", handleRefresh);

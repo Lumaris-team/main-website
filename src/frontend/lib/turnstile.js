@@ -74,5 +74,15 @@ export function getTurnstileToken() {
 
 // Kick off script + widget load early so the checkbox is ready on submit.
 export function preloadTurnstile() {
-  getWidget().catch(() => {});
+  return getWidget().catch(error => {
+    scriptPromise = undefined;
+    widgetPromise = undefined;
+    throw error;
+  });
+}
+
+// A login attempt consumes its challenge even if the password was wrong.
+export function resetTurnstile() {
+  currentToken = null;
+  if (widgetState) widgetState.turnstile.reset(widgetState.id);
 }

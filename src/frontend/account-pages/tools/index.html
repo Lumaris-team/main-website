@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080912">
     <title>Outils - Dashboard Lumaris</title>
-    <meta name="description" content="Outils utiles : calculatrice scientifique, convertisseur d'unités, exécuteur de code et plus.">
+    <meta name="description" content="Retrouvez la calculatrice, le convertisseur, l’éditeur JavaScript et le minuteur Pomodoro.">
     <meta name="robots" content="noindex, nofollow">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,7 +24,7 @@
     <link rel="stylesheet" href="/styles/sidebar.css">
     <link rel="stylesheet" href="/styles/block.css">
     <link rel="stylesheet" href="/pages/tools/style.css">
-    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261215-lumaquiz"></script>
+    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261222"></script>
     <script type="module" src="/pages/tools/icons.js"></script>
     <script type="module" src="/pages/tools/script.js"></script>
   </head>
@@ -41,6 +41,11 @@
         </button>
         <button class="tools-nav" type="button" id="code-executor-btn" data-section="code-executor" aria-label="Exécuteur de code">
           <span class="tools-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/code.svg"></span>
+        </button>
+        <button class="tools-nav" type="button" data-section="focus" aria-label="Minuteur Pomodoro" title="Minuteur Pomodoro">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M10 2h4M12 2v3M18 7l2-2M12 13l3-3"/><circle cx="12" cy="13" r="8"/>
+          </svg>
         </button>
       </aside>
 
@@ -183,6 +188,24 @@
                 </button>
               </div>
               <pre id="code-output-content"></pre>
+            </div>
+          </div>
+        </section>
+        <section class="tools-section" id="focus-section" data-active="false" aria-labelledby="focus-title">
+          <div class="bento-block focus-pane">
+            <p class="block-eyebrow">Pomodoro</p>
+            <h2 class="section-title" id="focus-title">Une chose à la fois</h2>
+            <div class="focus-modes" role="group" aria-label="Durée du minuteur">
+              <button type="button" data-mode="work" aria-pressed="true">Travail · 25 min</button>
+              <button type="button" data-mode="break" aria-pressed="false">Pause · 5 min</button>
+            </div>
+            <div class="focus-dial">
+              <span role="timer" aria-label="Temps restant" id="focus-time">25:00</span>
+            </div>
+            <p role="status" id="focus-status"></p>
+            <div class="focus-actions">
+              <button type="button" id="focus-toggle">Démarrer</button>
+              <button type="button" id="focus-reset">Réinitialiser</button>
             </div>
           </div>
         </section>

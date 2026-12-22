@@ -1,13 +1,13 @@
 const ACCOUNT_PATH = /^\/account\/([A-Za-z0-9_-]+)(\/.*)?$/;
 const SITE_URL = "https://lumaris.fr.eu.org";
 const SITE_ROUTES = {
-  "/how-it-works": "/pages/how-it-works/index.html",
-  "/about-us": "/pages/about-us/index.html",
-  "/security": "/pages/security/index.html",
-  "/sign-in": "/pages/sign-in/index.html",
-  "/sign-in-card": "/pages/sign-in/card.html",
-  "/sign-up": "/pages/sign-up/index.html",
-  "/lumaquiz": "/pages/lumaquiz/index.html",
+  "/how-it-works": "/pages/how-it-works/",
+  "/about-us": "/pages/about-us/",
+  "/security": "/pages/security/",
+  "/sign-in": "/pages/sign-in/",
+  "/sign-in-card": "/pages/sign-in/card",
+  "/sign-up": "/pages/sign-up/",
+  "/lumaquiz": "/pages/lumaquiz/",
 };
 // Public, indexable pages only (sign-in/sign-up are noindex — excluded).
 const SITEMAP_URLS = [
@@ -102,6 +102,10 @@ async function serveAccountPage(request, env, username, accountPath) {
   }
   const headers = new Headers(response.headers);
   headers.set("Content-Type", "text/html; charset=UTF-8");
+  headers.delete("Content-Length");
+  headers.delete("ETag");
+  headers.set("Cache-Control", "private, no-store");
+  headers.set("Referrer-Policy", "same-origin");
   return new Response(html, { status: response.status, headers });
 }
 
@@ -124,7 +128,7 @@ function sessionCookie(value: string | null, maxAge: number = SESSION_COOKIE_TTL
 function readSessionCookie(request: Request): string | null {
   const header = request.headers.get("Cookie") || "";
   const match = header.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : null;
+  try { return match ? decodeURIComponent(match[1]) : null; } catch { return null; }
 }
 
 function parseSessionCookie(raw: string | null): { username: string; sessionId: string } | null {
@@ -147,7 +151,8 @@ async function callAccountAuth(username: string, path: string, payload: any): Pr
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload || {}),
   });
-  return await res.json().catch(() => null);
+  if (!res.ok) throw new Error("account_worker_unavailable");
+  return await res.json();
 }
 
 async function revokeCookieSession(request: Request) {
@@ -158,10 +163,37 @@ async function revokeCookieSession(request: Request) {
   } catch { /* best-effort */ }
 }
 
+// One object per six-digit code. Conditional registration prevents two
+// accounts from publishing the same code, even from different regions.
+type Listing = { username: string; expires_at: number };
+export class QuizDirectory {
+  private storage: DurableObjectStorage;
+  constructor(ctx: DurableObjectState) { this.storage = ctx.storage; }
+
+  async fetch(request: Request) {
+    const next = request.method === "PUT" ? await request.json<Listing>() : null;
+    const current = await this.storage.get<Listing>("listing");
+    const active = current && current.expires_at > Date.now();
+    const headers = { "Cache-Control": "no-store" };
+    if (next) {
+      if (active) return Response.json({ ok: false }, { status: 409, headers });
+      await Promise.all([this.storage.put("listing", next), this.storage.setAlarm(next.expires_at)]);
+      return Response.json({ ok: true }, { headers });
+    }
+    return active ? Response.json({ found: true, username: current.username }, { headers })
+      : Response.json({ found: false }, { status: 404, headers });
+  }
+
+  async alarm() {
+    const current = await this.storage.get<Listing>("listing");
+    if (current && current.expires_at <= Date.now()) await this.storage.delete("listing");
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     // Redirection forcée HTTP vers HTTPS pour Googlebot et bonne expérience page
-    if (request.url.startsWith("http://")) {
+    if (request.url.startsWith("http://") && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(request.url).hostname)) {
       const httpsUrl = request.url.replace("http://", "https://");
       return Response.redirect(httpsUrl, 301);
     }
@@ -203,12 +235,11 @@ export default {
         if (!/^[A-Za-z0-9_-]{1,64}$/.test(username) || !oneTimeToken || oneTimeToken.length > 256) {
           return Response.json({ ok: false }, { status: 400, headers: { "Cache-Control": "no-store" } });
         }
-        // Revoke the previous persistent session before replacing the cookie.
-        await revokeCookieSession(request);
         const data = await callAccountAuth(username, "remember", { username, oneTimeToken });
         if (!data?.sessionId) {
           return Response.json({ ok: false }, { status: 502, headers: { "Cache-Control": "no-store" } });
         }
+        await revokeCookieSession(request);
         const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
         headers.append("Set-Cookie", sessionCookie(`${username}:${data.sessionId}`));
         return new Response(JSON.stringify({ ok: true }), { headers });
@@ -224,6 +255,7 @@ export default {
       try {
         const data = await callAccountAuth(parsed.username, "session-resolve", { sessionId: parsed.sessionId });
         if (!data?.jwt || !data?.oneTimeToken) {
+          if (data?.reason !== "session_expired") throw new Error("session_unavailable");
           headers.append("Set-Cookie", sessionCookie(null));
           return new Response(JSON.stringify({ valid: false }), { headers });
         }
@@ -238,7 +270,7 @@ export default {
           role: data.role || "student",
         }), { headers });
       } catch {
-        return new Response(JSON.stringify({ valid: false }), { headers });
+        return new Response(JSON.stringify({ valid: false, reason: "session_unavailable" }), { status: 503, headers });
       }
     }
 
@@ -253,29 +285,28 @@ export default {
     // 🧠 LumaQuiz directory — code à 6 chiffres → compte
     // main-client-worker enregistre chaque quiz créé ; la page publique
     // /lumaquiz interroge lookup pour router le joueur vers le bon worker.
-    // Stockage : Cache API uniquement — aucune persistance (les quiz
-    // expirent de toute façon après 6 h).
+    // Le cache régional reste lisible pour les parties déjà en cours.
     // =========================
+    const listing = (code: string) => env.QUIZ_DIRECTORY.get(env.QUIZ_DIRECTORY.idFromName(code));
     const lumaquizKey = (code: string) =>
       new Request(`https://lumaquiz-directory.internal/code/${code}`);
 
     if (url.pathname === "/api/lumaquiz/register" && method === "POST") {
       try {
         const payload: any = await request.json().catch(() => null);
-        const key = String(payload?.key || "");
+        const key = payload?.key;
         const code = String(payload?.code || "").replace(/\D/g, "");
         const username = String(payload?.username || "");
         const ttl = Math.min(Math.max(Number(payload?.ttl) || 21600, 60), 86400);
-        const expectedKey = String((env as any).LUMAQUIZ_DIRECTORY_KEY || "");
-        if (!expectedKey || key !== expectedKey || !/^\d{6}$/.test(code) ||
+        const expectedKey = (env as any).LUMAQUIZ_DIRECTORY_KEY;
+        if (typeof expectedKey !== "string" || !expectedKey.trim() || key !== expectedKey || !/^\d{6}$/.test(code) ||
             !/^[A-Za-z0-9_-]{1,64}$/.test(username)) {
           return Response.json({ ok: false }, { status: 403, headers: { "Cache-Control": "no-store" } });
         }
         const record = { username, expires_at: Date.now() + ttl * 1000 };
-        await caches.default.put(lumaquizKey(code), new Response(JSON.stringify(record), {
-          headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${ttl}` },
-        }));
-        return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+        return await listing(code).fetch("https://directory.internal/", {
+          method: "PUT", body: JSON.stringify(record),
+        });
       } catch {
         return Response.json({ ok: false }, { status: 500, headers: { "Cache-Control": "no-store" } });
       }
@@ -287,6 +318,8 @@ export default {
         if (!/^\d{6}$/.test(code)) {
           return Response.json({ found: false }, { status: 404, headers: { "Cache-Control": "no-store" } });
         }
+        const result = await listing(code).fetch("https://directory.internal/");
+        if (result.status !== 404) return result;
         const hit = await caches.default.match(lumaquizKey(code));
         const record: any = hit ? await hit.json().catch(() => null) : null;
         if (!record?.username || (record.expires_at && record.expires_at <= Date.now())) {
@@ -297,7 +330,7 @@ export default {
           { headers: { "Cache-Control": "no-store" } }
         );
       } catch {
-        return Response.json({ found: false }, { status: 404, headers: { "Cache-Control": "no-store" } });
+        return Response.json({ found: false }, { status: 503, headers: { "Cache-Control": "no-store" } });
       }
     }
     // =========================
@@ -339,7 +372,7 @@ export default {
     }
     if (url.pathname === "/" || url.pathname === "") {
       const assetUrl = new URL(request.url);
-      assetUrl.pathname = "/pages/index.html";
+      assetUrl.pathname = "/pages/";
       const pageResponse = await env.ASSETS.fetch(new Request(assetUrl, {
         method: "GET",
         headers: request.headers,
