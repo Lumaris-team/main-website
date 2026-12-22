@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import site from '../src/index.ts';
+
+const request = (path, cookie) => new Request('https://lumaris.test' + path,
+  { headers: cookie ? {Cookie: 'lumaris_session=' + cookie} : {} });
+const ASSETS = {
+  async fetch(req) {
+    let path = new URL(req.url).pathname;
+    if (path.endsWith('/')) path += 'index.html';
+    if (path.endsWith('/card')) path += '.html';
+    return new Response(await readFile(new URL('../src/frontend' + path, import.meta.url)), {
+      headers: {'Content-Type': 'text/html; charset=utf-8'}
+    });
+  }
+};
+
+test('public pages are readable without JavaScript or an account', async () => {
+  for (const path of ['/', '/how-it-works', '/security', '/about-us', '/sign-up', '/sign-in', '/lumaquiz', '/sign-in-card']) {
+    const response = await site.fetch(request(path), { ASSETS });
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /<h1>/);
+    if (path === '/') {
+      for (const term of ['Leitner', 'ÉcoleDirecte', 'Espace parents', 'JavaScript', 'LumaQuiz', 'MEGA', 'Réveils']) assert.ok(html.includes(term));
+    }
+  }
+  const redirect = await site.fetch(request('/lumaquiz/?code=123456'), {ASSETS});
+  assert.equal(redirect.headers.get('Location'), 'https://lumaris.test/lumaquiz?code=123456');
+});
+
+test('dashboard routes preserve the account prefix, including workspace alias', async () => {
+  for (const page of ['home','wsx','workspace','parents','files','ai','tools','settings','account','all','websites']) {
+    const response = await site.fetch(request('/account/demo/pages/' + page), { ASSETS });
+    const html = await response.text();
+    assert.ok(html.includes('/account-runtime.js'));
+    assert.ok(html.includes('/account/demo/pages/' + page + '/'), page);
+    assert.ok(response.headers.get('Cache-Control').includes('no-store'));
+  }
+});
+
+test('invalid cookie encoding does not break session bootstrap', async () => {
+  const response = await site.fetch(request('/auth/session', '%xx'), {});
+  assert.deepEqual(await response.json(), {valid:false});
+});
+
+test('temporary failures preserve cookies, a confirmed expiry clears them', async t => {
+  let payload = {valid:false, reason:'auth_worker_error'};
+  t.mock.method(globalThis, 'fetch', async () => Response.json(payload));
+  const resolve = () => site.fetch(request('/auth/session','test%3Aid'), {});
+  const unavailable = await resolve();
+  assert.equal(unavailable.status,503);
+  assert.equal(unavailable.headers.get('Set-Cookie'),null);
+  payload = {valid:false,reason:'session_expired'};
+  assert.match((await resolve()).headers.get('Set-Cookie'),/Max-Age=0/);
+  payload = {valid:true,username:'test',jwt:'demo',oneTimeToken:'ott',role:'parent'};
+  const valid = await resolve();
+  assert.match(valid.headers.get('Set-Cookie'), /HttpOnly; SameSite=Lax; Secure/);
+  assert.equal((await valid.json()).role,'parent');
+});
+
+test('a live game code stays with the creator, can expire and never returns a secret', async t => {
+  const {QuizDirectory} = await import('../src/index.ts');
+  let saved, expiry;
+  const storage = {
+    get: async () => saved,
+    put: async (_, value) => { saved = value; },
+    setAlarm: async time => { expiry = time; },
+    delete: async () => { saved = undefined; },
+  };
+  const directory = new QuizDirectory({storage});
+  const env = {
+    QUIZ_DIRECTORY: {idFromName: code=>code, get:()=>({fetch:(url,init)=>directory.fetch(new Request(url,init))})},
+    LUMAQUIZ_DIRECTORY_KEY: 'test'
+  };
+  const register = (username, key='test') => site.fetch(new Request('https://lumaris.test/api/lumaquiz/register', {
+    method:'POST', body:JSON.stringify({code:'123456',username,key,ttl:21600})
+  }),env);
+  assert.equal((await register('other','wrong')).status,403);
+  assert.equal((await register('other',['test'])).status,403);
+  assert.equal(saved,undefined);
+  assert.equal((await register('creator')).status,200);
+  assert.equal((await register('other')).status,409);
+  const lookup = await site.fetch(request('/api/lumaquiz/lookup?code=123456'),env);
+  assert.deepEqual(await lookup.json(),{found:true,username:'creator'});
+  const later = expiry + 1;
+  t.mock.method(Date,'now',()=>later);
+  await directory.alarm();
+  assert.equal(saved,undefined);
+  assert.equal((await register('other')).status,200);
+});

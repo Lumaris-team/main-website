@@ -1,3 +1,4 @@
+import { taskDay, taskDate, taskDone } from "/lib/task-dates.mjs";
 import { authedFetch } from "/lib/auth.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
 import { lumarisAlert } from "/lib/dialog.js";
@@ -191,7 +192,7 @@ function recurrenceParts(row) {
   const ad = parseMaybeJSON(row?.additional_data);
   const rec = ad?.recurrence && typeof ad.recurrence === "object" && !Array.isArray(ad.recurrence) ? ad.recurrence : null;
   const freq = rec?.freq || row?.frequency || "custom";
-  const anchor = row?.remind_date ? new Date(row.remind_date) : null;
+  const anchor = row?.remind_date ? taskDate(row.remind_date) : null;
   return { rec, freq, anchor: anchor && !isNaN(anchor) ? anchor : null };
 }
 // ---------- Jours fériés français + exclusions (miroir script.js) ----------
@@ -207,7 +208,7 @@ function easterSunday(y) {
   const day = ((h + l - 7 * m + 114) % 31) + 1;
   return { month, day };
 }
-const FR_HOLIDAY_FIXED = new Set(["1-1", "5-1", "8-5", "14-7", "15-8", "1-11", "11-11", "25-12"]);
+const FR_HOLIDAY_FIXED = new Set(["1-1", "5-1", "5-8", "7-14", "8-15", "11-1", "11-11", "12-25"]);
 function isFrenchHoliday(y, m, d) {
   if (FR_HOLIDAY_FIXED.has(`${m}-${d}`)) return true;
   const e = easterSunday(y);
@@ -277,11 +278,11 @@ function collectDayItems(winStart, winEnd) {
           push(key, { table, row, dayKey: key, done: doneSet.has(key) });
         }
       } else {
-        const key = String(row.remind_date || "").slice(0, 10);
+        const key = taskDay(row.remind_date);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
         const d = new Date(`${key}T12:00:00`);
         if (d < winStart || d >= winEnd) continue;
-        push(key, { table, row, dayKey: key, done: !!row.is_done });
+        push(key, { table, row, dayKey: key, done: taskDone(row.is_done) });
       }
     }
   }

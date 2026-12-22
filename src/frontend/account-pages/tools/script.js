@@ -1,6 +1,7 @@
 import { authedFetch } from "/lib/auth.js";
 import { loadIcons } from '/lib/icons.js';
 import "/lib/select.js"; // Lumaris dropdowns for native <select>
+import "./focus.js";
 
 // ===================== TOOLS PAGE JAVASCRIPT =====================
 
@@ -12,7 +13,10 @@ navButtons.forEach(btn => {
     const sectionId = btn.dataset.section;
     
     // Update nav buttons
-    navButtons.forEach(b => b.dataset.active = 'false');
+    navButtons.forEach(b => {
+      b.dataset.active = 'false';
+      b.setAttribute('aria-pressed', String(b === btn));
+    });
     btn.dataset.active = 'true';
     
     // Update sections
@@ -23,6 +27,10 @@ navButtons.forEach(btn => {
 });
 
 // Set initial active state
+navButtons.forEach(btn => {
+  btn.setAttribute('aria-pressed', String(btn.dataset.section === 'calculator'));
+  btn.title = btn.getAttribute('aria-label');
+});
 document.querySelector('.tools-nav[data-section="calculator"]').dataset.active = 'true';
 
 // ===================== CALCULATOR =====================

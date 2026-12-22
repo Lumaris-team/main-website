@@ -1,15 +1,15 @@
 import { authedFetch } from "/lib/auth.js";
 import "/lib/nav-indicator.js";
 
-const STORAGE_KEY = "dashboard_settings";
+const STORAGE_KEY = "dashboard_settings:" + (window.__ACCOUNT_BASE_PATH__ || "local");
 const DEFAULT_SETTINGS = {
   themeMode: "dark",
   backgroundType: "gradient",
   gradientStyle: "linear",
   gradientOrientation: "135deg",
-  color1: "#1C1C20",
-  color2: "#2548D8",
-  color3: "#FF8A1F",
+  color1: "#090D1F",
+  color2: "#192343",
+  color3: "#2C2052",
   solidColor: "#08100f",
   fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
   fontWeight: "500",
@@ -259,10 +259,12 @@ export async function fetchRemoteSettingMeta() {
   }
 }
 
-const stored = loadSettings();
+const parentView = location.pathname.includes("/pages/parents");
+const stored = parentView ? DEFAULT_SETTINGS : loadSettings();
 applyThemeSettings(stored);
 
 (async () => {
+  if (parentView) return;
   const remote = await fetchRemoteSettings();
   if (remote) {
     saveSettings(remote);

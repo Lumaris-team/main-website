@@ -1833,67 +1833,15 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 /* [hidden] must always win over component display rules */
 [hidden] { display: none !important; }
 
-/* ================= Single-line toolbar ================= */
-/* Pas d'overflow-x ici : un conteneur scrollable clipperait les dropdowns
-   .lum-select-options / .ws-tpl-pop (position:absolute) → « blocs derrière ».
-   Le zoom proportionnel garantit que tout rentre sans scroll. */
-.ws-toolbar-nav { flex-wrap: nowrap; }
-/* The two tab bars (sections + vues) stay glued on one line; the zoom
-   proportionnel garantit la place, jamais de wrap ni de scroll. */
-.ws-toolbar-nav .ws-nav-group:not(.ws-nav-right) { flex-wrap: nowrap; }
-.ws-section-tabs, .ws-subtabs {
-  height: 42px;
-  align-items: center;
-  flex: none;
-}
-.ws-section-tabs .ws-seg, .ws-subtabs .ws-seg {
-  height: 100%;
-  display: inline-flex;
-  align-items: center;
-}
-.ws-nav-right { flex-wrap: nowrap; }
-.ws-nav-right .ws-search { min-width: 150px; flex: 0 1 220px; }
-
-/* Header right-side controls (Modèles, Jour, Durée, stats…) — same 42px
-   unified row metrics as the toolbar controls. Never wraps under the title
-   and never scrolls (overflow clipperait les dropdowns) : le zoom
-   proportionnel fait la place. */
-.ws-ctl-row {
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: nowrap;
-  min-width: 0;
-}
-
-/* Réduction proportionnelle : les media queries mesuraient le VIEWPORT, pas
-   la place réellement dispo (sidebar incluse) — d'où les débordements.
-   On mesure maintenant le conteneur .ws-app : quand le header ou la toolbar
-   ne rentre pas, TOUT leur contenu rétrécit en même temps via zoom — jamais
-   de retour à la ligne, jamais de blocs superposés, jamais de texte coupé
-   sur deux lignes. */
-@media (min-width: 721px) {
-  @container (max-width: 1500px) {
-    .ws-header, .ws-toolbar-nav { zoom: .93; }
-  }
-  @container (max-width: 1400px) {
-    .ws-header, .ws-toolbar-nav { zoom: .9; }
-  }
-  @container (max-width: 1280px) {
-    .ws-header, .ws-toolbar-nav { zoom: .83; }
-  }
-  @container (max-width: 1150px) {
-    .ws-header, .ws-toolbar-nav { zoom: .75; }
-  }
-  @container (max-width: 1000px) {
-    .ws-header, .ws-toolbar-nav { zoom: .66; }
-  }
-  @container (max-width: 850px) {
-    .ws-header, .ws-toolbar-nav { zoom: .56; }
-  }
-  @container (max-width: 700px) {
-    .ws-header, .ws-toolbar-nav { zoom: .46; }
-  }
-}
+/* Keep filters and statistics legible without scaling down controls. */
+.ws-header, .ws-ctl-row, .ws-ctl-row .ws-stats,
+.ws-toolbar-nav, .ws-nav-right { flex-wrap: wrap; }
+.ws-ctl-row { justify-content: flex-end; flex: 1 1 720px; min-width: 0; }
+.ws-nav-right .ws-search { min-width: 150px; flex: 1 1 220px; }
+.ws-toolbar-nav .ws-segmented { align-items: center; flex-wrap: wrap; border-radius: 22px; }
+.ws-toolbar-nav .ws-seg { min-height: 36px; }
+.ws-header-left .ws-title { white-space: normal; overflow-wrap: anywhere; }
+.ws-header-left { max-width: 100%; }
 .ws-toolbar-nav .ws-btn,
 .ws-toolbar-nav .ws-search,
 .ws-ctl-row .ws-template-btn,
@@ -3429,8 +3377,8 @@ a.ws-linkchip:hover {
 .ws-notes { display: flex; flex-direction: column; gap: 22px; padding: 10px 4px 30px; }
 .ws-notes-head {
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
-  position: sticky; top: 0; z-index: 5;
-  background: var(--bg, #0b0e14); padding: 6px 0;
+  position: sticky; top: calc(var(--navbar-height) + 18px); z-index: 5;
+  background: #10152df2; padding: 12px; border-radius: 18px;
 }
 .ws-note-periods { display: flex; gap: 10px; flex-wrap: wrap; }
 .ws-notes-actions { display: flex; gap: 8px; align-items: center; flex: none; }
@@ -4045,23 +3993,34 @@ span.ws-subject-icon-lg {
 .lq-code { margin: 14px auto; padding: 12px 28px; border-radius: 14px; background: rgba(140,236,255,.1); border: 1px solid rgba(140,236,255,.3); font: 800 2rem 'DM Mono', ui-monospace, monospace; letter-spacing: .35em; color: #8cecff; display: inline-block; }
 @media (max-width: 560px) { .ws-field-row { grid-template-columns: 1fr; } }
 
-/* ===== Mobile : toolbar sur deux lignes =====
-   À ≤720 px le zoom proportionnel (@container, min-width:721px) ne s'applique
-   plus et la rangée unique (onglets + recherche + actions) dépassait
-   largement l'écran (~800 px). On passe en wrap : onglets à gauche,
-   recherche + actions sur la ligne suivante. */
-@media (max-width: 720px) {
-  .ws-toolbar-nav { flex-wrap: wrap; row-gap: 10px; }
-  .ws-toolbar-nav > .ws-nav-group { flex: 1 1 100%; min-width: 0; max-width: 100%; }
-  .ws-toolbar-nav .ws-nav-right {
-    margin-left: 0;
-    flex: 1 1 100%;
-    justify-content: space-between;
-  }
-  .ws-toolbar-nav .ws-nav-right .ws-search { min-width: 0; flex: 1 1 130px; }
-  .ws-section-tabs, .ws-subtabs {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 100%;
-  }
+@container (max-width: 1300px) {
+  .ws-header { align-items: start; gap: 14px; }
+  .ws-ctl-row { justify-content: flex-start; }
+  .ws-toolbar-nav .ws-nav-group { min-width: 0; max-width: 100%; }
+  .ws-nav-right { flex: 1 1 400px; margin-left: 0; }
+}
+@container (max-width: 940px) {
+  .ws-header, .ws-toolbar-nav { flex-direction: column; align-items: stretch; }
+  .ws-nav-right, .ws-ctl-row { flex: none; }
+  .ws-ctl-row .ws-stats { width: 100%; gap: 6px; }
+  .ws-ctl-row .ws-stat { height: auto; padding: 6px 10px; font-size: .75rem; }
+  .ws-ctl-row .ws-stat b { font-size: .9rem; }
+  .ws-gs-controls { flex-wrap: wrap; min-width: 0; }
+  .ws-toolbar-nav .ws-section-tabs, .ws-toolbar-nav .ws-subtabs { width: 100%; }
+  .ws-toolbar-nav .ws-seg { flex: 1 1 auto; padding-inline: 10px; }
+  .ws-notes-head { position: static; background: none; padding: 0; }
+  .ws-note-period { flex: 1 1 130px; }
+  .ws-notes-actions { flex-wrap: wrap; }
+  .ws-notes-actions > button { flex: 1 1 auto; }
+}
+@container (max-width: 540px) {
+  .ws-toolbar-nav .ws-section-tabs { display: grid; grid-template-columns: repeat(2, 1fr); }
+  .ws-toolbar-nav .ws-subtabs { background: transparent; padding: 0; border: 0; }
+  .ws-toolbar-nav .ws-subtabs .ws-seg { border: 1px solid var(--line); }
+  .ws-toolbar-nav .ws-nav-right .ws-search { min-width: 0; flex: 1 1 142px; }
+  .ws-tpl, .ws-template-btn, .ws-dayfilter { max-width: 100%; }
+  .ws-template-btn, .ws-dayfilter { overflow: hidden; text-overflow: ellipsis; }
+  .ws-notes { padding-inline: 0; }
+  .ws-note-period { padding: 10px; }
+  .ws-note-period-meta { font-size: .75rem; }
 }

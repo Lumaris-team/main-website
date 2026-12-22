@@ -7,20 +7,14 @@
   "lang": "fr-FR",
   "display": "standalone",
   "background_color": "#080912",
-  "theme_color": "#080912",
+  "theme_color": "#080b1b",
   "description": "Plateforme éducative intelligente : ÉcoleDirecte, tuteur IA Workers AI, espace fichiers MEGA.nz et notifications automatiques.",
   "icons": [
     {
-      "src": "https://shared-assets.lumaris.fr.eu.org/logo/logo.png",
-      "sizes": "512x512",
+      "src": "/assets/logo/lumaris.png",
+      "sizes": "567x567",
       "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "https://shared-assets.lumaris.fr.eu.org/logo/logo.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

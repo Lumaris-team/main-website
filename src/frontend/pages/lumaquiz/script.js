@@ -1,5 +1,5 @@
 // /lumaquiz — résolution du code 6 chiffres vers le worker du compte
-// qui héberge la partie, puis redirection avec pseudo + code en query.
+// qui héberge la partie, puis redirection avec code et pseudo en fragment.
 
 const form = document.getElementById('joinForm');
 const pseudoInput = document.getElementById('pseudo');
@@ -17,11 +17,12 @@ codeInput.addEventListener('input', () => {
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (joinBtn.disabled) return;
   joinError.textContent = '';
   const pseudo = pseudoInput.value.trim();
   const code = codeInput.value.trim();
-  if (!pseudo || pseudo.length > 20) {
-    joinError.textContent = 'Entre un pseudo (1 à 20 caractères).';
+  if (!/^[\p{L}\p{N} _.'-]{1,20}$/u.test(pseudo)) {
+    joinError.textContent = 'Choisissez un pseudo de 1 à 20 caractères, avec des lettres ou des chiffres.';
     return;
   }
   if (!/^\d{6}$/.test(code)) {
@@ -33,21 +34,23 @@ form.addEventListener('submit', async (event) => {
   try {
     const res = await fetch(`/api/lumaquiz/lookup?code=${encodeURIComponent(code)}`, {
       headers: { 'Accept': 'application/json' },
-      cache: 'no-store',
+      cache: 'no-store', signal: AbortSignal.timeout(10000),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.found || !data.username) {
-      joinError.textContent = 'Aucune partie trouvée pour ce code — vérifie le code ou demande à l\'hôte de recréer le quiz.';
-      joinBtn.disabled = false;
-      joinBtn.textContent = 'Rejoindre la partie';
+    if (res.status === 404) {
+      joinError.textContent = "Partie introuvable. Vérifiez le code avec l’hôte ou demandez le lien direct.";
       return;
     }
-    const workerBase = `https://lumaquiz-client-worker.${encodeURIComponent(data.username)}-cloudflare-account.workers.dev`;
-    const qs = new URLSearchParams({ code, pseudo });
-    location.href = `${workerBase}/?${qs.toString()}`;
+    if (!res.ok || !data.found || !/^[A-Za-z0-9_-]{1,64}$/.test(data.username || "")) {
+      throw new Error("lookup_failed");
+    }
+    const workerBase = `https://lumaquiz-client-worker.${data.username}-cloudflare-account.workers.dev`;
+    const params = new URLSearchParams({ pseudo, join: "1" });
+    location.assign(`${workerBase}/?code=${code}#${params}`);
   } catch {
-    joinError.textContent = 'Impossible de joindre le serveur — réessaie dans un instant.';
+    joinError.textContent = "Le serveur ne répond pas. Réessayez ou demandez le lien direct à l’hôte.";
+  } finally {
     joinBtn.disabled = false;
-    joinBtn.textContent = 'Rejoindre la partie';
+    joinBtn.textContent = "Rejoindre la partie";
   }
 });

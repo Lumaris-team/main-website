@@ -240,3 +240,21 @@ body {
   gap: 8px;
   flex: none;
 }
+
+.account-main .button {
+  background: rgba(255,255,255,.07);
+  color: var(--text);
+  border-radius: 12px;
+  min-height: 42px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 650;
+}
+.account-main .primary { background: var(--accent); color: #080912; }
+.account-main .button:hover { filter: brightness(1.1); }
+.account-main .button:disabled { cursor: progress; opacity: .65; }
+.account-main .button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.account-main .account-input { font-size: 16px; }

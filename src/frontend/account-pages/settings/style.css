@@ -284,6 +284,7 @@ body {
 
 .settings-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 16px;
@@ -1381,4 +1382,14 @@ body {
   .settings-shell > *, .settings-main > * { min-width: 0; }
   .settings-sidebar::-webkit-scrollbar { display: none; }
   .settings-sidebar .settings-nav { flex: none; }
+}
+
+@media (max-width: 640px) {
+  .settings-main .button { min-width: 0; max-width: 100%; padding-inline: 12px; white-space: normal; }
+  .settings-actions .reset-wrap .button { width: 100%; }
+  .settings-main .set-value { flex-wrap: wrap; gap: 8px; min-width: 0; }
+  .settings-main .set-value .button + .button { margin-left: 0; }
+  .settings-main :is(.settings-actions, .set-actions) { flex-wrap: wrap; }
+  .settings-sidebar { gap: 4px; justify-content: space-around; }
+  .settings-sidebar .settings-nav { flex: 1 1 40px; min-width: 36px; width: auto; padding: 3px; }
 }

@@ -1,147 +1,68 @@
 <!doctype html>
-<html lang="fr" class="signin-page">
+<html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#080912">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connexion — Lumaris</title>
+  <meta name="description" content="Accédez à votre espace personnel Lumaris.">
+  <meta name="theme-color" content="#080b1b">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="Connectez-vous à Lumaris pour retrouver vos notes, devoirs, outils d'apprentissage, fichiers et services scolaires dans un espace sécurisé.">
-  <title>Lumaris — Connexion</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <link rel="stylesheet" href="/pages/sign-in/style.css">
   <link rel="canonical" href="https://lumaris.fr.eu.org/sign-in">
+  <link rel="icon" href="/assets/logo/lumaris.png">
   <link rel="manifest" href="/site.webmanifest">
-  <meta property="og:type" content="website">
   <meta property="og:url" content="https://lumaris.fr.eu.org/sign-in">
-  <meta property="og:title" content="Lumaris — Se connecter">
-  <meta property="og:description" content="Connexion à votre compte Lumaris : identifiant ou adresse e-mail et mot de passe.">
-  <meta property="og:site_name" content="Lumaris">
+  <meta property="og:title" content="Connexion — Lumaris">
+  <meta property="og:description" content="Accédez à votre espace personnel Lumaris.">
+  <meta property="og:image" content="https://lumaris.fr.eu.org/assets/logo/lumaris.png">
+  <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
-  <meta property="og:image" content="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Lumaris — Se connecter">
-  <meta name="twitter:description" content="Connexion à votre compte Lumaris.">
-  <meta name="twitter:image" content="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-    <script type="application/ld+json">
-  {
-  "@context": "https://schema.org",
-  "@type": "WebPage",
-  "name": "Se connecter — Lumaris",
-  "url": "https://lumaris.fr.eu.org/sign-in",
-  "description": "Connexion à votre compte Lumaris : identifiant ou adresse e-mail et mot de passe.",
-  "image": "https://shared-assets.lumaris.fr.eu.org/logo/logo.png",
-  "isPartOf": {
-    "@type": "WebSite",
-    "@id": "https://lumaris.fr.eu.org/"
-  },
-  "inLanguage": "fr-FR"
-}
-  </script>
-  <script type="application/ld+json">
-  {
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Accueil",
-      "item": "https://lumaris.fr.eu.org/"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Se connecter",
-      "item": "https://lumaris.fr.eu.org/sign-in"
-    }
-  ]
-}
-  </script>
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
-  <meta name="format-detection" content="telephone=no">
-  <meta name="color-scheme" content="dark">
-  <meta name="language" content="French">
-  <meta name="revisit-after" content="7 days">
-  <meta name="rating" content="general">
-  <meta name="doc-rights" content="public">
-  <meta name="doc-type" content="Public Web Page">
-  <meta name="audience" content="students, teachers, parents, education">
-  <meta name="classification" content="Education">
-  <meta name="page-topic" content="login, sign in, authentication, account">
-  <meta name="page-type" content="website">
-  <meta name="target-keywords" content="Lumaris, se connecter, connexion, login, sign in, authentification, compte étudiant, ÉcoleDirecte">
-  <meta name="author" content="Daniel Ersen, Lumaris-team">
-  <meta name="publisher" content="Lumaris-team">
-  <meta name="copyright" content="© 2026 Lumaris-team">
-  <meta name="googlebot" content="noindex, nofollow">
-  <meta name="bingbot" content="noindex, nofollow">
-  <link rel="alternate" hreflang="fr" href="https://lumaris.fr.eu.org/sign-in">
-  <link rel="alternate" hreflang="x-default" href="https://lumaris.fr.eu.org/sign-in">
-  <link rel="icon" type="image/png" sizes="512x512" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <link rel="icon" type="image/png" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <link rel="apple-touch-icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-  <meta property="og:image:width" content="512">
-  <meta property="og:image:height" content="512">
-  <meta property="og:image:alt" content="Logo Lumaris">
-  <meta property="og:image:type" content="image/png">
-  <meta property="og:updated_time" content="2026-10-18T00:00:00+00:00">
-  <meta property="og:published_time" content="2026-10-18T00:00:00+00:00">
-  <meta name="twitter:site" content="@lumaris_team">
-  <meta name="twitter:creator" content="@danielersen">
-  <meta name="twitter:image:alt" content="Logo Lumaris">
-  <meta name="geo.region" content="FR">
-  <meta name="geo.placename" content="France">
-  <meta name="ICBM" content="46.2276, 2.2137">
+  <link rel="stylesheet" href="/pages/style.css">
+  <link rel="stylesheet" href="/pages/sign-in/style.css">
+  <script type="module" src="/pages/script.js"></script>
+  <script type="module" src="/pages/sign-in/script.js"></script>
 </head>
-<body class="signin-page">
-  <div class="noise" aria-hidden="true"></div>
-  <header class="site-header"><site-navbar site="main-website"></site-navbar></header>
-  <main class="signin-shell">
-    <div class="signin-visual" aria-hidden="true"><canvas id="signin-scene"></canvas></div>
-    <section class="signin-card" aria-label="Connexion">
-      <img src="https://shared-assets.lumaris.fr.eu.org/logo/logo.png" alt="Lumaris" class="signin-logo">
-      <p class="eyebrow"><span class="pulse"></span>Bon retour</p>
+<body class="sign-in">
+<canvas id="sky" aria-hidden="true"></canvas>
+<a href="#main" class="skip">Aller au contenu</a>
+<header class="top wrap">
+  <a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
+  <nav id="links" aria-label="Navigation principale">
+    <a href="/#fonctionnalites">Fonctionnalités</a>
+    <a href="/how-it-works">Comment ça marche</a>
+    <a href="/lumaquiz">LumaQuiz</a>
+    <a href="/about-us">À propos</a>
+  </nav>
+  <a class="login" aria-current="page" href="/sign-in">Se connecter <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
+  <button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg aria-hidden="true"><use href="/pages/icons.svg#menu"/></svg></button>
+</header>
+<main id="main" class="signin-shell"><section class="signin-card" aria-label="Connexion">
+      <img src="/assets/logo/lumaris.png" alt="Lumaris" class="signin-logo">
       <h1>Se <em>connecter.</em></h1>
-      <p class="signin-sub">Utilisez votre identifiant ou adresse e-mail et votre mot de passe.</p>
       <form id="signin-form" method="post" action="/sign-in" autocomplete="on">
         <label class="field">
-          <span>Identifiant ou adresse e-mail</span>
-          <input type="text" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="p. ex. daniel ou vous@exemple.com">
+          <span>Identifiant</span>
+          <input type="text" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="p. ex. daniel">
         </label>
         <label class="field">
           <span>Mot de passe</span>
           <div class="input-wrap">
             <input id="password" type="password" name="password" autocomplete="current-password" required placeholder="Votre mot de passe">
             <button type="button" class="eye" id="toggle-password" aria-label="Afficher le mot de passe" aria-pressed="false">
-              <span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/eye-open.svg" aria-hidden="true"></span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
           </div>
         </label>
         <label class="remember-row">
-          <input type="checkbox" name="remember" id="remember-me" checked>
+          <input type="checkbox" name="remember" id="remember-me">
           <span class="remember-box" aria-hidden="true"></span>
           <span>Rester connecté</span>
         </label>
-        <p id="signin-error" class="form-error" role="alert" hidden>Identifiant / adresse e-mail ou mot de passe incorrect.</p>
+        <p id="signin-error" class="form-error" role="alert" hidden>Identifiant ou mot de passe incorrect.</p>
         <div id="turnstile-container" class="turnstile-container"></div>
         <button type="submit" class="submit">Se connecter <span>↗</span></button>
       </form>
-      <div class="social-login" aria-label="Autres moyens de connexion">
-        <button type="button" class="social-login-button" data-provider="Apple"> Apple</button>
-        <button type="button" class="social-login-button" data-provider="GitHub">GitHub</button>
-        <button type="button" class="social-login-button" data-provider="Google">Google</button>
-      </div>
-      <p id="social-login-message" class="form-error" hidden></p>
       <p class="signin-alt">Nouveau ici ? <a href="/how-it-works">Découvrez comment Lumaris fonctionne</a></p>
-    </section>
-  </main>
-  <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261215-lumaquiz"></script>
-  <script type="module" src="/pages/sign-in/script.js"></script>
-  <script type="module" src="/pages/sign-in/scene.js"></script>
+    </section></main>
+<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a><nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/#fonctionnalites">Fonctionnalités</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-in">Connexion</a></nav></footer>
 </body>
 </html>

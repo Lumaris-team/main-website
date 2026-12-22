@@ -35,16 +35,16 @@ const CACHE_DURATION = 5 * 60 * 1000;
 // ===================== CACHE (MEGA) =====================
 
 function getCacheKey(path) {
-  return `${CACHE_PREFIX}${path}`;
+  return `${CACHE_PREFIX}${window.__ACCOUNT_BASE_PATH__}:${path}`;
 }
 
 function getCachedData(path) {
   try {
-    const cached = localStorage.getItem(getCacheKey(path));
+    const cached = sessionStorage.getItem(getCacheKey(path));
     if (!cached) return null;
     const data = JSON.parse(cached);
     if (Date.now() - data.timestamp > CACHE_DURATION) {
-      localStorage.removeItem(getCacheKey(path));
+      sessionStorage.removeItem(getCacheKey(path));
       return null;
     }
     return data.content;
@@ -53,7 +53,7 @@ function getCachedData(path) {
 
 function setCachedData(path, data) {
   try {
-    localStorage.setItem(getCacheKey(path), JSON.stringify({ content: data, timestamp: Date.now() }));
+    sessionStorage.setItem(getCacheKey(path), JSON.stringify({ content: data, timestamp: Date.now() }));
   } catch { /* quota */ }
 }
 
@@ -64,16 +64,13 @@ async function downloadFiles(path = "", useCache = true) {
     const cached = getCachedData(path);
     if (cached) return cached;
   }
-  try {
-    const response = await authedFetch(`/api/files/list/${encodeURIComponent(path)}`, { method: 'GET' });
-    if (!response.ok) return { files: [], folders: [], path };
-    const data = await response.json();
-    const result = data.resp || { files: [], folders: [], path };
-    setCachedData(path, result);
-    return result;
-  } catch {
-    return { files: [], folders: [], path };
+  const response = await authedFetch(`/api/files/list/${encodeURIComponent(path)}`, { method: 'GET' });
+  const data = await response.json();
+  if (!response.ok || !data.resp || data.resp.error) {
+    throw new Error(data?.error || data?.resp?.error || "Dossier indisponible");
   }
+  setCachedData(path, data.resp);
+  return data.resp;
 }
 
 async function uploadFile(relativePath, file) {
@@ -460,6 +457,7 @@ async function navigateTo(path) {
   }
   try {
     const data = await downloadFiles(path, false);
+    if (path !== currentPath || source === "ed") return;
     folders = data.folders || [];
     files = data.files || [];
     renderBreadcrumb(); renderFiles();
@@ -751,20 +749,18 @@ async function init() {
   try {
     renderSourceTabs();
     const data = await downloadFiles("", true);
+    if (currentPath || source === "ed") return;
     folders = data.folders || [];
     files = data.files || [];
     renderBreadcrumb();
     renderFiles();
     updateActionButtons();
 
-    if (folders.length > 0) {
-      await Promise.all(folders.map((f) => downloadFiles(f.path, true).catch(() => null)));
-    }
   } catch (error) {
     console.error('Error initializing files page:', error);
     const filesList = document.getElementById('files-list');
     if (filesList) {
-      filesList.innerHTML = `<p style="color: var(--text); padding: 20px;">Erreur lors du chargement des fichiers : ${error.message}. Veuillez réessayer.</p>`;
+      filesList.textContent = "Chargement impossible. " + error.message;
     }
   }
 }

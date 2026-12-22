@@ -15,7 +15,7 @@
     <script type="module" src="/account-pages/init-auth.js"></script>
     <script type="module" src="/lib/settings.js"></script>
     <link rel="stylesheet" href="/pages/parents/style.css">
-    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261215-lumaquiz"></script>
+    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261222"></script>
   </head>
   <body>
     <site-navbar site="parents"></site-navbar>
@@ -59,9 +59,10 @@
       <!-- ==================== NOTES ==================== -->
       <section id="tab-notes" class="p-panel" role="tabpanel" hidden>
         <div class="kpi-grid" id="notesKpis">
-          <div class="kpi"><span class="kpi-label">Moyenne générale</span><span class="kpi-value" id="kpiAvg">—</span></div>
+          <div class="kpi"><span class="kpi-label">Moyenne du trimestre</span><span class="kpi-value" id="kpiAvg">—</span></div>
           <div class="kpi"><span class="kpi-label">Notes ce trimestre</span><span class="kpi-value" id="kpiCount">—</span></div>
         </div>
+        <div id="notesStatus" role="status"></div>
         <div id="periodsWrap"><p class="p-empty">Chargement des notes…</p></div>
       </section>
     </main>

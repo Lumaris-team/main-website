@@ -61,6 +61,7 @@ a {
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+  align-content: start;
 }
 
 /* ===================== MAIN ===================== */

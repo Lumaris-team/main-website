@@ -9,14 +9,11 @@ window.__ACCOUNT_WORKER_BASE__ = accountWorkerBase;
 
 const originalFetch = window.fetch.bind(window);
 window.fetch = (input, init) => {
-  const request = input instanceof Request ? input : new Request(input, init);
-  const url = new URL(request.url, window.location.origin);
-  if (url.origin === window.location.origin && url.pathname.startsWith("/api/")) {
-    if (!accountWorkerBase) return originalFetch(input, init);
-    url.protocol = "https:";
-    url.hostname = new URL(accountWorkerBase).hostname;
-    url.pathname = url.pathname;
-    return originalFetch(new Request(url, request));
+  const url = new URL(input instanceof Request ? input.url : input, location.href);
+  if (!accountWorkerBase || url.origin !== location.origin || !url.pathname.startsWith("/api/")) {
+    return originalFetch(input, init);
   }
-  return originalFetch(input, init);
+  const target = new URL(url.pathname + url.search, accountWorkerBase);
+  const request = new Request(input, init);
+  return originalFetch(new Request(target, request));
 };

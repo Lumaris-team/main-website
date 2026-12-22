@@ -1,3 +1,4 @@
+import { PERIOD_ORDER, PERIOD_LABELS, currentPeriod, truthy, gradesFromSnapshot, buildIndex, computeAverages } from "/lib/grades.mjs";
 import { authedFetch } from "/lib/auth.js";
 import { apiEd } from "./timetable.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
@@ -8,14 +9,6 @@ import { icon as uiIcon } from "/lib/ui-icons.js";
 // (/api/ed/marks, local D1 — never sent back to ÉcoleDirecte). Averages are
 // computed here, client-side, from every available field.
 
-const PERIOD_ORDER = ["trimestre1", "trimestre2", "trimestre3", "examen_blanc", "annee"];
-const PERIOD_LABELS = {
-  trimestre1: "Trimestre 1",
-  trimestre2: "Trimestre 2",
-  trimestre3: "Trimestre 3",
-  examen_blanc: "Examen blanc",
-  annee: "Année",
-};
 const PERIOD_OPTIONS = PERIOD_ORDER.map((p) => `<option value="${p}">${PERIOD_LABELS[p]}</option>`).join("");
 
 let cache = null; // { grades, marks, ts }
@@ -46,33 +39,6 @@ async function listMarks() {
   return (data?.resp ?? data)?.marks || [];
 }
 
-// Cold-session fallback: rebuild the {periode: {matiere: [notes]}} grades
-// shape from the ed_marks mirror (source='ed') kept in school_data, so the
-// notes view still renders the last synced grades instead of nothing.
-function gradesFromSnapshot(cached) {
-  const marks = Array.isArray(cached?.marks) ? cached.marks : [];
-  if (!marks.length) return null;
-  const out = {};
-  for (const p of PERIOD_ORDER) out[p] = {};
-  for (const m of marks) {
-    const p = PERIOD_ORDER.includes(m.periode) ? m.periode : "annee";
-    const matiere = String(m.matiere || "Sans matière").trim() || "Sans matière";
-    (out[p][matiere] ||= []).push({
-      titre: m.titre,
-      note: m.note,
-      noteSur: m.note_sur,
-      coefficient: m.coefficient,
-      moyenne: m.classe_moyenne,
-      min: m.classe_min,
-      max: m.classe_max,
-      date: m.date,
-      dateSaisie: m.date_saisie,
-      commentaire: m.commentaire,
-    });
-  }
-  return out;
-}
-
 async function fetchAll(force = false) {
   if (!force && cache && Date.now() - cache.ts < CACHE_TTL) return cache;
   const [grades, marks] = await Promise.all([
@@ -89,132 +55,6 @@ async function fetchAll(force = false) {
   ]);
   cache = { grades, marks, ts: Date.now() };
   return cache;
-}
-
-function truthy(v) {
-  return v === true || v === 1 || ["1", "true", "oui"].includes(String(v ?? "").trim().toLowerCase());
-}
-
-// Signatures of ED grades flagged is_new by the cron sync (ed_marks
-// source='ed') — same identity as the worker's makeNoteId, used to badge
-// fresh grades in the live feed.
-let edNewSigs = new Set();
-
-function norm(v) {
-  return String(v ?? "").trim();
-}
-
-function makeNoteId(periode, matiere, note) {
-  return [
-    norm(periode), norm(matiere), norm(note?.dateSaisie), norm(note?.date),
-    norm(note?.titre), norm(note?.note), norm(note?.noteSur),
-    norm(note?.coefficient), norm(note?.min), norm(note?.max),
-    norm(note?.significatif), norm(note?.moyenne),
-  ].join("||");
-}
-
-function num(v) {
-  const n = parseFloat(String(v ?? "").replace(",", "."));
-  return Number.isFinite(n) ? n : null;
-}
-
-// Normalize an ED note or an ed_marks row into one shape.
-function normalizeNote(raw, { manual = false } = {}) {
-  const n = manual ? {
-    note: raw.note,
-    noteSur: raw.note_sur,
-    coefficient: raw.coefficient,
-    significatif: raw.non_significatif, // same slot as ED's nonSignificatif
-    max: raw.classe_max,
-    min: raw.classe_min,
-    moyenne: raw.classe_moyenne,
-    titre: raw.titre,
-    date: raw.date,
-    dateSaisie: raw.date_saisie,
-    commentaire: raw.commentaire,
-    mark_id: raw.mark_id,
-  } : raw;
-  return {
-    ...n,
-    manual,
-    nonSig: truthy(n.significatif),
-    valeur: num(n.note),
-    sur: num(n.noteSur) ?? 20,
-    coef: num(n.coefficient) ?? 1,
-  };
-}
-
-// Merge ED grades + manual marks into { periode: { matiere: [notes] } }.
-// ed_marks rows with source='ed' are the cron's mirror of the live feed —
-// they only feed the "new grade" badges, never the note lists.
-function buildIndex(data) {
-  const out = {};
-  for (const p of PERIOD_ORDER) out[p] = {};
-  edNewSigs = new Set();
-  const marks = Array.isArray(data?.marks) ? data.marks : [];
-  const manualMarks = [];
-  for (const m of marks) {
-    if (m.source === "ed") {
-      if (truthy(m.is_new) && m.signature) edNewSigs.add(String(m.signature));
-    } else {
-      manualMarks.push(m);
-    }
-  }
-  const grades = data?.grades;
-  if (grades && !grades.__error && typeof grades === "object") {
-    for (const p of PERIOD_ORDER) {
-      const matieres = grades[p];
-      if (!matieres || typeof matieres !== "object") continue;
-      for (const [matiere, notes] of Object.entries(matieres)) {
-        if (!Array.isArray(notes)) continue;
-        for (const raw of notes) {
-          const n = normalizeNote(raw);
-          n.isNew = edNewSigs.has(makeNoteId(p, matiere, raw));
-          (out[p][matiere] ||= []).push(n);
-        }
-      }
-    }
-  }
-  for (const m of manualMarks) {
-    const p = PERIOD_ORDER.includes(m.periode) ? m.periode : "annee";
-    const matiere = String(m.matiere || "Sans matière").trim() || "Sans matière";
-    (out[p][matiere] ||= []).push(normalizeNote(m, { manual: true }));
-  }
-  return out;
-}
-
-// Local average: per subject Σ(note/20-scaled × coef) / Σcoef, then the
-// general average is the mean of subject averages (each subject counts once).
-// Non-significant notes are displayed but excluded from the math.
-function computeAverages(index) {
-  const result = {};
-  for (const p of PERIOD_ORDER) {
-    const matieres = index[p] || {};
-    const perSubject = {};
-    let generalSum = 0;
-    let generalCount = 0;
-    for (const [matiere, notes] of Object.entries(matieres)) {
-      let sum = 0;
-      let coefSum = 0;
-      let counted = 0;
-      for (const n of notes) {
-        if (n.nonSig || n.valeur === null || n.sur <= 0) continue;
-        sum += (n.valeur / n.sur) * 20 * n.coef;
-        coefSum += n.coef;
-        counted++;
-      }
-      const avg = coefSum > 0 ? sum / coefSum : null;
-      perSubject[matiere] = { avg, counted, total: notes.length };
-      if (avg !== null) { generalSum += avg; generalCount++; }
-    }
-    result[p] = {
-      matieres: perSubject,
-      moyenne: generalCount > 0 ? generalSum / generalCount : null,
-      subjects: generalCount,
-      notes: Object.values(matieres).reduce((a, ns) => a + ns.length, 0),
-    };
-  }
-  return result;
 }
 
 function allSubjectNames(index) {
@@ -298,7 +138,7 @@ function noteRowHTML(n, matiere) {
     <div class="ws-note ${n.nonSig ? "is-nonsig" : ""} ${n.manual ? "is-manual" : ""}" data-tip data-note-idx="${idx}">
       <div class="ws-note-score">
         <b>${esc(n.note ?? "?")}</b><span>${sur}</span>
-        ${note20 !== null ? `<em>≈${note20.toFixed(1).replace(".", ",")}/20</em>` : ""}
+        ${note20 !== null && n.sur !== 20 ? `<em>≈${note20.toFixed(1).replace(".", ",")}/20</em>` : ""}
       </div>
       <div class="ws-note-main">
         <div class="ws-note-title">${esc(n.titre || "Sans titre")}${n.isNew ? ' <span class="ws-note-new-tag">nouveau</span>' : ""}${n.manual ? ' <span class="ws-note-manual-tag">manuelle</span>' : ""}${n.nonSig ? ' <span class="ws-note-nonsig-tag">non significative</span>' : ""}</div>
@@ -338,15 +178,12 @@ export function notesStats() {
   if (!cache) return null;
   const averages = computeAverages(buildIndex(cache));
   const totalNotes = PERIOD_ORDER.reduce((s, p) => s + averages[p].notes, 0);
-  const manual = (Array.isArray(cache.marks) ? cache.marks : []).length;
-  const avecNotes = PERIOD_ORDER.map((p) => averages[p]).filter((a) => a.moyenne !== null);
-  const general = avecNotes.length
-    ? avecNotes.reduce((s, a) => s + a.moyenne, 0) / avecNotes.length
-    : null;
+  const manual = (Array.isArray(cache.marks) ? cache.marks : []).filter(m => m.source !== "ed").length;
+  const period = currentPeriod(cache.grades);
   return [
-    [totalNotes, "notes"],
-    [fmtAvg(general), "moyenne générale"],
-    [manual, "saisies main"],
+    [totalNotes, totalNotes === 1 ? "note" : "notes"],
+    [fmtAvg(averages[period].moyenne), "moyenne du " + PERIOD_LABELS[period].toLowerCase()],
+    [manual, manual === 1 ? "saisie manuelle" : "saisies manuelles"],
   ];
 }
 
@@ -373,7 +210,7 @@ export async function renderNotes(query = "") {
         <button class="ws-note-period ${a.moyenne === null ? "is-none" : ""}" type="button" data-goto="${p}">
           <span class="ws-note-period-label">${PERIOD_LABELS[p]}</span>
           <b class="ws-note-period-avg">${fmtAvg(a.moyenne)}</b>
-          <span class="ws-note-period-meta">${a.notes} note${a.notes > 1 ? "s" : ""} · ${a.subjects} matiè${a.subjects > 1 ? "s" : "re"}</span>
+          <span class="ws-note-period-meta">${a.notes} note${a.notes > 1 ? "s" : ""} · ${a.subjects} matière${a.subjects > 1 ? "s" : ""}</span>
         </button>`;
     }).join("");
 
@@ -386,7 +223,7 @@ export async function renderNotes(query = "") {
       if (!matieres.length) return "";
       return `
         <section class="ws-note-period-section" id="notes-${p}">
-          <h3 class="ws-note-period-title">${PERIOD_LABELS[p]} <span>${averages[p].notes} notes</span></h3>
+          <h3 class="ws-note-period-title">${PERIOD_LABELS[p]} <span>${averages[p].notes} note${averages[p].notes > 1 ? "s" : ""}</span></h3>
           <div class="ws-note-subjects">${matieres.map(([m, ns]) => matiereCardHTML(m, averages[p].matieres[m], ns)).join("")}</div>
         </section>`;
     }).join("");
@@ -416,7 +253,7 @@ export async function renderNotes(query = "") {
     bindNotesView(view, data);
     refreshStatsBar();
   } catch (e) {
-    view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">${uiIcon("sparkles", 30)}</div><p class="ws-empty-title">Notes indisponibles</p><p class="ws-empty-sub">${esc(e.message || "Erreur de chargissement")}</p><button class="ws-btn ws-btn-ghost" type="button" id="notesRetry">Réessayer</button></div>`;
+    view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">${uiIcon("sparkles", 30)}</div><p class="ws-empty-title">Notes indisponibles</p><p class="ws-empty-sub">${esc(e.message || "Erreur de chargement")}</p><button class="ws-btn ws-btn-ghost" type="button" id="notesRetry">Réessayer</button></div>`;
     view.querySelector("#notesRetry")?.addEventListener("click", () => { cache = null; renderNotes(query); });
   } finally {
     loading = false;

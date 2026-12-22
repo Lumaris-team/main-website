@@ -4,7 +4,7 @@
   --panel-2: rgba(255, 255, 255, .07);
   --line: rgba(255, 255, 255, .09);
   --txt: #edf5f2;
-  --mut: rgba(237, 245, 242, .55);
+  --mut: rgba(237, 245, 242, .74);
   --acc: #8cecff;
   --violet: #b79bff;
   --ok: #5ee6a8;
@@ -22,7 +22,7 @@ body {
     var(--bg);
   color: var(--txt);
   font-family: "Manrope", system-ui, sans-serif;
-  padding: 84px 20px 60px;
+  padding: 112px 20px 60px;
 }
 .parents { max-width: 1080px; margin: 0 auto; }
 
@@ -131,4 +131,13 @@ body {
 @media (max-width: 640px) {
   body { padding: 76px 12px 40px; }
   .kpi-value { font-size: 1.2rem; }
+}
+
+#notesStatus:not(:empty) { color: var(--warn); margin: 0 0 20px; }
+@media (max-width: 520px) {
+  body { padding-inline: 14px; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi { padding: 14px; gap: 8px; }
+  .kpi-label { letter-spacing: .04em; }
+  .period-head { flex-wrap: wrap; gap: 8px; }
 }

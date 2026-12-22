@@ -1,3 +1,5 @@
+import { taskDay, taskDone } from "/lib/task-dates.mjs";
+import { PERIOD_ORDER, PERIOD_LABELS, truthy, gradesFromSnapshot, buildIndex, computeAverages, currentPeriod } from "/lib/grades.mjs";
 // Espace parents — lecture seule.
 // Tâches : /api/tasks/list + /api/subjects/list (durées en minutes).
 // Notes  : /api/ed/grades (live ED) + /api/ed/marks (manuel + miroir cron).
@@ -23,7 +25,9 @@ async function apiGet(path, headers = {}) {
   const res = await authedFetch(path, { headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
-  return data?.resp ?? data;
+  const resp = data?.resp ?? data;
+  if (resp?.error || resp?.ok === false) throw new Error("Données indisponibles");
+  return resp;
 }
 
 function todayKey() {
@@ -73,8 +77,8 @@ function collectTasks(tables) {
     const isEvent = table.includes("events");
     const isRep = REPEAT_TABLES.has(table);
     for (const r of rows || []) {
-      const due = parseDay(isRep ? r.next_date : r.remind_date);
-      const done = isRep ? !r.next_date : !!r.is_done;
+      const due = isRep ? parseDay(r.next_date) : taskDay(r.remind_date) || parseDay(r.remind_date);
+      const done = isRep ? !r.next_date : taskDone(r.is_done);
       if (!due) continue;
       items.push({
         kind: isEvent ? "event" : "task",
@@ -110,7 +114,7 @@ function taskRowHTML(t, subjectName) {
 
 async function loadTasks() {
   const [tasksRes, subjectsRes] = await Promise.allSettled([
-    api("/api/tasks/list", { tables: ["tasks", "events", "repeat_tasks", "repeat_events"] }),
+    api("/api/tasks/list", { today: todayKey(), tables: ["tasks", "events", "repeat_tasks", "repeat_events"] }),
     api("/api/subjects/list", {}),
   ]);
   const tables = tasksRes.status === "fulfilled" ? tasksRes.value?.tables : null;
@@ -143,83 +147,6 @@ async function loadTasks() {
 
 /* ================= Notes ================= */
 
-const PERIOD_ORDER = ["trimestre1", "trimestre2", "trimestre3", "examen_blanc", "annee"];
-const PERIOD_LABELS = {
-  trimestre1: "Trimestre 1",
-  trimestre2: "Trimestre 2",
-  trimestre3: "Trimestre 3",
-  examen_blanc: "Examen blanc",
-  annee: "Année",
-};
-const CURRENT_PERIOD = (() => {
-  const m = new Date().getMonth() + 1;
-  return m <= 3 ? "trimestre1" : m <= 6 ? "trimestre2" : m <= 9 ? "trimestre3" : "annee";
-})();
-
-function truthy(v) {
-  return v === true || v === 1 || ["1", "true", "oui"].includes(String(v ?? "").trim().toLowerCase());
-}
-function norm(v) { return String(v ?? "").trim(); }
-function num(v) {
-  const n = parseFloat(String(v ?? "").replace(",", "."));
-  return Number.isFinite(n) ? n : null;
-}
-function normalizeNote(raw, manual = false) {
-  const n = manual ? {
-    note: raw.note, noteSur: raw.note_sur, coefficient: raw.coefficient,
-    significatif: raw.non_significatif, max: raw.classe_max, min: raw.classe_min,
-    moyenne: raw.classe_moyenne, titre: raw.titre, date: raw.date,
-    dateSaisie: raw.date_saisie, commentaire: raw.commentaire, isNew: truthy(raw.is_new),
-  } : { ...raw, isNew: false };
-  return {
-    ...n, manual,
-    nonSig: truthy(n.significatif),
-    valeur: num(n.note), sur: num(n.noteSur) ?? 20, coef: num(n.coefficient) ?? 1,
-  };
-}
-function buildIndex(grades, marks) {
-  const out = {};
-  for (const p of PERIOD_ORDER) out[p] = {};
-  if (grades && typeof grades === "object") {
-    for (const p of PERIOD_ORDER) {
-      const matieres = grades[p];
-      if (!matieres || typeof matieres !== "object") continue;
-      for (const [matiere, notes] of Object.entries(matieres)) {
-        if (!Array.isArray(notes)) continue;
-        for (const raw of notes) (out[p][matiere] ||= []).push(normalizeNote(raw));
-      }
-    }
-  }
-  for (const m of marks || []) {
-    if (m.source === "ed") continue; // miroir cron — pas une note affichable en double
-    const p = PERIOD_ORDER.includes(m.periode) ? m.periode : "annee";
-    const matiere = norm(m.matiere) || "Sans matière";
-    (out[p][matiere] ||= []).push(normalizeNote(m, true));
-  }
-  return out;
-}
-function computeAverages(index) {
-  const result = {};
-  for (const p of PERIOD_ORDER) {
-    const matieres = index[p] || {};
-    let generalSum = 0, generalCount = 0, noteCount = 0;
-    const per = {};
-    for (const [matiere, notes] of Object.entries(matieres)) {
-      let sum = 0, coefSum = 0, counted = 0;
-      for (const n of notes) {
-        noteCount++;
-        if (n.nonSig || n.valeur === null || n.sur <= 0) continue;
-        sum += (n.valeur / n.sur) * 20 * n.coef;
-        coefSum += n.coef; counted++;
-      }
-      const avg = coefSum > 0 ? sum / coefSum : null;
-      per[matiere] = { avg, counted, total: notes.length };
-      if (avg !== null) { generalSum += avg; generalCount++; }
-    }
-    result[p] = { matieres: per, moyenne: generalCount ? generalSum / generalCount : null, notes: noteCount };
-  }
-  return result;
-}
 const fmtAvg = (v) => v == null ? "—" : v.toFixed(2).replace(".", ",");
 const note20 = (n) => n.valeur !== null && n.sur > 0 ? (n.valeur / n.sur) * 20 : null;
 
@@ -262,21 +189,20 @@ function noteTipHTML(n, matiere) {
 function noteChipHTML(n, matiere) {
   const v = note20(n);
   const cls = `note-chip${n.isNew ? " new" : ""}`;
-  const label = `${n.note ?? "?"}${n.noteSur ? `/${n.noteSur}` : ""}${v !== null ? ` ≈${v.toFixed(1).replace(".", ",")}` : ""}`;
+  const label = `${n.note ?? "?"}${n.noteSur ? `/${n.noteSur}` : ""}${v !== null && n.sur !== 20 ? ` ≈${v.toFixed(1).replace(".", ",")}` : ""}`;
   return `<span class="${cls}" data-tip>${esc(label)}</span>`;
 }
 
-function renderNotes(index, averages) {
-  const order = [...PERIOD_ORDER].sort((a, b) => (a === CURRENT_PERIOD ? -1 : b === CURRENT_PERIOD ? 1 : PERIOD_ORDER.indexOf(a) - PERIOD_ORDER.indexOf(b)));
+function renderNotes(index, averages, period) {
+  const order = [...PERIOD_ORDER].sort((a, b) => (a === period ? -1 : b === period ? 1 : PERIOD_ORDER.indexOf(a) - PERIOD_ORDER.indexOf(b)));
   let html = "";
-  let curSum = 0, curCount = 0, totalNotes = 0;
+  let curSum = null, curCount = 0;
   for (const p of order) {
     const avg = averages[p];
     if (!avg || !avg.notes) continue;
     const matieres = Object.entries(index[p] || {});
     if (!matieres.length) continue;
-    if (p === CURRENT_PERIOD) { curSum = avg.moyenne ?? 0; curCount = avg.notes; }
-    totalNotes += avg.notes;
+    if (p === period) { curSum = avg.moyenne; curCount = avg.notes; }
     html += `<div class="period-block">
       <div class="period-head">
         <span class="period-name">${PERIOD_LABELS[p]}</span>
@@ -289,7 +215,7 @@ function renderNotes(index, averages) {
       html += `<div class="subj-card">
         <div class="subj-name" title="${esc(matiere)}">${esc(matiere)}</div>
         <div class="subj-avg" style="color:${info.avg === null ? "var(--mut)" : info.avg >= 14 ? "var(--ok)" : info.avg >= 10 ? "var(--warn)" : "var(--bad)"}">${fmtAvg(info.avg)}</div>
-        <div class="subj-meta">${info.counted}/${info.total} note${info.total > 1 ? "s" : ""} comptée${info.counted > 1 ? "s" : ""}</div>
+        <div class="subj-meta">${info.counted}/${info.total} note${info.counted > 1 ? "s" : ""} comptée${info.counted > 1 ? "s" : ""}</div>
         <div>${notes.map((n) => {
           const chip = noteChipHTML(n, matiere);
           return chip.replace('data-tip>', `data-tip data-note='${esc(JSON.stringify({ n, matiere }))}'>`);
@@ -301,8 +227,8 @@ function renderNotes(index, averages) {
   if (!html) html = `<p class="p-empty">Aucune note pour le moment.</p>`;
   $("periodsWrap").innerHTML = html;
 
-  $("kpiAvg").innerHTML = curCount ? `${fmtAvg(curSum)}<small> /20</small>` : "—";
-  $("kpiCount").textContent = String(totalNotes);
+  $("kpiAvg").innerHTML = curSum !== null ? `${fmtAvg(curSum)}<small> /20</small>` : "—";
+  $("kpiCount").textContent = String(curCount);
 
   // Tooltips (délégation — les chips portent la note en data-note)
   $("periodsWrap").addEventListener("mouseover", (e) => {
@@ -326,8 +252,14 @@ async function loadNotes() {
   const grades = gradesRes.status === "fulfilled" ? gradesRes.value : null;
   const marks = marksRes.status === "fulfilled" ? (marksRes.value?.marks || []) : [];
   if (!grades && marksRes.status === "rejected") throw new Error("notes_unavailable");
-  const index = buildIndex(grades, marks);
-  renderNotes(index, computeAverages(index));
+  const live = grades?.ed_session_cold ? gradesFromSnapshot(grades.cached) : grades;
+  const index = buildIndex({grades: live, marks});
+  renderNotes(index, computeAverages(index), currentPeriod(live));
+  if (!grades || grades.ed_session_cold || marksRes.status === "rejected") {
+    $("notesStatus").textContent = !grades || grades?.ed_session_cold
+      ? "ÉcoleDirecte indisponible. Seules les notes enregistrées sont affichées."
+      : "Les notes saisies manuellement sont indisponibles.";
+  }
 }
 
 /* ================= Boot ================= */
@@ -337,8 +269,11 @@ function setTab() {
   const tab = hash === "notes" ? "notes" : "tasks";
   $("tab-tasks").hidden = tab !== "tasks";
   $("tab-notes").hidden = tab !== "notes";
-  document.querySelectorAll(".p-tab").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
-  if (tab === "notes" && !notesLoaded) { notesLoaded = true; loadNotes().catch(() => { $("periodsWrap").innerHTML = `<p class="p-empty">Impossible de charger les notes.</p>`; }); }
+  document.querySelectorAll(".p-tab").forEach((a) => {
+    a.classList.toggle("active", a.dataset.tab === tab);
+    a.setAttribute("aria-selected", String(a.dataset.tab === tab));
+  });
+  if (tab === "notes" && !notesLoaded) { notesLoaded = true; loadNotes().catch(() => { notesLoaded = false; $("periodsWrap").innerHTML = `<p class="p-empty">Impossible de charger les notes.</p>`; }); }
 }
 let notesLoaded = false;
 

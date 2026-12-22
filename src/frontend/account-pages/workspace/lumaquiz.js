@@ -84,7 +84,7 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
               ${GRADER_PROVIDERS.map(([v, label]) => `<option value="${v}">${label}</option>`).join("")}
             </select>
           </div>
-          <p class="ws-tools-hint">L'IA génère les questions depuis le contenu du cours. Le quiz n'est enregistré nulle part — il expire après 6 h. Les joueurs rejoignent via <b>lumaris.fr.eu.org/lumaquiz</b> avec ton code à 6 chiffres ; toi tu gardes l'affichage hôte.</p>
+          <p class="ws-tools-hint">L'IA génère les questions depuis le contenu du cours. Le quiz est conservé pendant 6 h. Les joueurs rejoignent via <b>lumaris.fr.eu.org/lumaquiz</b> avec ton code à 6 chiffres. Garde le lien de l’hôte pour toi.</p>
           <p class="ws-tools-hint" id="lqError" style="color:var(--danger,#e5484d)"></p>
         </div>
         <div class="ws-modal-foot">
@@ -94,7 +94,7 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
       </div>
     </div>`;
 
-  root.querySelector("[data-close]")?.addEventListener("click", close);
+  root.querySelectorAll("[data-close]").forEach(button => button.addEventListener("click", close));
   root.querySelector(".ws-modal-backdrop")?.addEventListener("click", (e) => {
     if (e.target.classList.contains("ws-modal-backdrop")) close();
   });
@@ -110,7 +110,7 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
   syncGrader();
 
   const showResult = (quiz) => {
-    const hostUrl = `${lumaquizWorkerBase()}/host?code=${encodeURIComponent(quiz.code)}&key=${encodeURIComponent(quiz.fetch_key)}`;
+    const hostUrl = `${lumaquizWorkerBase()}/host?code=${encodeURIComponent(quiz.code)}#key=${encodeURIComponent(quiz.fetch_key)}`;
     const joinUrl = `https://lumaris.fr.eu.org/lumaquiz?code=${encodeURIComponent(quiz.code)}`;
     const directUrl = `${lumaquizWorkerBase()}/?code=${encodeURIComponent(quiz.code)}`;
     root.querySelector(".ws-modal-body").innerHTML = `
@@ -124,10 +124,10 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
         </div>
         <p class="ws-tools-hint" style="text-align:center;word-break:break-all"><a href="${esc(joinUrl)}" target="_blank" rel="noopener">${esc(joinUrl)}</a></p>
         <p class="ws-tools-hint" style="text-align:center;word-break:break-all">Lien direct (secours) : <a href="${esc(directUrl)}" target="_blank" rel="noopener">${esc(directUrl)}</a></p>
-        <p class="ws-tools-hint" style="text-align:center">Valide : ${Math.round((quiz.ttl_seconds || 21600) / 3600)} h — le quiz n'est stocké nulle part.</p>
+        <p class="ws-tools-hint" style="text-align:center">Le code et les questions expirent après ${Math.round((quiz.ttl_seconds || 21600) / 3600)} h.</p>
       </div>`;
     root.querySelector("#lqCreate")?.remove();
-    root.querySelector("[data-close]")?.addEventListener("click", close);
+    root.querySelector(".ws-modal-foot [data-close]").textContent = "Fermer";
     root.querySelector("#lqCopy")?.addEventListener("click", async (e) => {
       try {
         await navigator.clipboard.writeText(joinUrl);

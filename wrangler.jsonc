@@ -7,14 +7,15 @@
   "compatibility_flags": ["nodejs_compat"],
 
   "vars": {
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAGBRuixsOkHxqB2N",
-    // Clé partagée avec les main-client-worker pour l'enregistrement des
-    // codes LumaQuiz dans l'annuaire (jamais exposée côté client).
-    "LUMAQUIZ_DIRECTORY_KEY": "lumaris-lumaquiz-directory"
+    // LUMAQUIZ_DIRECTORY_KEY est un secret Wrangler partagé avec les comptes.
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGBRuixsOkHxqB2N"
   },
 
-  // Annuaire LumaQuiz : code → compte, stocké en Cache API uniquement
-  // (aucune persistance — les quiz expirent après 6 h).
+  // Un objet par code, partagé entre les régions. Aucune question ici.
+  "durable_objects": {
+    "bindings": [{ "name": "QUIZ_DIRECTORY", "class_name": "QuizDirectory" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QuizDirectory"] }],
 
   // Static site
   "assets": {
