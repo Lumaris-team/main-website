@@ -16,34 +16,249 @@
   <meta property="og:image" content="https://lumaris.fr.eu.org/assets/logo/lumaris.png">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
+  <link rel="preload" href="/assets/orbit/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/pages/style.css">
 
   <script type="module" src="/pages/script.js"></script>
 
 </head>
 <body class="how-it-works">
-<canvas id="sky" aria-hidden="true"></canvas>
 <a href="#main" class="skip">Aller au contenu</a>
 <header class="top wrap">
   <a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
   <nav id="links" aria-label="Navigation principale">
-    <a href="/#fonctionnalites">Fonctionnalités</a>
+    <a href="/#demo">Démo</a>
+    <a href="/how-it-works#fonctionnalites">Fonctionnalités</a>
     <a aria-current="page" href="/how-it-works">Comment ça marche</a>
     <a href="/lumaquiz">LumaQuiz</a>
     <a href="/about-us">À propos</a>
+    <a href="/security">Sécurité</a>
   </nav>
   <a class="login" href="/sign-in">Se connecter <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
   <button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg aria-hidden="true"><use href="/pages/icons.svg#menu"/></svg></button>
 </header>
-<main id="main" class="article wrap"><div class="intro"><div class="kicker">Comment ça marche</div><h1>Un contrôle de SVT <em>vendredi ?</em></h1><p>Voici comment passer du cours de lundi à la dernière révision, avec ou sans ÉcoleDirecte.</p></div>
-<div class="steps"><section><small>01</small><div><h2>Lundi · Préparez le chapitre</h2><p>Créez la matière SVT, puis le chapitre « La photosynthèse ». Photographiez votre cahier, importez le PDF du professeur ou dictez vos notes. Relisez le texte extrait et corrigez les passages ambigus.</p></div></section>
-<section><small>02</small><div><h2>Mardi · Organisez la semaine</h2><p>Ajoutez le contrôle de vendredi, son barème et les chapitres à revoir. Choisissez des créneaux de révision. Si vous avez relié ÉcoleDirecte, consultez aussi vos cours et les devoirs déjà prévus.</p></div></section>
-<section><small>03</small><div><h2>Mercredi · Testez votre mémoire</h2><p>Retournez une flashcard seulement après avoir cherché la réponse. Votre évaluation détermine quand revoir la carte. Pour les notions difficiles, demandez un exemple à l’assistant ou créez une carte mentale.</p></div></section>
-<section><small>04</small><div><h2>Jeudi · Passez un examen blanc</h2><p>Répondez à un QCM chronométré puis reprenez vos erreurs. Pour réviser en groupe, lancez <a href="/lumaquiz">LumaQuiz</a> depuis le chapitre et envoyez le code aux autres élèves.</p></div></section>
-<section><small>05</small><div><h2>Après le contrôle · Faites le point</h2><p>Consultez la note ÉcoleDirecte ou saisissez-la dans Lumaris. Revenez sur les lacunes du chapitre avant la prochaine évaluation. Exportez votre fiche pour la relire hors ligne.</p></div></section>
-<section><small>06</small><div><h2>Faut-il un compte ?</h2><p>La démo, le catalogue et la participation à un quiz sont publics. Pour enregistrer votre travail, utilisez votre identifiant Lumaris. ÉcoleDirecte et MEGA sont des connexions facultatives. La disponibilité des fonctions IA dépend du modèle et du quota du compte.</p></div></section>
-</div>
-<div class="actions"><a class="primary" href="/#demo">Essayer la démo</a><a class="secondary" href="/#fonctionnalites">Toutes les fonctionnalités</a></div></main>
-<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a><nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/#fonctionnalites">Fonctionnalités</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-in">Connexion</a></nav></footer>
+<main id="main">
+  <section class="page-hero wrap">
+    <div><div class="kicker">Comment ça marche</div>
+      <h1>Un contrôle de SVT<br><em>vendredi ?</em></h1>
+      <p>Du premier cours à la dernière révision, voici comment préparer une évaluation dans Lumaris, avec ou sans ÉcoleDirecte.</p>
+      <a class="primary" href="#fonctionnalites">Toutes les fonctionnalités <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
+    </div>
+    <a class="sample" href="/#demo-all"><picture>
+          <source media="(max-width: 620px)" srcset="/assets/preview/all390.jpg">
+          <img src="/assets/preview/all1440.jpg" width="1440" height="1000" alt="Voir la liste de tâches de Camille">
+        </picture></a>
+  </section>  <section id="steps" class="band wrap">
+    <div class="kicker">Le parcours</div><h2>Du cours <em>au contrôle.</em></h2>
+    <div class="timeline">
+      <article><small>01</small><h3>Lundi · Importer</h3><p>Photographiez le schéma de la feuille ou importez le PDF du professeur. Corrigez la transcription et gardez le document dans le chapitre.</p></article>
+      <article><small>02</small><h3>Mardi · Planifier</h3><p>Ajoutez le contrôle de vendredi. Précisez le barème et les chapitres à revoir, puis répartissez les séances dans votre semaine.</p></article>
+      <article><small>03</small><h3>Mercredi · Mémoriser</h3><p>Essayez de définir la chlorophylle avant de retourner la carte. Signalez une hésitation pour revoir la notion plus tôt.</p></article>
+      <article><small>04</small><h3>Jeudi · S’entraîner</h3><p>Lancez un test chronométré ou un <a href="/lumaquiz">LumaQuiz</a>. Reprenez les erreurs avec le corrigé, puis consultez le résultat du contrôle dans Notes.</p></article>
+    </div>
+  </section>
+  <section id="toolbox" class="band wrap">
+    <div class="kicker">À vos côtés</div><h2>La boîte <em>à outils.</em></h2>
+    <div class="tiles">
+      <article><small>01</small><h3>Calculer et convertir</h3><p>Retrouvez une opération dans l’historique, vérifiez un logarithme ou convertissez un volume et une devise.</p></article>
+      <article><small>02</small><h3>Tester du code</h3><p>Écrivez un exercice JavaScript dans l’éditeur web. La console affiche les résultats et les erreurs.</p></article>
+      <article><small>03</small><h3>Garder le rythme</h3><p>Alternez travail et pause avec le <a href="/#demo-tools">minuteur Pomodoro</a>. Gardez vos sites de référence dans les favoris.</p></article>
+    </div>
+  </section>
+  <section class="catalog wrap" id="fonctionnalites">
+    <div class="kicker"><svg aria-hidden="true"><use href="/pages/icons.svg#sparkles"/></svg> Le guide Lumaris</div>
+    <h2>Toutes les fonctionnalités</h2>
+    <p>Explorez chaque espace et les méthodes de révision, sans compte.</p>
+    <div class="filters">
+      <label><svg aria-hidden="true"><use href="/pages/icons.svg#search"/></svg><input type="search" aria-label="Rechercher une fonctionnalité" placeholder="Rechercher, par exemple « PDF »" id="search"></label>
+      <div role="group" aria-label="Filtrer le catalogue"><button aria-pressed="true" data-filter="all">Tout</button><button aria-pressed="false" data-filter="spaces">Espaces</button><button aria-pressed="false" data-filter="methods">Méthodes</button></div>
+    </div>
+    <p id="results" role="status"></p>
+    <div id="guide">
+<!-- guide -->
+<details id="organisation" data-group="spaces">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#calendar"/></svg><span>Organisation<small>De la première heure au dernier devoir</small></span></summary>
+  <dl><div><dt>Tableau de bord</dt><dd>Repérez les retards, les devoirs du jour, les prochaines évaluations et la charge des sept prochains jours.</dd></div>
+    <div><dt>Tâches et événements</dt><dd>Ajoutez des sous-tâches, des pièces jointes, une matière, une échéance et un temps de travail. Filtrez par jour, durée ou priorité.</dd></div>
+    <div><dt>Routines et modèles</dt><dd>Programmez les tâches et événements récurrents, préparez des modèles et récupérez les éléments supprimés dans la corbeille.</dd></div>
+    <div><dt>Après les cours</dt><dd>Retrouvez les séances de la journée pour reprendre un chapitre à chaud et préparer le travail du soir.</dd></div>
+    <div><dt>Contrôles et examens</dt><dd>Reliez les chapitres à une évaluation, précisez le barème et la durée, puis planifiez les séances de révision avec votre modèle.</dd></div></dl>
+</details>
+<details id="ecoledirecte" data-group="spaces">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#school"/></svg><span>ÉcoleDirecte<small>Votre établissement dans Lumaris</small></span></summary>
+  <dl><div><dt>Emploi du temps</dt><dd>Consultez les deux semaines de cours, les horaires, les salles et les cours annulés.</dd></div>
+    <div><dt>Cahier de textes</dt><dd>Retrouvez les devoirs par date et par matière, leur contenu et leur état d’avancement. Importez-les dans vos tâches.</dd></div>
+    <div><dt>Notes et moyennes</dt><dd>Consultez vos résultats par période et par matière. Ajoutez une note manuelle dans Lumaris sans modifier le bulletin de l’établissement.</dd></div>
+    <div><dt>Alertes scolaires</dt><dd>Sur un appareil configuré pour les notifications, recevez une alerte pour une nouvelle note, un cours annulé ou un devoir modifié ou supprimé.</dd></div>
+    <div><dt>Synchronisation</dt><dd>Connectez votre compte ÉcoleDirecte, répondez au questionnaire de vérification si nécessaire et choisissez de conserver ou de retirer vos identifiants.</dd></div>
+    <div><dt>Espace parents</dt><dd>Avec un accès parent configuré, suivez en lecture seule les tâches terminées, le travail restant, les durées estimées et les résultats.</dd></div></dl>
+</details>
+<details id="cours" data-group="spaces">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#book"/></svg><span>Cours<small>Du cahier à la fiche de révision</small></span></summary>
+  <dl><div><dt>Matières et chapitres</dt><dd>Classez vos leçons, personnalisez les matières et rattachez des fichiers aux chapitres.</dd></div>
+    <div><dt>Import de leçons</dt><dd>Collez un texte ou un lien, dictez votre cours, importez un PDF ou photographiez une page. La reconnaissance de caractères extrait le texte des images.</dd></div>
+    <div><dt>Brouillons et retouches</dt><dd>Reprenez un import en cours, corrigez la transcription et demandez à l’IA de reformuler un passage selon vos consignes.</dd></div>
+    <div><dt>Lexique et langues</dt><dd>Conservez les définitions et les traductions du chapitre et entraînez-vous sur le vocabulaire.</dd></div>
+    <div><dt>Supports visuels</dt><dd>Organisez les notions en cartes mentales et en schémas animés. Retrouvez-les par matière.</dd></div>
+    <div><dt>Export de chapitre</dt><dd>Choisissez le cours, les visuels, le lexique, les exercices avec ou sans corrigés et les flashcards. Sur le web, exportez en PDF, DOCX, PNG ou JPG.</dd></div></dl>
+</details>
+<details id="revisions" data-group="spaces">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#cards"/></svg><span>Révisions<small>Une séance adaptée à vos réponses</small></span></summary>
+  <dl><div><dt>Flashcards et répétition espacée</dt><dd>Retournez la carte et évaluez votre réponse. L’algorithme SM-2 ajuste la prochaine date de révision de chaque carte.</dd></div>
+    <div><dt>Parcours et lacunes</dt><dd>Reprenez une séance, retrouvez les notions qui vous posent problème et obtenez des ressources ciblées.</dd></div>
+    <div><dt>Activités et corrections</dt><dd>Entraînez-vous sur un ou plusieurs chapitres. Passez un test chronométré et reprenez les réponses avec leur correction.</dd></div>
+    <div><dt>LumaQuiz en direct</dt><dd>L’hôte choisit le cours et la difficulté. L’IA prépare les questions. Les joueurs entrent un pseudo et un code à six chiffres, sans compte, pour participer au classement.</dd></div>
+    <div><dt>Formats de jeu</dt><dd>Alternez vrai ou faux, choix unique ou multiple et réponses rédigées. Suivez les points, les séries et le podium de la partie.</dd></div></dl>
+</details>
+<details id="assistant" data-group="spaces">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#sparkles"/></svg><span>Assistant IA<small>Des explications à partir de vos cours</small></span></summary>
+  <dl><div><dt>Conversation</dt><dd>Posez une question, demandez un exemple ou reprenez un passage du chapitre avec l’assistant.</dd></div>
+    <div><dt>Modes et modèles</dt><dd>Selon les modèles disponibles, choisissez la conversation, le raisonnement, la recherche web ou les images.</dd></div>
+    <div><dt>Préférences IA</dt><dd>Ordonnez les modèles selon l’usage, de la préparation du cours à la correction. Configurez les fournisseurs disponibles, dont Gemini et Groq.</dd></div>
+    <div><dt>Suivi de consommation</dt><dd>Retrouvez les requêtes et la consommation du jour par fournisseur dans les réglages.</dd></div></dl>
+</details>
+<details id="outils" data-group="spaces">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#folder"/></svg><span>Fichiers et outils<small>Tout garder à portée de main</small></span></summary>
+  <dl><div><dt>Stockage MEGA</dt><dd>Avec un compte MEGA relié, créez des dossiers, importez, renommez, téléchargez et supprimez vos fichiers.</dd></div>
+    <div><dt>Cloud ÉcoleDirecte</dt><dd>Parcourez le cloud élève, importez et téléchargez des documents, gérez les dossiers et consultez les espaces de travail partagés en lecture seule.</dd></div>
+    <div><dt>Sites favoris</dt><dd>Enregistrez une page web sous un nom facile à retrouver et ouvrez-la depuis votre espace.</dd></div>
+    <div><dt>Minuteur Pomodoro</dt><dd>Sur le web et sur iPhone, lancez 25 minutes de travail puis 5 minutes de pause. Vous pouvez suspendre le compte à rebours et le reprendre sur le même appareil.</dd></div>
+    <div><dt>Calculatrice scientifique</dt><dd>Utilisez les fonctions trigonométriques, puissances, racines et logarithmes. Retrouvez ou effacez l’historique de calcul.</dd></div>
+    <div><dt>Convertisseur</dt><dd>Convertissez longueurs, volumes, capacités et devises. Les taux de change nécessitent une connexion.</dd></div>
+    <div><dt>JavaScript</dt><dd>Sur le web, testez un exercice de programmation et lisez les résultats et les erreurs dans la console intégrée.</dd></div></dl>
+</details>
+<details id="compte" data-group="spaces">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#settings"/></svg><span>Compte et données<small>Un espace à votre façon</small></span></summary>
+  <dl><div><dt>Apparence</dt><dd>Personnalisez le thème, les couleurs, les dégradés, la police, la graisse et la taille du texte.</dd></div>
+    <div><dt>Paramètres de travail</dt><dd>Adaptez les étiquettes, les priorités, les listes de choix et les modèles d’évaluation à vos habitudes.</dd></div>
+    <div><dt>Profil et notifications</dt><dd>Modifiez votre nom et votre mot de passe, consultez vos notifications et marquez-les comme lues.</dd></div>
+    <div><dt>Sauvegarde et restauration</dt><dd>Exportez les données structurées au format JSON et réimportez-les pour les fusionner. Les fichiers MEGA restent dans leur stockage.</dd></div>
+    <div><dt>Stockage et connexions</dt><dd>Consultez la répartition des données et les quotas. Gérez les services associés et votre session.</dd></div></dl>
+</details>
+<details id="apple" data-group="spaces">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#phone"/></svg><span>Apps Apple<small>Du bureau au poignet</small></span></summary>
+  <dl><div><dt>iPhone</dt><dd>Retrouvez tâches, chapitres, planning, révisions, quiz, assistant, fichiers et outils dans l’app native.</dd></div>
+    <div><dt>Calendrier Apple</dt><dd>Avec votre accord, synchronisez les cours, tâches et événements à venir dans un calendrier Lumaris dédié.</dd></div>
+    <div><dt>Réveils</dt><dd>Programmez une alarme dans Calendrier pour les jours de cours, le week-end, une date ou les jours de votre choix. Vous pouvez exclure les jours fériés.</dd></div>
+    <div><dt>Accès hors ligne</dt><dd>Sur iPhone, retrouvez les dernières tâches, matières et leçons chargées. Le guide de découverte reste accessible avant la connexion.</dd></div>
+    <div><dt>Écran verrouillé et widgets</dt><dd>Consultez le prochain cours et sa salle avec les activités en direct sur appareil compatible. Ajoutez les widgets Lumaris à votre écran.</dd></div>
+    <div><dt>Raccourcis</dt><dd>Créez des automatisations avec les notes, moyennes, cours du jour ou annulés, devoirs, tâches, flashcards ou prochain contrôle.</dd></div>
+    <div><dt>Mac et Apple Watch</dt><dd>Le projet Mac propose une navigation latérale et des widgets. La version montre donne accès aux listes et aux complications. Les fonctions varient selon l’appareil.</dd></div></dl>
+</details>
+<details id="methode-1" data-group="methods">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#cards"/></svg><span>Apprendre un cours<small>Méthodes de révision</small></span></summary>
+  <dl><div><dt>Méthode Feynman</dt><dd>Explique une notion avec tes mots — l'IA traque les incompréhensions</dd></div>
+    <div><dt>Apprentissage guidé</dt><dd>Notion par notion, avec vérification à chaque étape</dd></div>
+    <div><dt>Segmentation</dt><dd>Petits blocs logiques de 3-5 idées, vérifiés un par un</dd></div>
+    <div><dt>Par les exemples</dt><dd>Des exemples concrets pour illustrer chaque notion</dd></div>
+    <div><dt>Par les analogies</dt><dd>Relie chaque notion abstraite au quotidien</dd></div>
+    <div><dt>Questionnement socratique</dt><dd>L'IA te guide par questions, sans jamais donner la réponse</dd></div>
+    <div><dt>Dual coding</dt><dd>Texte + schémas décrits pour chaque notion</dd></div>
+    <div><dt>Rappel actif</dt><dd>Questions sans indices — tu dois retrouver l'info de mémoire</dd></div></dl>
+</details>
+<details id="methode-2" data-group="methods">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#cards"/></svg><span>Réviser un cours<small>Méthodes de révision</small></span></summary>
+  <dl><div><dt>Répétition espacée</dt><dd>Plan J0 → J+N : choisis semaines et intervalles</dd></div>
+    <div><dt>Révision ciblée</dt><dd>Uniquement tes notions les plus fragiles (selon ta maîtrise)</dd></div>
+    <div><dt>Révision cumulative</dt><dd>Mélange tout le cours, le plus ancien d'abord — anti-oubli</dd></div>
+    <div><dt>Révision intercalée</dt><dd>Mélange les types de notions au lieu de bloquer par sujet</dd></div>
+    <div><dt>Leitner</dt><dd>Cartes mémoire notées easy/hard — l'IA reprogramme la prochaine revue</dd></div>
+    <div><dt>Plan de révision intelligent</dt><dd>Document : quoi réviser, dans quel ordre, à quel rythme</dd></div></dl>
+</details>
+<details id="methode-3" data-group="methods">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#cards"/></svg><span>Relecture rapide<small>Méthodes de révision</small></span></summary>
+  <dl><div><dt>Skimming</dt><dd>Guide de lecture rapide : structure et grandes idées</dd></div>
+    <div><dt>Scanning</dt><dd>Fiche de repérage : dates, définitions, formules, noms</dd></div>
+    <div><dt>Mots-clés</dt><dd>Les termes essentiels avec définition en une ligne</dd></div>
+    <div><dt>Titres &amp; sous-titres</dt><dd>Le squelette du cours pour parcourir vite</dd></div>
+    <div><dt>Lecture synthétique</dt><dd>Version courte (~300 mots) de l'essentiel</dd></div>
+    <div><dt>Réactivation</dt><dd>Rappels ultra-courts en rafale sur tout le cours</dd></div></dl>
+</details>
+<details id="methode-4" data-group="methods">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#cards"/></svg><span>Tester ses connaissances<small>Méthodes de révision</small></span></summary>
+  <dl><div><dt>Mini-test</dt><dd>3-5 questions — les notions clés sont-elles comprises ?</dd></div>
+    <div><dt>Questions ouvertes</dt><dd>Tu formules ta réponse, l'IA évalue sa complétude</dd></div>
+    <div><dt>Vrai ou faux</dt><dd>Affirmations à vérifier, une par une</dd></div>
+    <div><dt>Texte à trous</dt><dd>Retrouve les mots manquants des phrases du cours</dd></div>
+    <div><dt>Questions inversées</dt><dd>L'IA donne la réponse, tu retrouves la question</dd></div>
+    <div><dt>Test de restitution</dt><dd>Reformule une section sans notes — l'IA compare</dd></div>
+    <div><dt>Test diagnostique</dt><dd>Évalue ton niveau initial et liste les lacunes</dd></div>
+    <div><dt>QCM · Examen blanc</dt><dd>Test chronométré, note /x, remarque de progression</dd></div></dl>
+</details>
+<details id="methode-5" data-group="methods">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#cards"/></svg><span>Structurer le cours<small>Méthodes de révision</small></span></summary>
+  <dl><div><dt>Plan hiérarchique</dt><dd>Chapitres → parties → notions, avec descriptions</dd></div>
+    <div><dt>Carte mentale</dt><dd>La structure du cours en arborescence</dd></div>
+    <div><dt>Concept map</dt><dd>Réseau de concepts et leurs relations logiques</dd></div>
+    <div><dt>Tableau comparatif</dt><dd>Notion | définition | exemple | erreur fréquente</dd></div>
+    <div><dt>Frise chronologique</dt><dd>Tous les événements datés dans l'ordre</dd></div>
+    <div><dt>Arbre logique</dt><dd>Cause → conséquence → dépendance entre notions</dd></div>
+    <div><dt>Glossaire</dt><dd>Tous les termes importants définis</dd></div>
+    <div><dt>Hiérarchisation</dt><dd>Notions classées : fondamental / secondaire / complémentaire</dd></div></dl>
+</details>
+<details id="methode-6" data-group="methods">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#cards"/></svg><span>Approfondir en s'exerçant<small>Méthodes de révision</small></span></summary>
+  <dl><div><dt>Exercices progressifs</dt><dd>Du plus simple au plus dur, corrigé à chaque étape</dd></div>
+    <div><dt>Application directe</dt><dd>Chaque exercice applique UNE notion immédiatement</dd></div>
+    <div><dt>Résolution de problèmes</dt><dd>Problèmes concrets avec indices avant la solution</dd></div>
+    <div><dt>Transfert</dt><dd>Applique une notion du cours à un contexte nouveau</dd></div>
+    <div><dt>Apprentissage par problèmes</dt><dd>Tu découvres les notions en résolvant un problème ouvert</dd></div>
+    <div><dt>Apprentissage par erreurs</dt><dd>Repère et corrige les erreurs plantées par l'IA</dd></div>
+    <div><dt>Exercices de synthèse</dt><dd>Mobilise plusieurs sections du cours à la fois</dd></div>
+    <div><dt>Cas pratiques</dt><dd>Scénarios réels à analyser avec le cours</dd></div>
+    <div><dt>Interrogation orale</dt><dd>Examen oral simulé — question par question, verdict final</dd></div></dl>
+</details>
+<details id="methode-7" data-group="methods">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#cards"/></svg><span>Fiches de révision<small>Méthodes de révision</small></span></summary>
+  <dl><div><dt>Fiche synthétique</dt><dd>Résumé structuré : notions clés, définitions, formules</dd></div>
+    <div><dt>Fiches recto-verso</dt><dd>15-30 cartes Q/R couvrant tout le cours</dd></div>
+    <div><dt>Fiches thématiques</dt><dd>Une fiche par notion : points clés + exemple + erreur</dd></div>
+    <div><dt>Fiche définitions</dt><dd>Toutes les définitions importantes regroupées</dd></div>
+    <div><dt>Fiche formules</dt><dd>Formules, propriétés et conditions d'utilisation</dd></div>
+    <div><dt>Fiche méthode</dt><dd>Les démarches pas à pas pour résoudre</dd></div>
+    <div><dt>Fiche erreurs</dt><dd>Erreurs fréquentes et leurs corrections</dd></div>
+    <div><dt>Fiche chronologique</dt><dd>Dates et événements importants</dd></div></dl>
+</details>
+<details id="methode-8" data-group="methods">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#cards"/></svg><span>Flashcards<small>Méthodes de révision</small></span></summary>
+  <dl><div><dt>Flashcards</dt><dd>Cartes dues d'abord, notées Encore/Dur/Bien/Facile — l'IA reprogramme chaque carte (SM-2)</dd></div></dl>
+</details>
+<details id="methode-9" data-group="methods">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#cards"/></svg><span>Revoir le cours du jour<small>Méthodes de révision</small></span></summary>
+  <dl><div><dt>Rappel actif immédiat</dt><dd>Questions juste après le cours pour consolider</dd></div>
+    <div><dt>Blurting</dt><dd>Note tout ce dont tu te souviens, puis compare au cours</dd></div>
+    <div><dt>Mini-test de compréhension</dt><dd>3-5 questions + verdict sur les notions fragiles</dd></div>
+    <div><dt>Fiche automatique du jour</dt><dd>Synthèse de la séance la plus récente</dd></div>
+    <div><dt>Révision des prérequis</dt><dd>Les connaissances antérieures nécessaires au nouveau cours</dd></div></dl>
+</details>
+<details id="methode-10" data-group="methods">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#cards"/></svg><span>Fonctionnalités intelligentes<small>Méthodes de révision</small></span></summary>
+  <dl><div><dt>Analyse des erreurs</dt><dd>Détecte tes erreurs récurrentes et leurs causes</dd></div>
+    <div><dt>Prédiction des lacunes</dt><dd>Les notions futures qui te poseront problème</dd></div></dl>
+</details>
+<details id="methode-11" data-group="methods">
+  <summary><svg aria-hidden="true"><use href="/pages/icons.svg#cards"/></svg><span>Révision globale<small>Méthodes de révision</small></span></summary>
+  <dl><div><dt>Révision globale</dt><dd>Synthèse datée de toutes les matières, par exercices rapides ou flashcards</dd></div></dl>
+</details>
+<!-- end guide -->
+    </div>
+  </section>
+  <section id="pipeline" class="band wrap">
+    <div class="kicker">Sous le capot</div><h2>Le chemin <em>de vos demandes.</em></h2>
+    <div class="tiles">
+      <article><small>01</small><h3>Votre appareil</h3><p>La page ou l’app envoie votre demande au serveur du compte actif.</p></article>
+      <article><small>02</small><h3>Votre espace</h3><p>Le serveur vérifie la session et vos droits avant de consulter les données ou d’appeler le service demandé.</p></article>
+      <article><small>03</small><h3>Le service concerné</h3><p>ÉcoleDirecte fournit les informations scolaires, MEGA les fichiers et le modèle choisi répond aux demandes IA. <a href="/security">Voir les accès</a></p></article>
+    </div>
+  </section>
+  <section class="band wrap" id="faq"><div class="kicker">Questions fréquentes</div><h2>Pour <em>commencer.</em></h2>
+    <details><summary>Que faire sans compte ?</summary><p>Parcourez la <a href="/#demo">démo</a>, consultez le guide ou rejoignez un quiz avec un code et un pseudo. La création d’une partie nécessite un compte.</p></details>
+    <details><summary>Faut-il relier ÉcoleDirecte ?</summary><p>Vous pouvez saisir vos tâches, vos cours et vos notes vous-même. Une connexion à ÉcoleDirecte sert à récupérer les informations de votre établissement.</p></details>
+    <details><summary>Que puis-je consulter hors ligne ?</summary><p>Sur iPhone, le guide est intégré à l’app. Après synchronisation, les dernières tâches, matières et leçons chargées sont consultables hors ligne.</p></details>
+  </section>  <section class="cta wrap" ><h2>Votre prochaine <em>révision.</em></h2><a class="primary" href="/sign-in">Se connecter <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a></section>
+</main>
+<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
+  <nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/how-it-works#fonctionnalites">Fonctionnalités</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-up">Accès</a></nav>
+</footer>
 </body>
 </html>

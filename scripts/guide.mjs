@@ -71,11 +71,12 @@ const guide = [...sections, ...REVIEW_CATEGORIES.map(({title, methods}) => [
 ])].map(([title, icon, intro, items]) => ({title, icon, intro, items}));
 const json = JSON.stringify(guide, null, 2) + '\n';
 const base = new URL('../src/frontend/pages/', import.meta.url);
-const html = new URL('index.html', base);
+const html = new URL('how-it-works/index.html', base);
 const source = readFileSync(html, 'utf8');
 const escape = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const anchors = ['organisation', 'ecoledirecte', 'cours', 'revisions', 'assistant', 'outils', 'compte', 'apple'];
 const blocks = guide.map(({title, icon, intro, items}, i) =>
-  `<details data-group="${i < sections.length ? 'spaces' : 'methods'}">
+  `<details id="${anchors[i] || 'methode-' + (i - sections.length + 1)}" data-group="${i < sections.length ? 'spaces' : 'methods'}">
   <summary><svg aria-hidden="true"><use href="/pages/icons.svg#${icon}"/></svg><span>${escape(title)}<small>${escape(intro)}</small></span></summary>
   <dl>${items.map(([name, text]) => `<div><dt>${escape(name)}</dt><dd>${escape(text)}</dd></div>`).join('\n    ')}</dl>
 </details>`).join('\n');
