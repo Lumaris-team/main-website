@@ -2,6 +2,7 @@
 <html lang="fr" data-auth-pending>
   <head>
     <meta charset="utf-8">
+    <link rel="stylesheet" href="/navigation.css">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080912">
     <title>Lumaris — Accueil</title>
@@ -13,10 +14,10 @@
     <link rel="icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
     <link rel="icon" type="image/png" sizes="512x512" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
     <style>html[data-auth-pending] body { visibility: hidden; }</style>
-    <script type="module" src="/account-pages/init-auth.js"></script>
+    <script type="module" blocking="render" src="/account-pages/init-auth.js"></script>
     <script type="module" src="/lib/settings.js"></script>
     <link rel="stylesheet" href="/pages/home/style.css">
-    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261222"></script>
+    <script type="module" blocking="render" src="/navbar.js"></script>
   </head>
   <body>
     <site-navbar site="client-worker" current="home"></site-navbar>

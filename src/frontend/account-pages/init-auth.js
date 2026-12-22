@@ -42,9 +42,6 @@ async function init() {
   // fallback to the persistent cookie. Never block on external images or fonts.
   // Guard page and start JWT renewal
   const ok = await guardPage();
-  // Always reveal the page once the guard settled: on failure the sign-in
-  // overlay is already covering it, on success the content is ready.
-  document.documentElement.removeAttribute("data-auth-pending");
   if (ok) {
     // Role routing: parent sessions live under /pages/parents only, student
     // sessions never see it. The account base comes from account-runtime.js.
@@ -77,6 +74,9 @@ async function init() {
     window.__lumarisPageReload = false;
     hideLoadingOverlay();
   }
+  // Reveal the authorized page (or sign-in overlay), never the intermediate
+  // page when a parent or student is being redirected to their own space.
+  document.documentElement.removeAttribute("data-auth-pending");
 }
 
 init();

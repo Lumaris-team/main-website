@@ -13,11 +13,21 @@ npx tsc --noEmit
 npm run dev
 ```
 
-La démo de la page d’accueil utilise des captures des espaces Lumaris avec des données fictives. La connexion et les données de compte nécessitent des workers configurés. Le formulaire de connexion utilise Turnstile. Les jetons courants restent dans le stockage de session de l’onglet. La case « Rester connecté » demande un cookie propriétaire via `/auth/remember`.
+La démo de la page d’accueil utilise les vrais écrans du compte avec des données fictives. Pour refaire les captures PNG, exécuter `npm run capture:demo` avec Chromium de Playwright et le dépôt frère `shared-assets`. Le script intercepte les requêtes dans un navigateur isolé. Les vues de la galerie sont définies par les liens `data-caption` de `src/frontend/pages/index.html`. Le suffixe de chaque lien correspond aux deux fichiers `-desktop.png` et `-mobile.png` du dossier `assets/preview`.
+
+La connexion et les données de compte nécessitent des workers configurés. Le formulaire de connexion utilise Turnstile. Les jetons courants restent dans le stockage de session de l’onglet. La case « Rester connecté » demande un cookie propriétaire via `/auth/remember`.
 
 ## Accueil 3D
 
-Les deux scènes utilisent les modèles GLB locaux de `src/frontend/assets/models`. Le script source est `scripts/orbit.js`. Après une modification de la scène, exécuter `npm run build:scenes` pour reconstruire le module Three.js livré avec le site et les fichiers de police. Les rendus fixes `galaxy.webp` et `tube.webp` restent visibles sans WebGL.
+Les dix étapes partagent un cadre fixe. Le défilement contrôle les transitions, la rotation et le zoom dans les deux sens. Les deux scènes utilisent les modèles GLB locaux de `src/frontend/assets/models`. Le script source est `scripts/orbit.js`. Après une modification de la scène, exécuter `npm run build:scenes` pour reconstruire le module Three.js livré avec le site et les fichiers de police. Sans WebGL, le rendu Canvas 2D projette les points des mêmes modèles. Les fichiers `galaxy.webp` et `tube.webp` servent d’aperçu au chargement ou si les modèles sont indisponibles.
+
+Pour vérifier le défilement en local, exécuter `npx playwright install chromium` puis `npm run test:scroll`. Le test utilise directement les fichiers du site sans compte ni déploiement.
+
+## Navigation publique
+
+Le site et le compte utilisent le composant `site-navbar` de `shared-assets`. Pour actualiser le composant et ses icônes locales, placer le dépôt `shared-assets` à côté de `main-website` et exécuter `npm run build:navbar`. Le fichier généré `src/frontend/navbar.js` est livré avec le site.
+
+Les liens internes défilent vers la section visée. Les changements de page utilisent les transitions natives du navigateur quand elles sont disponibles. Le test `npm run test:scroll` vérifie également la navigation mobile et la préférence de réduction des animations.
 
 ## Catalogue
 

@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <link rel="stylesheet" href="/navigation.css">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Connexion — Lumaris</title>
   <meta name="description" content="Accédez à votre espace personnel Lumaris.">
@@ -17,26 +18,26 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
   <link rel="preload" href="/assets/orbit/manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/pages/style.css">
+  <link rel="stylesheet" href="/pages/style.css?v=public1">
   <link rel="stylesheet" href="/pages/sign-in/style.css">
-  <script type="module" src="/pages/script.js"></script>
-  <script type="module" src="/pages/sign-in/script.js"></script>
+  <script type="module" blocking="render" src="/navbar.js"></script>
+  <script type="module" src="/pages/script.js?v=public1"></script>
+  <script type="module" src="/pages/sign-in/script.js?v=public1"></script>
 </head>
 <body class="sign-in">
 <a href="#main" class="skip">Aller au contenu</a>
-<header class="top wrap">
-  <a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
-  <nav id="links" aria-label="Navigation principale">
+<site-navbar site="main-website">
+  <nav aria-label="Navigation principale">
+    <a href="/">Accueil</a>
     <a href="/#demo">Démo</a>
     <a href="/how-it-works#fonctionnalites">Fonctionnalités</a>
     <a href="/how-it-works">Comment ça marche</a>
     <a href="/lumaquiz">LumaQuiz</a>
     <a href="/about-us">À propos</a>
     <a href="/security">Sécurité</a>
+    <a href="/sign-in">Se connecter</a>
   </nav>
-  <a class="login" aria-current="page" href="/sign-in">Se connecter <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
-  <button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg aria-hidden="true"><use href="/pages/icons.svg#menu"/></svg></button>
-</header>
+</site-navbar>
 <main id="main" class="signin-shell wrap">
   <div class="art"><canvas id="signin-scene" aria-hidden="true"></canvas></div>
   <section class="signin-card" aria-label="Connexion">

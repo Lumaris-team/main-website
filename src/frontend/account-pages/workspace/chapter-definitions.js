@@ -103,7 +103,7 @@ function tabContentHTML(tab, lex) {
   if (tab === "definitions") return lex.definitions.map(definitionItemHTML).join("");
   if (tab === "notions") {
     return [
-      lex.notion.length ? `<div class="cd-section-title">Notions importantes</div>${lex.notion.map(notionItemHTML).join("")}` : "",
+      lex.notions.length ? `<div class="cd-section-title">Notions importantes</div>${lex.notions.map(notionItemHTML).join("")}` : "",
       lex.vocabulary.length ? `<div class="cd-section-title">Vocabulaire</div>${lex.vocabulary.map(vocabItemHTML).join("")}` : "",
     ].join("");
   }
@@ -114,7 +114,7 @@ function openLexiconModal(chapter) {
   const lex = chapterLexicon(chapter);
   const tabs = [
     { key: "definitions", label: "Définitions", count: lex.definitions.length },
-    { key: "notions", label: "Notions & vocab", count: lex.notion.length + lex.vocabulary.length },
+    { key: "notions", label: "Notions & vocab", count: lex.notions.length + lex.vocabulary.length },
     { key: "translations", label: `Traductions${lex.language ? ` · ${lex.language}` : ""}`, count: lex.translations.length },
   ].filter((t) => t.count > 0);
   const active = tabs[0]?.key || "definitions";

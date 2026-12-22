@@ -1,3 +1,4 @@
+import { revealPanel } from "/lib/panel-motion.js";
 import { taskDay, taskDate, taskDone } from "/lib/task-dates.mjs";
 import { authedFetch, refreshSession, showAuthOverlay } from "/lib/auth.js";
 import { renderAiMarkup, renderCourseMarkup } from "./ai-markup.js";
@@ -31,7 +32,7 @@ import { initDatePicker, setDayHeat, lumarisDateField, refreshDatePickerLabels, 
 import { showLoadingOverlay, hideLoadingOverlay } from "/lib/loading.js";
 import { lumarisAlert, lumarisConfirm, lumarisPrompt, lumarisTypeConfirm } from "/lib/dialog.js";
 import "/lib/select.js"; // auto-enhances every native <select> into a Lumaris dropdown
-import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, prefetchHomeworks, parseEdBlocks, presetLabel, edHomeworkOptions, classDaysFor } from "./ed-blocks.js";
+import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, hwFields, prefetchHomeworks, parseEdBlocks, presetLabel, edHomeworkOptions, classDaysFor } from "./ed-blocks.js";
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
 import { SUBJECT_ICON_CANON, SUBJECT_ICON_PICKER, SUBJECT_ICON_MAX } from "./subject-icon-map.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
@@ -1161,6 +1162,10 @@ function renderAll() {
   renderChrome();
   renderStats();
   renderContent();
+  const detail = state.view === "chapter" ? state.currentChapter
+    : state.view === "subject" ? [state.currentSubject?.subject_id, state.subjectTab]
+    : state.view === "subjects" ? state.subjectsView : "";
+  revealPanel($("#listPane"), state.view + ":" + detail);
 }
 
 function renderChrome() {

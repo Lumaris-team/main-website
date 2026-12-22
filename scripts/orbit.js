@@ -4,19 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 const loader = new GLTFLoader();
 const load = async name => (await loader.loadAsync('/assets/models/' + name + '.glb')).scene;
 
-function particles(group, tube) {
-  // A soft halo around a crisp core keeps individual stars distinct at any DPR.
-  const sprite = document.createElement('canvas');
-  sprite.width = sprite.height = 64;
-  const ctx = sprite.getContext('2d');
-  const bloom = ctx.createRadialGradient(32,32,0,32,32,32);
-  bloom.addColorStop(0, '#fff');
-  bloom.addColorStop(.24, '#fffffff5');
-  bloom.addColorStop(.46, '#ffffff58');
-  bloom.addColorStop(1, '#ffffff00');
-  ctx.fillStyle = bloom;
-  ctx.fillRect(0, 0, 64, 64);
-  const texture = new THREE.CanvasTexture(sprite);
+function particles(group, tube, fade) {
   group.traverse(object => {
     if (!object.isPoints) return;
     if (tube) {
@@ -36,9 +24,20 @@ function particles(group, tube) {
     }
     object.material.dispose();
     object.material = new THREE.PointsMaterial({
-      vertexColors: true, map: texture, size: tube ? .28 : .13, transparent: true, opacity: .94,
+      vertexColors: true, size: tube ? .145 : .061, transparent: true, opacity: .98,
       blending: THREE.AdditiveBlending, depthWrite: false
     });
+    // A hard-edged disc instead of a blurred sprite. Only the galaxy
+    // fades at the left of the desktop copy, leaving the 3D logo intact.
+    object.material.onBeforeCompile = shader => {
+      shader.uniforms.fadeWidth = fade;
+      shader.fragmentShader = 'uniform float fadeWidth;\n' + shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `if (distance(gl_PointCoord, vec2(.5)) > .5) discard;
+         if (fadeWidth > 0.) diffuseColor.a *= smoothstep(.40, .625, gl_FragCoord.x / fadeWidth);
+         #include <opaque_fragment>`
+      );
+    };
   });
 }
 
@@ -61,35 +60,88 @@ async function emblem() {
   return pivot;
 }
 
-// Each track uses a native sticky frame. Progress is also the source of truth
-// for the text, so reversing direction or dragging the scrollbar stays in sync.
+// Some browsers disable WebGL. Project the same GLB vertices through the
+// Three.js camera in 2D so scrolling still moves the model in those browsers.
+function softwareRenderer(canvas, model, tube, fade) {
+  const ctx = canvas.getContext('2d');
+  const matrix = new THREE.Matrix4();
+  const point = new THREE.Vector3();
+  const batches = [];
+  model.traverse(object => {
+    if (!object.isPoints) return;
+    const {position, color} = object.geometry.attributes;
+    const tint = new THREE.Color();
+    const palette = Array.from({length:position.count}, (_, i) =>
+      '#' + tint.fromBufferAttribute(color, i).getHexString());
+    batches.push({ object, position, palette });
+  });
+  return (camera, ratio) => {
+    model.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 1;
+    for (const {object, position, palette} of batches) {
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(object.matrixWorld);
+      const px = Math.max(1, Math.round((tube ? 2 : 1.5) * ratio));
+      for (let i = 0; i < position.count; i++) {
+        point.fromBufferAttribute(position,i).applyMatrix4(matrix);
+        if (Math.abs(point.x) > 1 || Math.abs(point.y) > 1 || Math.abs(point.z) > 1) continue;
+        if (fade.value) {
+          if (point.x < -.2) continue;
+          ctx.globalAlpha = Math.min(1, (point.x + .2) / .45);
+        }
+        ctx.fillStyle = palette[i];
+        ctx.fillRect(Math.round((point.x + 1) * w / 2), Math.round((1 - point.y) * h / 2), px, px);
+      }
+    }
+  };
+}
+
 export async function mount(canvas, track, badge) {
   const tube = canvas.id === 'long-tube-scene';
   const model = await load(tube ? 'long-tube' : 'homepage');
-  particles(model, tube);
+  const fade = {value:0};
+  particles(model, tube, fade);
   const scene = new THREE.Scene();
   scene.add(model);
-  if (tube) scene.fog = new THREE.Fog(0x071325, 12, 29);
+  if (tube) scene.fog = new THREE.Fog(0x071325, 14, 30);
   const camera = new THREE.PerspectiveCamera(tube ? 24 : 28, 1, .1, 100);
   camera.position.z = tube ? 18 : 8.8;
-  const renderer = new THREE.WebGLRenderer({canvas, alpha: true, antialias: true});
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = tube ? 1.25 : 1.12;
+  const context = window.WebGL2RenderingContext && canvas.getContext('webgl2', {alpha:true, antialias:true});
+  const renderer = context ? new THREE.WebGLRenderer({canvas, context, alpha:true, antialias:true}) : null;
+  const project = renderer ? null : softwareRenderer(canvas, model, tube, fade);
+  if (renderer) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = tube ? 1.35 : 1.12;
+  }
+  let ratio;
+  let portrait;
   let visible = false, frame = 0, last = 0, time = 0, progress = track?.progress || 0;
   let aimX = 0, aimY = 0, x = 0, y = 0, size = 1, logo;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   function resize() {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const ratio = Math.min(1.75, devicePixelRatio);
+    ratio = Math.min(devicePixelRatio, 3, Math.sqrt(10000000 / (rect.width * rect.height)));
+    portrait = matchMedia('(max-width:760px), (max-aspect-ratio:4/5)').matches;
+    const compact = matchMedia('(max-height:539px) and (min-width:471px)').matches;
+    portrait = portrait && !compact;
     if (canvas.width !== Math.floor(rect.width * ratio) || canvas.height !== Math.floor(rect.height * ratio)) {
-      renderer.setPixelRatio(ratio);
-      renderer.setSize(rect.width, rect.height, false);
+      if (renderer) {
+        renderer.setPixelRatio(ratio);
+        renderer.setSize(rect.width, rect.height, false);
+      } else {
+        canvas.width = Math.floor(rect.width * ratio);
+        canvas.height = Math.floor(rect.height * ratio);
+      }
     }
     camera.aspect = rect.width / rect.height;
-    const offset = badge && !matchMedia("(max-width:760px), (max-aspect-ratio:4/5), (max-height:365px)").matches ? Math.min(rect.width * .246, 400) : 0;
+    const offset = badge && !portrait ? Math.min(rect.width * .26, 445) : 0;
+    fade.value = offset ? canvas.width : 0;
     camera.setViewOffset(rect.width, rect.height, -offset, 0, rect.width, rect.height);
-    size = Math.min(1, camera.aspect * (offset ? .55 : 1));
+    size = Math.min(1, camera.aspect * (offset ? .64 : 1.16));
     if (logo && badge) {
       const b = badge.getBoundingClientRect();
       logo.visible = b.width > 0 && !!offset;
@@ -101,40 +153,45 @@ export async function mount(canvas, track, badge) {
     wake();
   }
   function wake() {
-    if (!frame && visible && !document.hidden) frame = requestAnimationFrame(render);
+    if (!frame && visible && !document.hidden && (!track || track.visible)) frame = requestAnimationFrame(render);
   }
   function render(now) {
     frame = 0;
-    if (!visible || document.hidden) return;
+    if (!visible || document.hidden || (track && !track.visible)) return;
     const dt = Math.min(50, now - last);
     last = now;
     if (!reduced.matches) time += dt * .001;
-    const smooth = reduced.matches ? 1 : 1 - Math.exp(-dt / 95);
+    const smooth = reduced.matches ? 1 : 1 - Math.exp(-dt / 62);
     progress += ((track?.progress || 0) - progress) * smooth;
     x += (aimX - x) * smooth;
     y += (aimY - y) * smooth;
     const p = progress;
     if (tube) {
-      const s = Math.min(1, camera.aspect * 1.4);
-      model.scale.set(1.4 * s, 1.45, 1.4 * s);
-      model.position.y = -11 + p * 22;
+      const travel = p * (track?.slides?.length || 6);
+      const s = Math.min(1, camera.aspect * 1.36);
+      const radius = (2.03 + .3 * Math.sin(travel * Math.PI) + .75 * (1 - Math.min(1, travel * 2))) * s;
+      model.scale.set(radius, 1.52, radius);
+      model.position.y = -11.2 + p * 22.4;
       model.rotation.order = 'ZXY';
       model.rotation.y = p * Math.PI * 8;
-      model.rotation.z = -.16 + .18 * Math.sin(p * Math.PI * 2);
+      model.rotation.z = -.12 + .25 * Math.sin(p * Math.PI * 3);
       model.position.x = -model.position.y * Math.tan(model.rotation.z);
     } else {
-      model.scale.setScalar(.226 * size * (1 + .13 * Math.sin(Math.PI * p)));
-      model.rotation.set(.29 + Math.sin(p * Math.PI * 2) * .53 + y * .21 + Math.sin(time * .28) * .10,
-        time * .065 + x * .26 + p * Math.PI * 2.4, -.26 + p * 1.1 + .06 * Math.sin(time * .38));
+      const travel = p * (track?.slides?.length || 4);
+      const zoom = 1 + .105 * Math.sin(travel * Math.PI * 2) + .46 * Math.pow(p, 9);
+      model.scale.setScalar((badge ? (portrait ? .34 : .304) : .247) * size * zoom);
+      model.rotation.set(.38 + Math.sin(travel * 2.48) * .66 + y * .21 + Math.sin(time * .28) * .08,
+        time * .065 + x * .26 + travel * Math.PI * .83, -.29 + p * 1.65 + .06 * Math.sin(time * .38));
       if (logo) logo.rotation.y = p * Math.PI * 4 + Math.sin(time * .7) * .24;
     }
-    renderer.render(scene, camera);
+    if (renderer) renderer.render(scene, camera);
+    else project(camera, ratio);
     canvas.classList.add('rendered');
-    if (!reduced.matches && (!tube || Math.abs(track.progress - p) > .00001)) wake();
+    if (!reduced.matches && ((!tube && renderer) || Math.abs((track?.progress || 0) - p) > .00001)) wake();
   }
   const sizes = new ResizeObserver(resize);
   sizes.observe(canvas);
-  if (badge) {
+  if (badge && renderer) {
     sizes.observe(badge);
     emblem().then(obj => {
       logo = obj;
@@ -143,7 +200,7 @@ export async function mount(canvas, track, badge) {
       badge.classList.add('loaded');
     }).catch(() => {}); // The flat logo remains in the same position.
   }
-  if (!tube) window.addEventListener('pointermove', e => {
+  if (!tube && renderer) window.addEventListener('pointermove', e => {
     if (!visible || reduced.matches || e.pointerType !== 'mouse') return;
     aimX = e.clientX / innerWidth * 2 - 1;
     aimY = e.clientY / innerHeight * 2 - 1;

@@ -1,3 +1,4 @@
+import { revealPanel } from "/lib/panel-motion.js";
 // ===================== FILES PAGE JAVASCRIPT =====================
 // Two sources: MEGA (read/write, existing /api/files/*) and ÉcoleDirecte
 // (Cloud élève = read/write, Espaces de travail = read-only) via /api/ed/files/*.
@@ -332,6 +333,8 @@ function renderFiles() {
   if (!filesList) return;
 
   const isEd = source === 'ed';
+  const folder = isEd ? currentEdEntry() : null;
+  revealPanel(filesList, isEd ? `ed:${folder.scope}:${folder.idfolder}` : `mega:${currentPath}`);
   const fArr = isEd ? edFiles : files;
   const dArr = isEd ? edFolders : folders;
 
@@ -526,6 +529,7 @@ async function openSelected() {
 
 async function renderWorkspaces() {
   const filesList = document.getElementById('files-list');
+  revealPanel(filesList, 'ed:workspaces');
   renderBreadcrumb();
   filesList.innerHTML = `<p class="ct-note" style="padding:20px">Chargement des espaces de travail…</p>`;
   try {

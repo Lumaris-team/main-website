@@ -22,6 +22,7 @@ test('public pages are readable without JavaScript or an account', async () => {
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /<h1>/);
+    assert.ok(html.includes('href="/navigation.css"'), path);
     if (path === '/how-it-works') {
       for (const term of ['Leitner', 'ÉcoleDirecte', 'Espace parents', 'JavaScript', 'LumaQuiz', 'MEGA', 'Réveils']) assert.ok(html.includes(term));
     }
@@ -35,6 +36,8 @@ test('dashboard routes preserve the account prefix, including workspace alias', 
     const response = await site.fetch(request('/account/demo/pages/' + page), { ASSETS });
     const html = await response.text();
     assert.ok(html.includes('/account-runtime.js'));
+    assert.ok(html.includes('href="/navigation.css"'), page);
+    assert.ok(html.includes('src="/navbar.js"'), page);
     assert.ok(html.includes('/account/demo/pages/' + page + '/'), page);
     assert.ok(response.headers.get('Cache-Control').includes('no-store'));
   }
@@ -103,9 +106,20 @@ test('the public tour serves both scroll tracks, the original models and respons
     assert.equal(file.toString('ascii', 0, 4), 'glTF');
     assert.equal(file.readUInt32LE(8), file.length);
   }
-  const sources = [...html.matchAll(/(?:srcset|src)="(\/assets\/preview\/[^"]+\.jpg)"/g)];
-  assert.equal(sources.length, 10);
-  for (const [, path] of sources) assert.equal((await asset(path)).readUInt16BE(0), 0xffd8);
+  const screens = [...html.matchAll(/href="#demo-([a-z-]+)" data-caption="[^"]+"/g)].map(m => m[1]);
+  assert.equal(new Set(screens).size, screens.length);
+  for (const key of ['home','all','devoirs','subjects','subject','chapter','course','definitions',
+                     'import','export','methods','flashcards-review','lumaquiz','timetable','tout']) {
+    assert.ok(screens.includes(key), key);
+  }
+  assert.doesNotMatch(html, /#demo-(ai|tools|notes)\b/);
+  for (const key of screens) {
+    for (const [size, width, height] of [['desktop',2320,1680],['mobile',1170,key==='tout'?4788:2532]]) {
+      const file = await asset('/assets/preview/' + key + '-' + size + '.png');
+      assert.equal(file.readUInt32BE(0), 0x89504e47);
+      assert.deepEqual([file.readUInt32BE(16),file.readUInt32BE(20)], [width,height], key + ' ' + size);
+    }
+  }
 });
 
 test('each tour link resolves to a public page and an existing section', async () => {
@@ -114,6 +128,8 @@ test('each tour link resolves to a public page and an existing section', async (
     const html = await (await site.fetch(request(path), { ASSETS })).text();
     if (id === 'methodes') {
       assert.equal(html.match(/data-group="methods"/g).length, 11);
+    } else if (id.startsWith('demo-')) {
+      assert.ok(html.includes('href="#' + id + '" data-caption='), id);
     } else assert.ok(html.includes('id="' + id + '"'), path + '#' + id);
   }
 });

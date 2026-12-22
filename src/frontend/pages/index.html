@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <link rel="stylesheet" href="/navigation.css">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lumaris — Vos cours et révisions au même endroit</title>
   <meta name="description" content="Devoirs, cours, flashcards, quiz, notes ÉcoleDirecte et assistant IA. Découvrez Lumaris et parcourez toutes les fonctionnalités sans compte.">
@@ -17,27 +18,29 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
   <link rel="preload" href="/assets/orbit/manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/pages/style.css">
+  <link rel="stylesheet" href="/pages/style.css?v=public1">
 
-  <script type="module" src="/pages/script.js"></script>
+  <script type="module" blocking="render" src="/navbar.js"></script>
+  <script type="module" src="/pages/script.js?v=public1"></script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Lumaris","url":"https://lumaris.fr.eu.org/"}</script>
 </head>
 <body class="home">
 <a href="#main" class="skip">Aller au contenu</a>
-<header class="top wrap">
-  <a class="brand" aria-current="page" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
-  <nav id="links" aria-label="Navigation principale">
+<site-navbar site="main-website">
+  <nav aria-label="Navigation principale">
+    <a href="/">Accueil</a>
     <a href="/#demo">Démo</a>
     <a href="/how-it-works#fonctionnalites">Fonctionnalités</a>
     <a href="/how-it-works">Comment ça marche</a>
     <a href="/lumaquiz">LumaQuiz</a>
     <a href="/about-us">À propos</a>
     <a href="/security">Sécurité</a>
+    <a href="/sign-in">Se connecter</a>
   </nav>
-  <a class="login" href="/sign-in">Se connecter <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
-  <button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg aria-hidden="true"><use href="/pages/icons.svg#menu"/></svg></button>
-</header>
+</site-navbar>
 <main id="main">
+  <div class="story">
+  <div class="story-viewport">
   <section data-track class="experience-shell" id="top" aria-label="Découvrir Lumaris">
     <div class="frame experience-frame">
       <div class="stage"><canvas id="scene" aria-hidden="true"></canvas></div>
@@ -95,7 +98,7 @@
           <div class="kicker">Assistant IA</div>
           <h2>Une notion<br><em>à éclaircir ?</em></h2>
           <p>Demandez une autre explication, un exemple ou une recherche sur le web. Choisissez le modèle et retrouvez vos conversations.</p>
-          <a class="primary" href="/#demo-ai"><svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg>Voir une conversation</a>
+          <a class="primary" href="/how-it-works#assistant"><svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg>Découvrir l’assistant</a>
         </article>
         <article class="slide">
           <div class="kicker">Fichiers</div>
@@ -107,7 +110,7 @@
           <div class="kicker">Outils</div>
           <h2>25 minutes<br><em>pour avancer.</em></h2>
           <p>Lancez une séance Pomodoro. Pour vos exercices, passez à la calculatrice scientifique, au convertisseur ou à la console JavaScript.</p>
-          <a class="primary" href="/#demo-tools"><svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg>Voir le minuteur</a>
+          <a class="primary" href="/#demo-tout"><svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg>Voir les autres outils</a>
         </article>
         <article class="slide">
           <div class="kicker">Sites favoris</div>
@@ -136,57 +139,102 @@
       </div>
     </div>
   </section>
+  </div>
+  </div>
   <section class="tour wrap" id="demo">
     <div class="kicker">Démo · Données fictives</div>
     <h2>Une journée <em>avec Lumaris.</em></h2>
-    <p>Parcourez les écrans de Camille. Sélectionnez une capture pour l’agrandir.</p>
-    <nav aria-label="Écrans de la démo"><a href="#demo-home">Accueil</a>
-        <a href="#demo-all">Tâches</a>
-        <a href="#demo-ai">Assistant IA</a>
-        <a href="#demo-tools">Pomodoro</a>
-        <a href="#demo-notes">Notes</a>
-        </nav>
-    <div class="gallery">
-      <figure id="demo-home">
-        <a class="enlarge" href="/assets/preview/home1440.jpg" aria-label="Agrandir la capture · Accueil"><picture>
-          <source media="(max-width: 620px)" srcset="/assets/preview/home390.jpg">
-          <img loading="lazy" src="/assets/preview/home1440.jpg" width="1440" height="1000" alt="La semaine de Camille">
-        </picture><span aria-hidden="true">⤢</span></a>
-        <figcaption><strong>La semaine de Camille</strong> Trois tâches aujourd’hui. Le graphique montre comment le travail se répartit sur les sept prochains jours.</figcaption>
-      </figure>
-      <figure id="demo-all">
-        <a class="enlarge" href="/assets/preview/all1440.jpg" aria-label="Agrandir la capture · Tâches"><picture>
-          <source media="(max-width: 620px)" srcset="/assets/preview/all390.jpg">
-          <img loading="lazy" src="/assets/preview/all1440.jpg" width="1440" height="1000" alt="Le travail du jour">
-        </picture><span aria-hidden="true">⤢</span></a>
-        <figcaption><strong>Le travail du jour</strong> Camille retrouve ses équations de mathématiques, sa lecture de français et son oral de SVT, avec une durée pour chaque tâche.</figcaption>
-      </figure>
-      <figure id="demo-ai">
-        <a class="enlarge" href="/assets/preview/ai1440.jpg" aria-label="Agrandir la capture · Assistant IA"><picture>
-          <source media="(max-width: 620px)" srcset="/assets/preview/ai390.jpg">
-          <img loading="lazy" src="/assets/preview/ai1440.jpg" width="1440" height="1000" alt="Une question de SVT">
-        </picture><span aria-hidden="true">⤢</span></a>
-        <figcaption><strong>Une question de SVT</strong> Camille révise la photosynthèse et demande à quoi sert la chlorophylle. La réponse reste dans la conversation.</figcaption>
-      </figure>
-      <figure id="demo-tools">
-        <a class="enlarge" href="/assets/preview/tools1440.jpg" aria-label="Agrandir la capture · Pomodoro"><picture>
-          <source media="(max-width: 620px)" srcset="/assets/preview/tools390.jpg">
-          <img loading="lazy" src="/assets/preview/tools1440.jpg" width="1440" height="1000" alt="Un temps pour se concentrer">
-        </picture><span aria-hidden="true">⤢</span></a>
-        <figcaption><strong>Un temps pour se concentrer</strong> Pour préparer son oral, Camille choisit une séance de 25 minutes, suivie de 5 minutes de pause.</figcaption>
-      </figure>
-      <figure id="demo-notes">
-        <a class="enlarge" href="/assets/preview/notes1440.jpg" aria-label="Agrandir la capture · Notes"><picture>
-          <source media="(max-width: 620px)" srcset="/assets/preview/notes390.jpg">
-          <img loading="lazy" src="/assets/preview/notes1440.jpg" width="1440" height="1000" alt="Les résultats du trimestre">
-        </picture><span aria-hidden="true">⤢</span></a>
-        <figcaption><strong>Les résultats du trimestre</strong> Camille consulte ses moyennes par matière, puis compare ses résultats d’un trimestre à l’autre.</figcaption>
-      </figure>
-    </div>
+    <p>Explorez le Workspace de Camille. Cliquez sur une capture pour l’agrandir.</p>
+    <nav class="demo-groups" aria-label="Rubriques de la démo">
+      <a href="#demo-home" aria-current="true">Accueil</a>
+      <a href="#demo-all">Tâches</a>
+      <a href="#demo-subjects">Matières</a>
+      <a href="#demo-chapter">Chapitres</a>
+      <a href="#demo-path">Révisions</a>
+      <a href="#demo-timetable">Emploi du temps</a>
+      <a href="#demo-tout">Autres</a>
+    </nav>
+    <nav class="demo-views" aria-label="Accueil" hidden>
+      <a href="#demo-home" data-caption="Camille retrouve ses priorités du jour, les devoirs ÉcoleDirecte et la charge de travail de la semaine.">Accueil</a>
+    </nav>
+    <nav class="demo-views" aria-label="Tâches" hidden>
+      <a href="#demo-all" data-caption="Filtrez les tâches par jour ou par durée et regroupez-les par échéance, matière ou priorité.">Toutes</a>
+      <a href="#demo-creation" data-caption="Ajoutez une tâche, un événement, un chapitre ou une évaluation depuis le même menu.">Créer</a>
+      <a href="#demo-detail" data-caption="Pour son oral, Camille relie la tâche à son chapitre de SVT, prévoit 45 minutes et peut ajouter des sous-tâches.">Détail</a>
+      <a href="#demo-devoirs" data-caption="Sélectionnez un devoir ÉcoleDirecte pour préremplir une tâche avec sa matière et sa date.">Devoirs</a>
+      <a href="#demo-recurring" data-caption="Retrouvez les habitudes de la semaine, de la relecture quotidienne aux exercices de langue.">Récurrentes</a>
+      <a href="#demo-events" data-caption="Repérez les sorties, les ateliers et les rendez-vous à venir.">Événements</a>
+      <a href="#demo-afterclass" data-caption="Retrouvez les tâches du jour et celles à reprendre après les cours.">Après-cours</a>
+      <a href="#demo-trash" data-caption="Retrouvez une tâche ou un événement supprimé pour le restaurer.">Corbeille</a>
+    </nav>
+    <nav class="demo-views" aria-label="Matières" hidden>
+      <a href="#demo-subjects" data-caption="Chaque matière regroupe ses chapitres, ses cours et la progression de Camille.">Toutes</a>
+      <a href="#demo-subject" data-caption="En SVT, ouvrez un chapitre, retrouvez les tâches associées ou préparez une synthèse de la matière.">Dans une matière</a>
+      <a href="#demo-readings" data-caption="En français, gardez les œuvres étudiées à côté des chapitres et ouvrez chaque lecture en plein écran.">Lectures</a>
+      <a href="#demo-calculator" data-caption="Faites un calcul scientifique directement dans la matière.">Calculatrice</a>
+      <a href="#demo-converter" data-caption="Passez d’une unité à l’autre sans quitter votre cours.">Convertisseur</a>
+      <a href="#demo-list-mindmap" data-caption="Parcourez les cartes mentales de toutes les matières et ouvrez celle du chapitre à revoir.">Cartes mentales</a>
+      <a href="#demo-list-diagram" data-caption="Retrouvez les schémas animés par matière et par chapitre.">Schémas</a>
+      <a href="#demo-templates" data-caption="Préparez des étapes de révision réutilisables pour les prochains contrôles de la matière.">Modèles</a>
+      <a href="#demo-list-trash" data-caption="Retrouvez les chapitres supprimés et restaurez ceux à conserver.">Corbeille</a>
+    </nav>
+    <nav class="demo-views" aria-label="Chapitres" hidden>
+      <a href="#demo-chapter" data-caption="Suivez la maîtrise du chapitre, les séances, les cartes à revoir et les prochaines évaluations.">Vue d’ensemble</a>
+      <a href="#demo-import" data-caption="Ajoutez du texte, un PDF, une photo, un lien ou un enregistrement vocal et classez le contenu par date de cours.">Importer</a>
+      <a href="#demo-course" data-caption="Relisez la séance du 12 octobre sur la photosynthèse et passez directement aux supports de révision.">Cours</a>
+      <a href="#demo-mindmap" data-caption="Visualisez les liens entre les notions du chapitre autour d’une idée centrale.">Carte mentale</a>
+      <a href="#demo-diagram" data-caption="Suivez les étapes de la photosynthèse sur un aperçu du schéma animé.">Schéma</a>
+      <a href="#demo-definitions" data-caption="Recherchez un mot, ouvrez sa définition et retrouvez les notions clés du cours.">Lexique</a>
+      <a href="#demo-translations" data-caption="Dans un chapitre de langue, révisez les expressions et leurs traductions côte à côte.">Traductions</a>
+      <a href="#demo-export" data-caption="Choisissez les supports à emporter et téléchargez-les en PDF, DOCX, PNG ou JPG.">Exporter</a>
+    </nav>
+    <nav class="demo-views" aria-label="Révisions" hidden>
+      <a href="#demo-path" data-caption="Depuis le chapitre, choisissez entre apprendre, vous entraîner, mémoriser et vous tester.">Parcours</a>
+      <a href="#demo-methods" data-caption="Parcourez les méthodes par objectif, de la méthode Feynman au rappel actif.">Méthodes</a>
+      <a href="#demo-learn" data-caption="Expliquez une notion avec vos mots et reprenez votre séance là où vous vous êtes arrêté.">Séance guidée</a>
+      <a href="#demo-flashcards-review" data-caption="Cherchez la réponse, retournez la carte puis indiquez votre niveau de compréhension pour programmer le prochain rappel.">Flashcards</a>
+      <a href="#demo-session-exercise" data-caption="Réglez la difficulté, la durée et le nombre de questions de votre entraînement.">Exercices</a>
+      <a href="#demo-quiz" data-caption="Préparez un test à partir du cours avec des questions à correction instantanée.">Quiz</a>
+      <a href="#demo-lumaquiz" data-caption="Créez un quiz en direct sur une matière ou un chapitre. Les invités rejoignent la partie avec un code à six chiffres, sans compte.">LumaQuiz</a>
+      <a href="#demo-evaluations" data-caption="Renseignez la date, le coefficient et les consignes des contrôles du chapitre.">Évaluations</a>
+      <a href="#demo-examplan" data-caption="Répartissez les étapes de révision avant le contrôle et transformez-les en tâches datées.">Planning</a>
+      <a href="#demo-synthesis" data-caption="Révisez plusieurs matières sur une période au choix avec des exercices rapides ou des flashcards.">Synthèse</a>
+      <a href="#demo-session-dashboard" data-caption="Retrouvez les points, les résultats et le bilan de chaque séance enregistrée.">Historique</a>
+    </nav>
+    <nav class="demo-views" aria-label="Emploi du temps" hidden>
+      <a href="#demo-timetable" data-caption="Consultez les cours ÉcoleDirecte, les salles, les tâches et les créneaux libres de la semaine.">Semaine</a>
+      <a href="#demo-agenda" data-caption="Choisissez une date pour voir les tâches et les événements de la journée.">Journée</a>
+      <a href="#demo-slot" data-caption="Ajoutez une tâche ou un événement dans un créneau disponible et choisissez les jours de répétition.">Créneau libre</a>
+    </nav>
+    <nav class="demo-views" aria-label="Autres" hidden>
+      <a href="#demo-tout" data-caption="Depuis « Tout », ouvrez les fichiers, les sites favoris, les réglages et les outils comme la calculatrice, le convertisseur et l’éditeur JavaScript.">Toutes les pages</a>
+    </nav>
+    <figure>
+      <figcaption>
+        <button type="button" data-step="-1" aria-label="Écran précédent">←</button>
+        <div aria-live="polite" aria-atomic="true">
+          <strong>Accueil</strong>
+          <span>Camille retrouve ses priorités du jour, les devoirs ÉcoleDirecte et la charge de travail de la semaine.</span>
+        </div>
+        <button type="button" data-step="1" aria-label="Écran suivant">→</button>
+      </figcaption>
+      <a class="enlarge" target="_blank" rel="noopener" href="/assets/preview/home-desktop.png" aria-label="Agrandir la capture · Accueil">
+        <picture>
+          <source media="(max-width: 620px)" srcset="/assets/preview/home-mobile.png" width="1170" height="2532">
+          <img loading="lazy" src="/assets/preview/home-desktop.png" width="2320" height="1680" alt="Accueil de Camille">
+        </picture>
+        <span aria-hidden="true">⤢</span>
+      </a>
+    </figure>
     <dialog aria-label="Capture de Lumaris">
-      <button class="close" type="button" aria-label="Fermer">×</button>
-      <img alt="">
-      <div><button type="button" aria-label="Capture précédente">←</button><span></span><button type="button" aria-label="Capture suivante">→</button></div>
+      <div class="viewer-bar">
+        <button type="button" data-step="-1" aria-label="Capture précédente">←</button>
+        <span aria-live="polite"></span>
+        <button type="button" data-step="1" aria-label="Capture suivante">→</button>
+        <button type="button" class="zoom" aria-label="Zoom" aria-pressed="false">+</button>
+        <button type="button" class="close" aria-label="Fermer">×</button>
+      </div>
+      <div class="viewer" tabindex="0"><img alt=""></div>
     </dialog>
   </section>
   <section class="cta wrap" id="fonctionnalites"><h2>Découvrir <em>tous les outils.</em></h2><a class="primary" href="/how-it-works#fonctionnalites">Toutes les fonctionnalités <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a></section>
