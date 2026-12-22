@@ -2,6 +2,7 @@
 <html lang="fr" data-auth-pending>
   <head>
     <meta charset="utf-8">
+    <link rel="stylesheet" href="/navigation.css">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080912">
     <title>Outils - Dashboard Lumaris</title>
@@ -19,12 +20,12 @@
     
     
     <style>html[data-auth-pending] body { visibility: hidden; }</style>
-    <script type="module" src="/account-pages/init-auth.js"></script>
+    <script type="module" blocking="render" src="/account-pages/init-auth.js"></script>
     <script type="module" src="/lib/settings.js"></script>
     <link rel="stylesheet" href="/styles/sidebar.css">
     <link rel="stylesheet" href="/styles/block.css">
     <link rel="stylesheet" href="/pages/tools/style.css">
-    <script type="module" src="https://shared-assets.lumaris.fr.eu.org/navbar.js?v=20261222"></script>
+    <script type="module" blocking="render" src="/navbar.js"></script>
     <script type="module" src="/pages/tools/icons.js"></script>
     <script type="module" src="/pages/tools/script.js"></script>
   </head>

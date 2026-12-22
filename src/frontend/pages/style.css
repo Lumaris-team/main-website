@@ -29,22 +29,18 @@ button:disabled { opacity: .6; cursor: wait }
 svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex:none }
 :focus-visible { outline: 3px solid #9edfff; outline-offset: 4px }
 .wrap { width:min(1220px,89%); margin-inline:auto }
-.skip { position:fixed; top:0; z-index:20; left:10px; padding:12px; background:#171e39; transform:translateY(-130%) }
+.skip { position:fixed; top:0; z-index:1300; left:10px; padding:12px; background:#171e39; transform:translateY(-130%) }
 .skip:focus { transform:none }
-.top, footer, nav, .brand, .login, .primary, .kicker, .filters, .filters label, .filters div, summary, .rail, .cta { display:flex; align-items:center }
-.top, footer, .rail, .cta { justify-content:space-between; gap:20px }
-.top { height:68px; position:fixed; z-index:10; inset:14px 0 auto; padding:0 16px 0 22px; background:#0b0f1dba; border:var(--border); border-radius:22px; backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px) }
+footer, nav, .brand, .primary, .kicker, .filters, .filters label, .filters div, summary, .rail, .cta { display:flex; align-items:center }
+footer, .rail, .cta { justify-content:space-between; gap:20px }
 .brand { font-size:22px; font-weight:760; letter-spacing:-.04em; gap:10px }
 .brand img { filter: brightness(1.4) }
 nav { gap:clamp(18px,2.1vw,36px); font-size:14px; font-weight:600; color:#c8cfe2 }
 nav a:hover, nav a[aria-current=page] { color:var(--cyan) }
-.login,.primary { display:inline-flex; gap:12px; justify-content:center; border-radius:99px; padding:0 23px; min-height:50px; font-size:15px; font-weight:760; transition:transform .2s,filter .2s; color:#071123; background:var(--cyan) }
-.login { padding:0 18px; min-height:40px; font-size:14px; color:#eef5ff; background:#ffffff0d; border:1px solid #ffffff36 }
+.primary { display:inline-flex; gap:12px; justify-content:center; border-radius:99px; padding:0 23px; min-height:50px; font-size:15px; font-weight:760; transition:transform .2s,filter .2s; color:#071123; background:var(--cyan) }
 .primary { box-shadow:inset 0 1px 2px #ffffffcc,0 6px 38px #61d9fa19 }
-.login svg,.primary svg { width:17px }
-.login svg { transform:rotate(-40deg) }
-:is(.primary,.login):hover { transform:translateY(-2px); filter:brightness(1.13) }
-#menu { display:none }
+.primary svg { width:17px }
+.primary:hover { transform:translateY(-2px); filter:brightness(1.13) }
 h1,h2,h3 { letter-spacing:-.057em; font-weight:640; line-height:1.07; text-wrap:balance }
 h1 { font-size:clamp(46px,5vw,76px) }
 h2 { font-size:clamp(36px,4vw,60px) }
@@ -60,14 +56,24 @@ footer { border-top:var(--border); min-height:128px; padding-block:34px }
 body:not(.home) main { padding-top:110px }
 .home { background:var(--night) }
 
-/* Two consecutive scroll tracks, with all text readable before scripts load. */
+/* Same component as the account, with ordinary links until it loads. */
+site-navbar:not(:defined) nav {
+  position:fixed; top:10px; left:14px; right:14px; z-index:1200; padding:16px;
+  overflow:auto; white-space:nowrap; background:#0b0f1df5; border-radius:20px;
+}
+@keyframes enter-screen { from { opacity:.2; transform:translateY(5px) } }
+@media (prefers-reduced-motion:no-preference) {
+  .tour figure:not([hidden]) { animation:enter-screen .24s ease-out }
+}
+
+/* Only pin after the navigation and the animation timeline are ready. */
 .frame { position:relative; isolation:isolate; overflow:clip; background:radial-gradient(ellipse 42% 60% at 75% 48%,#171d50 0,#0d132e 42%,transparent 100%),linear-gradient(130deg,#070911,#0a0c1a 56%,#080913) }
 .frame::before { content:''; position:absolute; inset:0; z-index:-2; opacity:.37; background-image:radial-gradient(1.1px 1.1px at 10% 40%,#c7e9ff 40%,transparent),radial-gradient(1px 1px at 80% 16%,#c7e9ff 40%,transparent),radial-gradient(1px 1px at 46% 79%,#98a8ff 60%,transparent); background-size:173px 197px,267px 233px,119px 137px; mask-image:linear-gradient(90deg,transparent,#000) }
 .long-tube-frame { background:radial-gradient(ellipse 35% 110% at 74% 40%,#0d3352,transparent 90%),#070d1a }
 .stage,.art { position:relative; background:url(/assets/orbit/galaxy.webp) no-repeat center/contain; pointer-events:none }
 .stage { position:absolute; left:48%; top:9%; width:54%; height:80%; z-index:-1 }
 .long-tube-frame .stage { background-image:url(/assets/orbit/tube.webp); top:0; height:100%; mask-image:linear-gradient(transparent,#000 22% 78%,transparent) }
-.experience-frame .stage:has(.rendered) { left:0; width:100% }
+.experience-frame .stage:has(.rendered) { left:0; top:0; width:100%; height:100% }
 .stage:has(.rendered),.art:has(.rendered) { background:none }
 canvas { display:block; width:100%; height:100%; pointer-events:none }
 .frame-content { padding-block:130px 70px }
@@ -76,16 +82,31 @@ canvas { display:block; width:100%; height:100%; pointer-events:none }
 .slide :is(h1,h2) { font-size:clamp(39px,4.78vw,70px); line-height:1.065; letter-spacing:-.062em }
 .slide p,.page-hero p,.join p,.signup-card p { margin-block:24px 32px; max-width:27em; font-size:clamp(16px,1.25vw,19px); line-height:1.68 }
 .slide p { max-width:25em; color:#bcc4db }
-@media (scripting:none) { .filters { display:none } .top nav { max-height:60svh; overflow:auto } }
+@media (scripting:none) { .filters { display:none } }
 .rail { display:none }
-.emblem { width:68px; height:68px; object-fit:contain; filter:brightness(1.3) }
+.emblem { width:76px; height:76px; object-fit:contain; filter:brightness(1.3) }
 .emblem.loaded { opacity:0 }
-.interactive { height:calc(100svh + var(--count) * 70svh) }
-.interactive .frame { position:sticky; top:0; height:100svh }
+.story.pinned {
+  height:calc(100vh + var(--steps) * 80vh);
+  height:calc(100svh + var(--steps) * max(420px,80svh));
+  overflow-anchor:none;
+}
+.pinned .story-viewport {
+  position:sticky; top:0; height:100vh; height:100svh; overflow:hidden;
+  isolation:isolate; background:var(--night);
+}
+.pinned [data-track] { position:absolute; inset:0 }
+.pinned [data-track][inert] { pointer-events:none }
+.pinned .frame { height:100% }
+.pinned .frame-content, .pinned .rail { opacity:var(--copy-opacity,1) }
+@supports (height:100dvh) {
+  .story.pinned { height:calc(100dvh + var(--steps) * max(420px,80svh)) }
+  .pinned .story-viewport { height:100dvh }
+}
 .interactive .frame-content { position:relative; height:100%; padding:0 }
-.interactive .slide { position:absolute; inset:55% auto auto 0; width:52%; margin:0; transform:translateY(-50%); transition:opacity .28s,translate .36s }
+.interactive .slide { position:absolute; inset:55% auto auto 0; width:52%; margin:0; transform:translateY(-50%); }
 .interactive .long-tube-frame .slide { top:50% }
-.interactive .slide:not(.current) { opacity:0; translate:0 14px; visibility:hidden }
+.interactive .slide:not(.current) { opacity:0; visibility:hidden }
 .interactive .frame::after { content:""; position:absolute; inset:auto 0 0; height:2px; background:linear-gradient(90deg,#827aff,var(--cyan)); transform:scaleX(var(--progress,0)); transform-origin:left }
 .interactive .emblem { position:absolute; top:max(95px,calc(55% - var(--copy-half, 200px) - 96px)) }
 .interactive .rail { display:flex; position:absolute; inset:auto 0 5%; font-size:11px; color:#ced8e9; gap:22px }
@@ -99,26 +120,34 @@ canvas { display:block; width:100%; height:100%; pointer-events:none }
 .counter { color:var(--cyan) }
 
 /* Real product screens */
-.tour { text-align:center; padding:50px 0 95px; max-width:1080px }
-.tour .kicker,.tour nav { justify-content:center }
+.tour { text-align:center; padding:50px 0 95px; max-width:1176px }
+.tour .kicker { justify-content:center }
 .tour p,.catalog p { margin-top:16px }
-.tour nav { margin:30px auto; gap:6px; flex-wrap:wrap }
-.tour nav a,.filters button { padding:11px 18px; border-radius:30px; color:var(--mist) }
+.tour nav { gap:4px; max-width:100%; width:fit-content; margin-inline:auto }
+.demo-groups { justify-content:center; flex-wrap:wrap; margin-top:26px; padding:5px; background:var(--panel); border:var(--border); border-radius:24px }
+.tour nav a,.filters button { padding:11px 16px; border-radius:30px; color:var(--mist) }
 .tour nav a:hover,.tour nav a[aria-current=true],.filters button:hover,.filters button[aria-pressed=true] { color:var(--cyan); background:#7ce6ff13; box-shadow:inset 0 0 0 1px #8cecff30 }
-figure { margin-block:24px }
+.tour .demo-groups a[aria-current=true] { background:linear-gradient(115deg,#9ceeff,#89baff); color:#0a1a36; font-weight:800 }
+.demo-views { position:relative; margin-top:12px; overflow-x:auto; scrollbar-width:thin; scrollbar-color:#446082 transparent; white-space:nowrap; padding:4px }
+.tour .demo-views a { padding:9px 13px; font-size:13px }
+.demo-views a:focus-visible { outline-offset:-2px }
+.tour figcaption { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:18px auto 22px; max-width:880px }
+.tour figcaption strong { display:block; font-size:19px; color:white; margin-bottom:4px }
+.tour figcaption span { display:block; font-size:15px; max-width:660px; text-wrap:balance }
 .enlarge,.sample { display:block; position:relative; padding:7px; background:linear-gradient(145deg,#97edff35,#978fff0d 48%,#9274ff40); border:var(--border); border-radius:23px; box-shadow:0 30px 100px #3050c423 }
 picture img { display:block; width:100%; height:auto; border-radius:16px }
-.enlarge span,.close,dialog button { display:grid; place-items:center; width:44px; height:44px; border-radius:50%; font-size:23px; background:#101528; border:var(--border) }
-.enlarge span,.close { position:absolute; right:14px; bottom:14px }
-.enlarge:hover span,dialog button:hover { color:var(--cyan); border-color:var(--cyan) }
-figcaption { max-width:650px; margin:24px auto 0 }
-figcaption strong { display:block; margin-bottom:7px; font-size:21px; color:white }
-dialog { background:none; padding:0; border:0; width:100vw; max-width:none; height:100dvh; max-height:none; text-align:center }
-dialog::backdrop { background:#040510f7 }
-dialog[open] { display:grid; align-content:center; justify-items:center; gap:12px }
-dialog img { display:block; max-width:98vw; max-height:calc(100dvh - 128px); border-radius:12px }
-dialog .close { top:10px; right:14px }
-dialog div { display:flex; gap:22px; align-items:center }
+.enlarge { cursor:zoom-in }
+.enlarge span,.tour button { display:grid; place-items:center; width:44px; height:44px; flex:none; border-radius:50%; font-size:23px; background:#101528; border:var(--border) }
+.enlarge span { position:absolute; right:14px; bottom:14px }
+.enlarge:hover span,.tour button:hover { color:var(--cyan); border-color:var(--cyan) }
+.tour dialog { color:white; background:none; padding:8px; border:0; width:100vw; max-width:none; height:100dvh; max-height:none }
+.tour dialog::backdrop { background:#040510fa }
+.tour dialog[open] { display:grid; grid-template-rows:auto minmax(0,1fr); gap:8px }
+.viewer-bar { display:flex; gap:12px; align-items:center; justify-content:center }
+.viewer-bar span { font-size:14px; min-width:0; text-align:center; text-wrap:balance }
+.viewer { overflow:auto; display:flex; overscroll-behavior:contain }
+.viewer img { margin:auto; flex:none; max-width:100%; max-height:100%; border-radius:10px; cursor:zoom-in }
+.viewer.zoomed img { max-width:none; max-height:none; cursor:zoom-out; width:min(2320px,max(1740px,140vw)) }
 html:has(dialog[open]) { overflow:hidden }
 .filters { margin: 36px 0 18px; gap: 22px; justify-content: space-between }
 .filters label, .join-card input { padding: 0 16px; border-radius: 14px; background: var(--panel); border: var(--border); gap: 10px; color: var(--mist) }
@@ -196,13 +225,6 @@ dd { color: #c4cce1; font-size: 15px; margin-top: 5px }
   .stage { left:calc(50% - 135px); width:1000px }
 }
 @media (max-width: 1100px) {
-  .top { gap:8px; padding:0 10px 0 15px; width:94%; height:60px; top:10px }
-  .top .login { margin-left:auto }
-  .top nav { position:absolute; inset:calc(100% + 6px) 0 auto; align-items:stretch; background:#10162c; border:var(--border); border-radius:18px; padding:12px; flex-direction:column; gap:0; max-height:75svh; overflow:auto }
-  .top nav a { padding:12px 18px; font-size:16px }
-  #menu { display:grid; place-items:center; width:40px; height:44px; margin-left:auto }
-  .top .login:not([aria-current]) + #menu { margin-left:0 }
-  .top nav:not(.open) { display:none }
   footer { flex-direction:column }
   footer nav { flex-wrap:wrap; justify-content:center }
   .tiles,.timeline { grid-template-columns:repeat(2,minmax(0,1fr)) }
@@ -233,7 +255,7 @@ dd { color: #c4cce1; font-size: 15px; margin-top: 5px }
   .page-hero .art,.seal { width:min(72%,320px); justify-self:center }
   .page-hero p { margin-block:16px 24px }
   .cta { flex-direction:column; align-items:start; gap:24px }
-  .experience-frame .stage:has(.rendered) { left:50% }
+  .experience-frame .stage:has(.rendered) { left:50%; top:53px; height:45svh }
   .stage { inset:60px auto auto 50%; transform:translateX(-50%); height:42svh; width:100% }
   .long-tube-frame .stage { top:67px; height:41svh }
   .frame,.long-tube-frame { background:radial-gradient(ellipse 75% 38% at 50% 28%,#162254,transparent),var(--night) }
@@ -253,13 +275,20 @@ dd { color: #c4cce1; font-size: 15px; margin-top: 5px }
 @media (max-width:620px) {
   .brand { font-size:19px; gap:6px }
   .brand img { width:28px; height:28px }
-  .login { padding:0 13px; font-size:13px; gap:5px }
   .tiles,.timeline { grid-template-columns:1fr }
-  .sample,.enlarge { width:min(272px,90%); margin:auto }
-  picture img { aspect-ratio:390/844 }
-  .tour nav { gap:3px; margin:20px 0 }
-  .tour nav a { padding:10px 12px; font-size:14px }
-  .tour { padding-block:20px 50px }
+  .sample { width:min(390px,100%); margin:auto }
+  .tour { padding-block:20px 50px; width:94% }
+  .tour p { margin-inline:12px; font-size:14px }
+  .tour nav { gap:2px }
+  .tour nav a,.tour .demo-views a { padding:10px 9px; font-size:13px }
+  .demo-groups { margin-top:18px }
+  .tour figcaption { gap:6px; margin:12px auto 16px }
+  .tour figcaption span { font-size:13px; line-height:1.45 }
+  .tour figcaption strong { font-size:17px }
+  .enlarge { width:min(400px,100%); padding:4px; margin:auto }
+  .viewer-bar { gap:4px }
+  .viewer-bar span { font-size:12px; flex:1 }
+  .viewer.zoomed img { width:min(1170px,max(780px,165vw)) }
   summary { padding:17px 14px; font-size:16px; gap:11px }
   summary small { font-size:13px }
   .band h3 { margin:12px 0 8px }
@@ -267,21 +296,18 @@ dd { color: #c4cce1; font-size: 15px; margin-top: 5px }
   .band,.catalog { padding-block:48px }
 }
 @media (max-width:375px) {
-  .login svg { display:none }
-  .top { gap:4px; padding-inline:9px 4px }
   .slide .primary { min-height:42px; font-size:14px }
   .interactive .slide p { margin:10px auto 15px }
   .slide .kicker { margin-bottom:8px }
 }
 @media (max-width:760px) and (max-height:700px) {
-  .interactive .stage,.interactive .long-tube-frame .stage { height:35svh; top:63px }
+  .interactive .stage,.interactive .long-tube-frame .stage { height:37svh; top:59px }
   .interactive .slide,.interactive .long-tube-frame .slide { top:66% }
   .slide .kicker { margin-bottom:8px }
   .interactive .slide p { margin-block:10px 14px; font-size:14px; line-height:1.4 }
   .slide .primary { min-height:42px; font-size:14px }
 }
 @media (max-height:540px) and (min-width:761px) {
-  .top { height:50px; top:6px }
   .slide .kicker { margin-bottom:6px; font-size:10px }
   .interactive .emblem { display:none }
   .frame .slide p { margin-block:10px 14px; font-size:14px; max-width:32em }
@@ -289,26 +315,29 @@ dd { color: #c4cce1; font-size: 15px; margin-top: 5px }
   .interactive .rail { bottom:0 }
   .interactive .slide,.interactive .long-tube-frame .slide { top:52% }
 }
-@media (max-height:365px), (max-width:760px) and (max-height:539px) {
-  .interactive { height:auto }
-  .interactive .emblem { display:none }
-  .interactive .frame { height:auto; position:relative }
-  .interactive .stage,.interactive .stage:has(.rendered),.interactive .long-tube-frame .stage { position:relative; width:100%; height:50svh; margin:65px auto 0; inset:auto; transform:none }
-  .interactive .frame-content { padding:25px 0 }
-  .interactive .slide,.interactive .long-tube-frame .slide { position:relative; width:100%; transform:none; inset:auto; text-align:center; margin:34px 0 }
-  .interactive .slide p { margin:14px auto }
-  .interactive .rail { display:none }
-  .interactive .frame::after { display:none }
-  .interactive .slide:not(.current) { visibility:visible; opacity:1; translate:none }
+/* Keep the model and the copy side by side even on short landscape screens. */
+@media (max-height:539px) and (max-width:760px) {
+  .interactive .stage,.interactive .long-tube-frame .stage { inset:0 auto auto 75%; height:100%; width:50% }
+  .experience-frame .stage:has(.rendered) { left:50%; top:0; height:100% }
+  .interactive .slide,.interactive .long-tube-frame .slide { top:52%; text-align:left; width:55% }
+  .slide :is(h1,h2) { font-size:clamp(20px,4.2vw,32px) }
+  .slide .kicker { justify-content:start; margin-bottom:5px; font-size:10px }
+  .interactive .slide p { font-size:13px; line-height:1.28; margin:9px 0 }
+  .slide .primary { font-size:12px; min-height:34px; padding:0 13px }
+  .interactive .rail { bottom:0 }
+}
+@media (max-height:365px) {
+  .interactive .rail { height:36px }
+  .interactive .slide .kicker { display:none }
+  .interactive .slide p { margin-block:7px; font-size:12px }
+  .advance span { width:32px; line-height:30px }
+}
+@media (max-width:470px) and (max-height:539px) {
+  .interactive .slide,.interactive .long-tube-frame .slide { width:100%; top:65%; text-align:center }
+  .interactive .slide .kicker { display:none }
+  .interactive .stage,.interactive .long-tube-frame .stage,.experience-frame .stage:has(.rendered) { left:50%; width:100%; height:33%; top:10% }
+  .interactive .slide p { margin-inline:auto }
 }
 @media (prefers-reduced-motion:reduce) {
   *, *::before, *::after { transition:none!important; animation:none!important }
-}
-
-@media (scripting:none) and (max-width:1100px) {
-  #menu { display:none }
-  .top { position:relative; flex-wrap:wrap; height:auto; padding-block:10px }
-  .top nav:not(.open) { display:flex; position:static; flex-direction:row; order:3; flex-wrap:wrap }
-  .top nav a { padding:8px; font-size:14px }
-  body:not(.home) main { padding-top:45px }
 }

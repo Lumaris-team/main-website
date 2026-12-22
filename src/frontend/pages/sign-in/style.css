@@ -48,5 +48,4 @@
 .signin-shell.is-embedded { width: min(460px,100%); padding:0; min-height:0 }
 .signin-shell .signin-alt { font-size:14px }
 .signin-shell .form-error[hidden] { display:none }
-.sign-in .login[aria-current] { display:none }
 @media (max-width:370px) { .signin-shell .turnstile-container { zoom:.82 } }

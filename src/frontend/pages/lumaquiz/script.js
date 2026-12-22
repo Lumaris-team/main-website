@@ -1,3 +1,4 @@
+import { redirect } from '/pages/redirect.js';
 // /lumaquiz — résolution du code 6 chiffres vers le worker du compte
 // qui héberge la partie, puis redirection avec code et pseudo en fragment.
 
@@ -46,7 +47,7 @@ form.addEventListener('submit', async (event) => {
     }
     const workerBase = `https://lumaquiz-client-worker.${data.username}-cloudflare-account.workers.dev`;
     const params = new URLSearchParams({ pseudo, join: "1" });
-    location.assign(`${workerBase}/?code=${code}#${params}`);
+    await redirect(`${workerBase}/?code=${code}#${params}`);
   } catch {
     joinError.textContent = "Le serveur ne répond pas. Réessayez ou demandez le lien direct à l’hôte.";
   } finally {

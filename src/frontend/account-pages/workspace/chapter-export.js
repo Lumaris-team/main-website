@@ -324,9 +324,9 @@ async function buildExportDOM(chapter, sel) {
       chunks.push(`<h3 class="ex-sub2">Définitions</h3><dl class="ex-defs">${lex.definitions.map((d) =>
         `<div class="ex-def"><dt>${renderAiMarkup(String(d.term))} <span class="ex-kind">${esc(d.kind || "definition")}</span></dt><dd>${renderAiMarkup(String(d.definition || ""))}${d.example ? `<div class="ex-ex">Exemple : ${renderAiMarkup(String(d.example))}</div>` : ""}</dd></div>`).join("")}</dl>`);
     }
-    if (lex.notion.length || lex.vocabulary.length) {
+    if (lex.notions.length || lex.vocabulary.length) {
       chunks.push(`<h3 class="ex-sub2">Notions & vocabulaire</h3><dl class="ex-defs">${[
-        ...lex.notion.map((n) => `<div class="ex-def"><dt>${renderAiMarkup(String(n.term))} <span class="ex-kind">notion</span></dt><dd>${n.note ? renderAiMarkup(String(n.note)) : ""}</dd></div>`),
+        ...lex.notions.map((n) => `<div class="ex-def"><dt>${renderAiMarkup(String(n.term))} <span class="ex-kind">notion</span></dt><dd>${n.note ? renderAiMarkup(String(n.note)) : ""}</dd></div>`),
         ...lex.vocabulary.map((v) => `<div class="ex-def"><dt>${renderAiMarkup(String(v.term))} <span class="ex-kind">vocabulaire</span></dt><dd>${v.definition ? renderAiMarkup(String(v.definition)) : ""}</dd></div>`),
       ].join("")}</dl>`);
     }

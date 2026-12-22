@@ -1,3 +1,4 @@
+import { redirect } from '/pages/redirect.js';
 import { getTurnstileToken, preloadTurnstile, resetTurnstile } from "/lib/turnstile.js";
 import { storeJWT } from "/lib/auth.js";
 
@@ -55,7 +56,7 @@ form.addEventListener("submit", async (event) => {
     }).catch(() => null);
     if (!session?.ok) sessionStorage.setItem("lumaris_session_warning", "1");
     const landing = data.role === "parent" ? "pages/parents/" : "";
-    window.location.assign("/account/" + username + "/" + landing);
+    await redirect("/account/" + username + "/" + landing);
   } catch (error) {
     showError(error.name === "TimeoutError" ? "Le serveur ne répond pas. Réessayez dans un instant."
       : "Connexion impossible. Vérifiez votre identifiant, votre mot de passe et votre connexion.");

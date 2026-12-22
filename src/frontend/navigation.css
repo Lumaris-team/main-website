@@ -1,0 +1,34 @@
+/* One opt-in and one motion curve across public, student and parent pages. */
+@view-transition { navigation: auto }
+site-navbar:defined { view-transition-name: site-navbar }
+html[data-auth-pending] { background-color: #080912 }
+html[data-auth-pending] body { visibility: hidden }
+
+@keyframes lumaris-enter {
+  from { opacity: 0; transform: translateY(8px) }
+}
+@keyframes lumaris-leave {
+  to { opacity: 0; transform: translateY(-4px) }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) { animation: lumaris-leave 210ms ease-in both }
+  ::view-transition-new(root) { animation: lumaris-enter 320ms cubic-bezier(.22,1,.36,1) both }
+  ::view-transition-group(site-navbar) { animation-duration: 260ms }
+  /* Hidden panels start a new animation when their tab is selected. */
+  .p-panel:not([hidden]), .tools-section[data-active="true"] {
+    animation: lumaris-enter 230ms cubic-bezier(.22,1,.36,1);
+  }
+  /* Entry only on browsers without cross-document transitions. Never delay links. */
+  @supports not selector(:active-view-transition) {
+    html:not([data-auth-pending]) :is(main, .ws-app) {
+      animation: lumaris-enter 250ms ease-out;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-image-pair(*),
+  ::view-transition-new(*), ::view-transition-old(*) { animation: none !important }
+  ::view-transition-old(*) { display: none }
+}
