@@ -28,6 +28,23 @@ function sitemapXml() {
 }
 
 const ROBOTS_TXT = `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\n`;
+const APPLE_APP_SITE_ASSOCIATION = JSON.stringify({
+  applinks: {
+    apps: [],
+    details: [
+      {
+        appIDs: [
+          "NM3KC7FRAU.com.danielersen.lumaris",
+          "NM3KC7FRAU.com.danielersen.lumaris.mac",
+        ],
+        components: [
+          { "/": "/lumaquiz", "?": { code: "*" }, comment: "Rejoindre un LumaQuiz" },
+          { "/": "/lumaquiz", comment: "Page LumaQuiz" },
+        ],
+      },
+    ],
+  },
+});
 
 function rewriteAccountHtml(html, username) {
   const prefix = `/account/${username}`;
@@ -359,6 +376,15 @@ const site = {
       return assetResponse;
     }
     const cleanPath = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
+
+    if (cleanPath === "/.well-known/apple-app-site-association" || cleanPath === "/apple-app-site-association") {
+      return new Response(APPLE_APP_SITE_ASSOCIATION, {
+        headers: {
+          "Content-Type": "application/json; charset=UTF-8",
+          "Cache-Control": "public, max-age=3600",
+        },
+      });
+    }
 
     // Sitemap & robots are generated dynamically — always fresh, and any
     // trailing-slash variant 301s to the canonical URL (a submitted

@@ -33,7 +33,8 @@ async function apiQuizCreate(payload) {
 }
 
 function lumaquizWorkerBase() {
-  const username = sessionStorage.getItem("username") || "";
+  const fromPath = (window.__ACCOUNT_BASE_PATH__ || "").split("/")[2] || "";
+  const username = sessionStorage.getItem("username") || fromPath;
   return `https://lumaquiz-client-worker.${encodeURIComponent(username)}-cloudflare-account.workers.dev`;
 }
 
@@ -42,7 +43,9 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
   if (!root) return;
   root.hidden = false;
 
-  const usableChapters = chapters.filter((c) => String(c.raw_lessons || c.body || "").trim());
+  const usableChapters = chapters.filter((c) =>
+    String(c.raw_lessons || c.body || c.raw_recorded_lessons || "").trim()
+  );
   const fixedScope = chapter
     ? `chapter:${chapter.lesson_id}`
     : "subject";
@@ -138,22 +141,45 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
       <div class="lq-result">
         <p class="ws-tools-hint" style="text-align:center">Quiz « ${esc(quiz.title)} » prêt — ${quiz.questions_count} questions (${(quiz.formats || []).join(", ")}).</p>
         <div class="lq-code">${esc(quiz.code)}</div>
-        <p class="ws-tools-hint" style="text-align:center">Partage ce code aux joueurs — ils le saisissent sur <b>lumaris.fr.eu.org/lumaquiz</b>.</p>
+        <p class="ws-tools-hint" style="text-align:center">Partage l’invitation aux joueurs — le lien ouvre directement l’app Lumaris si elle est installée, sinon le site.</p>
         <div class="ws-tools" style="justify-content:center;flex-wrap:wrap">
           <a class="ws-btn ws-btn-primary" href="${esc(hostUrl)}" target="_blank" rel="noopener">${uiIcon("external", 13)} Ouvrir l'affichage hôte</a>
-          <button class="ws-btn ws-btn-ghost" type="button" id="lqCopy">Copier le lien joueur</button>
+          <button class="ws-btn ws-btn-primary" type="button" id="lqShare">Partager l'invitation</button>
+          <a class="ws-btn ws-btn-ghost" href="${esc(joinUrl)}" target="_blank" rel="noopener">Rejoindre</a>
+          <button class="ws-btn ws-btn-ghost" type="button" id="lqCopy">Copier le lien</button>
         </div>
-        <p class="ws-tools-hint" style="text-align:center;word-break:break-all"><a href="${esc(joinUrl)}" target="_blank" rel="noopener">${esc(joinUrl)}</a></p>
-        <p class="ws-tools-hint" style="text-align:center;word-break:break-all">Lien direct (secours) : <a href="${esc(directUrl)}" target="_blank" rel="noopener">${esc(directUrl)}</a></p>
+        <details style="margin-top:10px;text-align:center">
+          <summary class="ws-tools-hint" style="cursor:pointer">Options avancées</summary>
+          <p class="ws-tools-hint" style="margin-top:6px"><a href="${esc(directUrl)}" target="_blank" rel="noopener">Lien direct de secours</a></p>
+        </details>
         <p class="ws-tools-hint" style="text-align:center">Le code et les questions expirent après ${Math.round((quiz.ttl_seconds || 21600) / 3600)} h.</p>
       </div>`;
     root.querySelector("#lqCreate")?.remove();
     root.querySelector(".ws-modal-foot [data-close]").textContent = "Fermer";
-    root.querySelector("#lqCopy")?.addEventListener("click", async (e) => {
+    const copyLink = async (btn) => {
       try {
         await navigator.clipboard.writeText(joinUrl);
-        e.target.textContent = "Lien copié ✓";
+        if (btn) btn.textContent = "Lien copié ✓";
       } catch { /* clipboard indisponible */ }
+    };
+    root.querySelector("#lqShare")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({
+            title: `Rejoindre LumaQuiz — ${quiz.title || "Quiz"}`,
+            text: `Rejoins mon LumaQuiz « ${quiz.title || "Quiz"} » (code ${quiz.code}) :`,
+            url: joinUrl,
+          });
+          return;
+        } catch (err) {
+          if (err?.name === "AbortError") return;
+        }
+      }
+      await copyLink(btn);
+    });
+    root.querySelector("#lqCopy")?.addEventListener("click", async (e) => {
+      await copyLink(e.currentTarget);
     });
   };
 
