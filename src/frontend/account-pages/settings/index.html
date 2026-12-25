@@ -29,32 +29,47 @@
     <site-navbar site="client-worker" current="settings"></site-navbar>
 
     <div class="settings-shell">
-      <aside class="settings-sidebar" aria-label="Sections des paramètres">
-        <button class="settings-nav" type="button" data-target="sec-personalization" aria-label="Personnalisation" data-active="true">
-          <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/personalization.svg"></span>
-        </button>
-        <button class="settings-nav" type="button" data-target="sec-storage" aria-label="Stockage">
-          <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/folder.svg"></span>
-        </button>
-        <button class="settings-nav" type="button" data-target="sec-ai" aria-label="Intelligence artificielle">
-          <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/sparkles.svg"></span>
-        </button>
-        <button class="settings-nav" type="button" data-target="sec-workspace" aria-label="Workspace">
-          <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/grid.svg"></span>
-        </button>
-        <button class="settings-nav" type="button" data-target="sec-security" aria-label="Sécurité">
-          <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/user.svg"></span>
-        </button>
-        <button class="settings-nav" type="button" data-target="sec-backup" aria-label="Données & sauvegarde">
-          <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/download.svg"></span>
-        </button>
+      <aside class="settings-sidebar" aria-label="Navigation des paramètres">
+        <span class="settings-sidebar-title">Paramètres</span>
+        <nav class="settings-nav-list" aria-label="Rubriques">
+          <div class="settings-nav-group">
+            <span class="settings-nav-heading">Préférences</span>
+            <a class="settings-nav" href="#sec-personalization" data-target="sec-personalization" data-active="true" aria-current="location">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/personalization.svg"></span>
+              <span>Apparence</span>
+            </a>
+            <a class="settings-nav" href="#sec-storage" data-target="sec-storage">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/folder.svg"></span>
+              <span>Stockage</span>
+            </a>
+            <a class="settings-nav" href="#sec-ai" data-target="sec-ai">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/sparkles.svg"></span>
+              <span>Intelligence artificielle</span>
+            </a>
+            <a class="settings-nav" href="#sec-workspace" data-target="sec-workspace">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/grid.svg"></span>
+              <span>Espace de travail</span>
+            </a>
+          </div>
+          <div class="settings-nav-group">
+            <span class="settings-nav-heading">Compte</span>
+            <a class="settings-nav" href="#sec-backup" data-target="sec-backup">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/download.svg"></span>
+              <span>Données &amp; sauvegarde</span>
+            </a>
+            <a class="settings-nav" href="#sec-security" data-target="sec-security">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/user.svg"></span>
+              <span>Sécurité &amp; session</span>
+            </a>
+          </div>
+        </nav>
       </aside>
 
       <main class="settings-main" id="settingsMain">
         <div class="settings-hero-copy bento-block">
           <span class="block-eyebrow">Paramètres</span>
           <h1>Personnalisez votre expérience</h1>
-          <p>Chaque paramètre tient sur une ligne, regroupé par thème. Les changements s'appliquent immédiatement.</p>
+          <p>Les réglages sont regroupés par thème. Choisissez une rubrique pour accéder directement à ses options.</p>
         </div>
 
         <!-- ===== Catégorie : Personnalisation ===== -->
