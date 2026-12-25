@@ -10,7 +10,10 @@ const joinError = document.getElementById('joinError');
 
 const params = new URLSearchParams(location.search);
 if (params.get('pseudo')) pseudoInput.value = params.get('pseudo').slice(0, 20);
-if (params.get('code')) codeInput.value = params.get('code').replace(/\D/g, '').slice(0, 6);
+if (params.get('code')) {
+  codeInput.value = params.get('code').replace(/\D/g, '').slice(0, 6);
+  if (codeInput.value && !pseudoInput.value) pseudoInput.focus();
+}
 
 codeInput.addEventListener('input', () => {
   codeInput.value = codeInput.value.replace(/\D/g, '').slice(0, 6);

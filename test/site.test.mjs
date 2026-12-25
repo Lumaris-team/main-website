@@ -166,3 +166,13 @@ test('the public privacy contact is optional plain text, isolated from the HTML'
   assert.match(response.headers.get('cache-control'), /no-store/);
   assert.match(html,/adresse e-mail et votre identifiant/);
 });
+
+test('apple-app-site-association enables universal links for LumaQuiz',async()=>{
+  const response = await site.fetch(request('/.well-known/apple-app-site-association'),{ASSETS});
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('content-type'),/^application\/json/);
+  const data = await response.json();
+  const detail = data?.applinks?.details?.[0];
+  assert.ok(detail?.appIDs?.includes('NM3KC7FRAU.com.danielersen.lumaris'));
+  assert.ok(detail?.components?.some(c=>c['/']==='/lumaquiz'));
+});
