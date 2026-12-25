@@ -119,7 +119,7 @@ var m={"https://shared-assets.lumaris.fr.eu.org/icons/play.svg":`<svg viewBox="0
     :host([site="main-website"]) .feature { padding:8px 12px }
   }
   @media (max-width:880px) {
-    :host([site="main-website"]) .feature:nth-child(n+4) { display:none }
+    :host([site="main-website"]) .feature:nth-child(n+5) { display:none }
     .more + .right { width:max-content; max-width:calc(100vw - 36px); max-height:calc(100dvh - 96px); overflow:auto; overscroll-behavior:contain }
     .right > * { flex-shrink:0; overflow-wrap:anywhere; white-space:normal }
     :host([site="main-website"]) .right .mobile-link { display:flex }

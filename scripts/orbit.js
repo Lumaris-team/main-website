@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { fitScale, maxPointRadius } from '../src/frontend/pages/galaxy-fit.mjs';
 
 const loader = new GLTFLoader();
 const load = async name => (await loader.loadAsync('/assets/models/' + name + '.glb')).scene;
@@ -107,6 +108,7 @@ export async function mount(canvas, track, badge) {
   particles(model, tube, fade);
   const scene = new THREE.Scene();
   scene.add(model);
+  const modelRadius = tube ? 1 : maxPointRadius(model);
   if (tube) scene.fog = new THREE.Fog(0x071325, 14, 30);
   const camera = new THREE.PerspectiveCamera(tube ? 24 : 28, 1, .1, 100);
   camera.position.z = tube ? 18 : 8.8;
@@ -119,6 +121,8 @@ export async function mount(canvas, track, badge) {
   }
   let ratio;
   let portrait;
+  let mobileScale = Infinity;
+  let quality = 1, slowFrames = 0;
   let visible = false, frame = 0, last = 0, time = 0, progress = track?.progress || 0;
   let aimX = 0, aimY = 0, x = 0, y = 0, size = 1, logo;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -127,7 +131,7 @@ export async function mount(canvas, track, badge) {
     if (!rect.width || !rect.height) return;
     // Keep native density on phones, bound fill cost on large Retina displays.
     ratio = Math.min(devicePixelRatio, 3, 8192 / Math.max(rect.width, rect.height),
-      Math.sqrt(6000000 / (rect.width * rect.height)));
+      Math.sqrt(4000000 * quality / (rect.width * rect.height)));
     portrait = matchMedia('(max-width:760px), (max-aspect-ratio:4/5)').matches;
     const compact = matchMedia('(max-height:539px) and (min-width:471px)').matches;
     portrait = portrait && !compact;
@@ -143,6 +147,7 @@ export async function mount(canvas, track, badge) {
     const offset = badge && !portrait ? Math.min(rect.width * .26, 445) : 0;
     fade.value = offset ? canvas.width : 0;
     camera.setViewOffset(rect.width, rect.height, -offset, 0, rect.width, rect.height);
+    mobileScale = !tube && portrait ? fitScale(camera, modelRadius, .82) : Infinity;
     size = Math.min(1, camera.aspect * (offset ? .64 : 1.16));
     if (logo && badge) {
       const b = badge.getBoundingClientRect();
@@ -160,8 +165,21 @@ export async function mount(canvas, track, badge) {
   function render(now) {
     frame = 0;
     if (!visible || document.hidden || (track && !track.visible)) return;
-    const dt = Math.min(50, now - last);
+    const elapsed = last ? now - last : 0;
+    const dt = Math.min(50, elapsed);
     last = now;
+    if (!tube && renderer && !reduced.matches && elapsed > 22) {
+      slowFrames++;
+      if (slowFrames >= 8) {
+        slowFrames = 0;
+        if (quality > .5) {
+          quality = Math.max(.5, quality * .8);
+          resize();
+        }
+      }
+    } else {
+      slowFrames = 0;
+    }
     if (!reduced.matches) time += dt * .001;
     const smooth = reduced.matches ? 1 : 1 - Math.exp(-dt / 62);
     progress += ((track?.progress || 0) - progress) * smooth;
@@ -181,7 +199,8 @@ export async function mount(canvas, track, badge) {
     } else {
       const travel = p * (track?.slides?.length || 4);
       const zoom = 1 + .105 * Math.sin(travel * Math.PI * 2) + .46 * Math.pow(p, 9);
-      model.scale.setScalar((badge ? (portrait ? .34 : .304) : .247) * size * zoom);
+      const targetScale = (badge ? (portrait ? .34 : .304) : .247) * size * zoom;
+      model.scale.setScalar(portrait ? Math.min(targetScale, mobileScale) : targetScale);
       model.rotation.set(.38 + Math.sin(travel * 2.48) * .66 + y * .21 + Math.sin(time * .28) * .08,
         time * .065 + x * .26 + travel * Math.PI * .83, -.29 + p * 1.65 + .06 * Math.sin(time * .38));
       if (logo) logo.rotation.y = p * Math.PI * 4 + Math.sin(time * .7) * .24;
