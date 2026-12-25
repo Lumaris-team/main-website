@@ -799,25 +799,28 @@ function wireCredentials() {
 
 // ================= Sidebar anchors =================
 function wireSidebar() {
-  const buttons = document.querySelectorAll(".settings-nav[data-target]");
+  const links = [...document.querySelectorAll(".settings-nav[data-target]")];
   const sections = [...document.querySelectorAll(".settings-theme")];
-  if (!buttons.length || !sections.length) return;
+  if (!links.length || !sections.length) return;
 
-  buttons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const target = document.getElementById(btn.dataset.target);
-      target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const setActive = (id) => {
+    links.forEach((link) => {
+      const active = link.dataset.target === id;
+      link.dataset.active = String(active);
+      if (active) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
     });
+  };
+
+  links.forEach((link) => {
+    link.addEventListener("click", () => setActive(link.dataset.target));
   });
 
   const spy = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      buttons.forEach((b) => {
-        b.dataset.active = b.dataset.target === entry.target.id ? "true" : "false";
-        b.classList.toggle("active", b.dataset.target === entry.target.id);
-      });
-    }
+    const visible = entries
+      .filter((entry) => entry.isIntersecting)
+      .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+    if (visible[0]) setActive(visible[0].target.id);
   }, { rootMargin: "-30% 0px -60% 0px" });
   sections.forEach((s) => spy.observe(s));
 }
