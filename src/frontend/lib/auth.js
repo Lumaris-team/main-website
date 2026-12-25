@@ -3,6 +3,7 @@
 
 import { hideLoadingOverlay } from "/lib/loading.js";
 
+try { localStorage.removeItem("lumaris_ed_qcm_answers"); } catch {}
 const ACCOUNT_BASE = window.__ACCOUNT_BASE_PATH__ || "";
 const ACCOUNT_WORKER_BASE = window.__ACCOUNT_WORKER_BASE__ || "";
 const accountPath = (path) => `${ACCOUNT_BASE}${path}`;
@@ -120,6 +121,7 @@ async function doRenewJWT() {
       const response = await fetch(`${ACCOUNT_WORKER_BASE}/api/auth/exchange`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        redirect:"error",
         body: JSON.stringify({ username, oneTimeToken }),
       });
 
@@ -211,12 +213,14 @@ export async function authedFetch(input, init = {}) {
 
   const withAuth = (token) => ({
     ...init,
+    redirect:"error", cache:"no-store", credentials:"omit", referrerPolicy:"no-referrer",
     headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` },
   });
 
-  const requestUrl = typeof input === "string" && input.startsWith("/")
-    ? `${ACCOUNT_WORKER_BASE}${input}`
-    : input;
+  const target = new URL(input,ACCOUNT_WORKER_BASE || location.origin);
+  if (!ACCOUNT_WORKER_BASE || target.origin !== new URL(ACCOUNT_WORKER_BASE).origin || !target.pathname.startsWith("/api/") ||
+      target.username || target.password) throw new Error("Destination non autorisée");
+  const requestUrl = target.href;
   let res = await fetch(requestUrl, withAuth(jwt));
 
   if (res.status === 401) {
@@ -460,11 +464,17 @@ export function stopJWTRenewal() {
 // --- Logout -----------------------------------------------------------------
 
 export async function logout({ redirectTo = null } = {}) {
+  const token = getJWT();
   authEpoch++;
   clearAuth();
   stopJWTRenewal();
   // Revoke the persistent "rester connecté" session + expire its cookie.
+  const revoke = token && ACCOUNT_WORKER_BASE ? fetch(ACCOUNT_WORKER_BASE + "/api/auth/logout", {
+    method:"POST", headers:{Authorization:"Bearer "+token}, redirect:"error", keepalive:true,
+    signal:AbortSignal.timeout(6000)
+  }).catch(() => null) : null;
   await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true, signal: AbortSignal.timeout(6000) }).catch(() => {});
+  await revoke;
   // Deliberate logout → send the user to the sign-in page; session expiry
   // keeps the embedded overlay (redirectToAuth callers don't pass redirectTo).
   if (redirectTo) {

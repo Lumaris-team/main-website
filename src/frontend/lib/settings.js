@@ -118,13 +118,10 @@ export function applyThemeSettings(settings) {
       ? `radial-gradient(circle at center, ${normalized.color1} 0%, ${normalized.color2} 50%, ${normalized.color3} 100%)`
       : `linear-gradient(${normalized.gradientOrientation}, ${normalized.color1} 0%, ${normalized.color2} 50%, ${normalized.color3} 100%)`;
 
-  // Fond TOTAL ET GLOBAL : peint sur <html> (le canvas), qui propage à tout
-  // le viewport + overscroll. body reste transparent pour ne jamais dessiner
-  // de « rectangle » qui laisserait des vides aux bords quand le layout déborde.
-  root.style.background = background;
-  root.style.backgroundAttachment = "fixed";
-  root.style.backgroundRepeat = "no-repeat";
-  root.style.backgroundSize = "cover";
+  // The root paints the canvas during overscroll. The viewport layer in
+  // navigation.css keeps the gradient independent of the document length.
+  root.style.background = normalized.backgroundType === "solid" ? normalized.solidColor : normalized.color1;
+  root.classList.add("lumaris-themed");
   root.style.setProperty("--theme-background", background);
   root.style.setProperty("--theme-font-family", normalized.fontFamily);
   root.style.setProperty("--theme-font-weight", normalized.fontWeight);
@@ -137,9 +134,6 @@ export function applyThemeSettings(settings) {
   body.style.fontFamily = normalized.fontFamily;
   body.style.fontWeight = normalized.fontWeight;
   body.style.fontSize = `${normalized.fontSize}px`;
-  body.style.backgroundAttachment = "fixed";
-  body.style.backgroundRepeat = "no-repeat";
-  body.style.backgroundSize = "cover";
 }
 
 // Convertit {clé_backend: {value,…} | valeur} → objet settings frontend

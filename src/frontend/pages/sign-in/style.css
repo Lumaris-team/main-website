@@ -12,7 +12,7 @@
 .signin-shell .signin-logo { width: 44px; height: 38px; object-fit: contain; margin-bottom: 22px; }
 .signin-shell h1 { margin: 0 0 8px; font-size: clamp(28px, 3.4vw, 38px); font-weight: 500; letter-spacing: -.05em; }
 .signin-shell h1 em { color: var(--cyan); font-style: normal; }
-.signin-shell form { display: grid; gap: 18px; }
+.signin-shell form { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; }
 .signin-shell .field { display: grid; gap: 8px; }
 .signin-shell .field > span { color: #d6d4de; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .signin-shell .field input { width: 100%; padding: 13px 14px; border: 1px solid rgba(255,255,255,.12); border-radius: 9px; background: rgba(255,255,255,.03); color: var(--paper); font-size: 16px; outline: none; transition: border-color .15s ease; }
@@ -48,4 +48,3 @@
 .signin-shell.is-embedded { width: min(460px,100%); padding:0; min-height:0 }
 .signin-shell .signin-alt { font-size:14px }
 .signin-shell .form-error[hidden] { display:none }
-@media (max-width:370px) { .signin-shell .turnstile-container { zoom:.82 } }

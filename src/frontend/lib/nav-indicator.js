@@ -24,6 +24,9 @@ const NAV_INDICATOR_STYLE = `
               height 360ms cubic-bezier(.22, 1, .36, 1),
               opacity 180ms ease;
 }
+@media (prefers-reduced-motion: reduce) {
+  .lumaris-nav-bubble { transition: none }
+}
 .lumaris-nav-bubble[data-hovering="true"],
 .lumaris-nav-bubble[data-hovering="false"] { opacity: 1; }
 `;
@@ -88,7 +91,7 @@ export function attachNavIndicator(container) {
     bubble.dataset.hovering = String(hovering);
     bubble.style.width = `${itemRect.width / zoom}px`;
     bubble.style.height = `${itemRect.height / zoom}px`;
-    bubble.style.transform = `translate3d(${(itemRect.left - boxRect.left) / zoom - borderLeft}px, ${(itemRect.top - boxRect.top) / zoom - borderTop}px, 0)`;
+    bubble.style.transform = `translate3d(${(itemRect.left - boxRect.left) / zoom + container.scrollLeft - borderLeft}px, ${(itemRect.top - boxRect.top) / zoom + container.scrollTop - borderTop}px, 0)`;
   };
 
   items.forEach((item) => {
@@ -109,11 +112,13 @@ export function attachNavIndicator(container) {
     attributeFilter: ["data-active", "class", "aria-current", "hidden"],
   });
 
-  window.addEventListener("resize", () => {
-    if (!container.matches(":hover")) move(activeItemOf(container), false);
+  // Wrapping and font loading can move buttons without resizing the window.
+  const layout = new ResizeObserver(() => {
+    const hover = items.find(item => item.matches(":hover, :focus-visible"));
+    move(hover || activeItemOf(container), !!hover);
   });
-
-  requestAnimationFrame(() => move(activeItemOf(container), false));
+  layout.observe(container);
+  items.forEach(item => layout.observe(item));
   container.dataset.navIndicator = "1";
 }
 

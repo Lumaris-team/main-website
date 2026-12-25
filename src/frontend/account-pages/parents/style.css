@@ -82,7 +82,7 @@ body {
 .task-dot.open { background: var(--warn); box-shadow: 0 0 8px rgba(255,184,107,.6); }
 .task-dot.done { background: var(--ok); }
 .task-main { flex: 1; min-width: 0; }
-.task-title { font-size: .88rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-title { font-size: .88rem; font-weight: 600; overflow-wrap: anywhere; }
 .task-row.done .task-title { text-decoration: line-through; }
 .task-sub { font-size: .72rem; color: var(--mut); margin-top: 2px; display: flex; gap: 8px; flex-wrap: wrap; }
 .task-dur {
@@ -106,7 +106,7 @@ body {
   border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.03);
   padding: 12px 14px;
 }
-.subj-name { font-size: .82rem; font-weight: 700; margin-bottom: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subj-name { font-size: .82rem; font-weight: 700; margin-bottom: 8px; overflow-wrap: anywhere; }
 .subj-avg { font-family: "DM Mono", monospace; font-size: 1.05rem; font-weight: 700; }
 .subj-meta { font-size: .68rem; color: var(--mut); margin-top: 2px; }
 .note-chip {

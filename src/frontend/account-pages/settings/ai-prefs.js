@@ -1,3 +1,4 @@
+import { providerNames, loadCatalog, showQuota } from "/lib/ai-models.js";
 // Préférences IA — ordre des providers par contexte.
 // Chaque contexte (lesson / revision / exercise / assistant) stocke un plan
 // ordonné dans workspace_prefs « ai.<contexte> » :
@@ -15,10 +16,11 @@ const CONTEXTS = [
   { key: "assistant", label: "Assistant", hint: "Questions/réponses, assistant de chapitre" },
 ];
 
-const PROVIDERS = ["gemini", "groq", "workers"];
-const PROVIDER_LABELS = { gemini: "Gemini", groq: "Groq", workers: "Workers AI" };
+const PROVIDERS = Object.keys(providerNames);
+const PROVIDER_LABELS = providerNames;
 
 const state = {
+  errors: {},
   catalogs: {},            // provider → modèles live (tableau vide si indisponible)
   plans: {},               // contexte → plan de travail (providers[]), null = défauts
   customized: new Set(),   // contextes ayant un plan enregistré
@@ -47,10 +49,9 @@ async function api(path, options = {}) {
   return data;
 }
 
-// Défaut tant qu'aucun plan n'est enregistré : chaque provider disposant d'un
-// catalogue, avec son premier modèle live.
+// Les nouvelles clés ne sont utilisées dans les plans que sur ajout explicite.
 function defaultProviders() {
-  return PROVIDERS
+  return ["gemini", "groq", "workers"]
     .filter((p) => modelsOf(p).length)
     .map((p) => ({ provider: p, model: modelsOf(p)[0].id, use_search: p === "gemini", halt_on_error: false, enabled: true }));
 }
@@ -68,15 +69,55 @@ function isAvailable(entry) {
   return !models.length || models.some((m) => m.id === entry.model);
 }
 
+// Consulter les quotas ne doit modifier aucun plan du Workspace.
+function renderCatalog() {
+  const provider = document.getElementById("catalogProvider");
+  const search = document.getElementById("catalogSearch");
+  const model = document.getElementById("catalogModel");
+  const quota = document.getElementById("catalogQuota");
+  const previous = provider.value;
+  provider.replaceChildren(...PROVIDERS.map(p => new Option(label(p) + " · " + modelsOf(p).length, p)));
+  provider.value = PROVIDERS.includes(previous) ? previous : PROVIDERS.find(p => modelsOf(p).length) || PROVIDERS[0];
+  provider.disabled = false;
+  function filter() {
+    const key = provider.value;
+    const term = search.value.trim().toLowerCase();
+    const matches = modelsOf(key).filter(m => (m.id + " " + m.label).toLowerCase().includes(term));
+    const selected = model.value;
+    model.replaceChildren(...matches.map(m => new Option(m.label || m.id, m.id)));
+    if (matches.some(m => m.id === selected)) model.value = selected;
+    model.disabled = !matches.length;
+    search.disabled = !modelsOf(key).length;
+    if (!matches.length) {
+      model.append(new Option("Aucun modèle", ""));
+      showQuota(quota);
+      quota.textContent = state.errors[key] || (term ? "Aucun résultat" : "Aucun modèle compatible");
+      return;
+    }
+    model.onchange = () => showQuota(quota, key, matches.find(m => m.id === model.value));
+    model.onchange();
+  }
+  provider.onchange = () => { search.value = ""; filter(); };
+  search.oninput = filter;
+  filter();
+}
+
+let catalogVersion = 0;
 async function loadCatalogs() {
-  await Promise.all(PROVIDERS.map(async (p) => {
+  const version = ++catalogVersion;
+  const catalogs = {}, errors = {};
+  await Promise.all(PROVIDERS.map(async p => {
     try {
-      const data = await api(`/api/settings/ai-models?provider=${p}`);
-      state.catalogs[p] = Array.isArray(data?.models) ? data.models : [];
-    } catch {
-      state.catalogs[p] = [];
+      catalogs[p] = await loadCatalog(p);
+    } catch (error) {
+      catalogs[p] = [];
+      errors[p] = error.message || "Catalogue indisponible";
     }
   }));
+  if (version !== catalogVersion) return;
+  state.catalogs = catalogs;
+  state.errors = errors;
+  renderCatalog();
 }
 
 async function loadPlans() {
@@ -154,7 +195,10 @@ function buildRow(entry, index, plan, busy) {
     flag("Bloquer si échec", "halt_on_error", !!entry.halt_on_error, "Si ce provider échoue, ne pas essayer les suivants"),
     flag("Désactivé", "disabled", entry.enabled === false, "Ignorer ce provider pour ce contexte"),
   );
-  main.append(select, flags);
+  const quota = el("div", "model-quota");
+  quota.setAttribute("role", "status");
+  showQuota(quota, entry.provider, models.find(m => m.id === entry.model));
+  main.append(select, quota, flags);
 
   const tools = el("div", "aip-tools");
   const name = label(entry.provider);
@@ -184,9 +228,9 @@ function buildCard(ctx) {
   );
 
   const list = el("ol", "aip-list");
-  list.setAttribute("aria-label", `Ordre des providers — ${ctx.label}`);
+  list.setAttribute("aria-label", `Ordre des fournisseurs — ${ctx.label}`);
   plan.forEach((entry, i) => list.append(buildRow(entry, i, plan, busy)));
-  if (!plan.length) list.append(el("li", "aip-empty", "Aucun provider disponible pour ce compte."));
+  if (!plan.length) list.append(el("li", "aip-empty", "Ajoutez un fournisseur disponible ou configurez une clé API."));
 
   const add = el("div", "aip-add");
   for (const p of PROVIDERS) {
@@ -262,7 +306,7 @@ function editEntry(ctxKey, index, mutate) {
 async function save(ctxKey) {
   const ctx = CONTEXTS.find((c) => c.key === ctxKey);
   const plan = planOf(ctxKey);
-  if (!plan.length) return setStatus(ctxKey, "Ajoutez au moins un provider.", true);
+  if (!plan.length) return setStatus(ctxKey, "Ajoutez au moins un fournisseur.", true);
   const bad = plan.find((e) => !isAvailable(e));
   if (bad) {
     return setStatus(ctxKey, `Modèle indisponible pour ${label(bad.provider)} — choisissez-en un autre.`, true);
@@ -361,6 +405,9 @@ function onChange(event) {
 
   if (field === "model") {
     editEntry(ctxKey, index, (e) => { e.model = input.value; });
+    const { provider } = planOf(ctxKey)[index];
+    showQuota(input.closest(".aip-row").querySelector(".model-quota"), provider,
+      modelsOf(provider).find(m => m.id === input.value));
   } else if (field === "disabled") {
     editEntry(ctxKey, index, (e) => { e.enabled = !input.checked; });
   } else {
@@ -384,4 +431,10 @@ export async function initAiPrefs() {
   } catch (e) {
     renderError(e?.message || String(e));
   }
+}
+
+export async function refreshCatalogs() {
+  if (!root) return;
+  await loadCatalogs();
+  renderAll();
 }

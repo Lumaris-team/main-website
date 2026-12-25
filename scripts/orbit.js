@@ -13,11 +13,12 @@ function particles(group, tube, fade) {
       const colors = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
       const cyan = new THREE.Color(0x5ff6ff);
       const violet = new THREE.Color(0x9474ff);
+      const color = new THREE.Color();
       for (let i = 0; i < pos.count; i++) {
         const angle = Math.atan2(pos.getZ(i), pos.getX(i));
         const y = pos.getY(i);
         const intensity = .26 + 2.3 * Math.pow((1 + Math.cos(3 * angle + 1.65 * y)) * .5, 6);
-        const tint = violet.clone().lerp(cyan, (1 + Math.sin(angle + y * .48)) * .5);
+        const tint = color.copy(violet).lerp(cyan, (1 + Math.sin(angle + y * .48)) * .5);
         colors.setXYZ(i, tint.r * intensity, tint.g * intensity, tint.b * intensity);
       }
       object.geometry.setAttribute('color', colors);
@@ -124,14 +125,15 @@ export async function mount(canvas, track, badge) {
   function resize() {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    ratio = Math.min(devicePixelRatio, 3, Math.sqrt(10000000 / (rect.width * rect.height)));
+    // Keep native density on phones, bound fill cost on large Retina displays.
+    ratio = Math.min(devicePixelRatio, 3, 8192 / Math.max(rect.width, rect.height),
+      Math.sqrt(6000000 / (rect.width * rect.height)));
     portrait = matchMedia('(max-width:760px), (max-aspect-ratio:4/5)').matches;
     const compact = matchMedia('(max-height:539px) and (min-width:471px)').matches;
     portrait = portrait && !compact;
     if (canvas.width !== Math.floor(rect.width * ratio) || canvas.height !== Math.floor(rect.height * ratio)) {
       if (renderer) {
-        renderer.setPixelRatio(ratio);
-        renderer.setSize(rect.width, rect.height, false);
+        renderer.setDrawingBufferSize(rect.width, rect.height, ratio);
       } else {
         canvas.width = Math.floor(rect.width * ratio);
         canvas.height = Math.floor(rect.height * ratio);
@@ -186,7 +188,7 @@ export async function mount(canvas, track, badge) {
     }
     if (renderer) renderer.render(scene, camera);
     else project(camera, ratio);
-    canvas.classList.add('rendered');
+    if (!canvas.classList.contains('rendered')) canvas.classList.add('rendered');
     if (!reduced.matches && ((!tube && renderer) || Math.abs((track?.progress || 0) - p) > .00001)) wake();
   }
   const sizes = new ResizeObserver(resize);

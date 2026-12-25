@@ -113,21 +113,34 @@ async function renameItem(oldPath, newName) {
 // ===================== API — ÉcoleDirecte =====================
 
 const enc = encodeURIComponent;
+let navigation = 0;
+const escapeText = value => String(value ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;")
+  .replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
+
+async function checkedEd(res) {
+  const data = await res.json().catch(() => null);
+  const payload = data?.resp ?? data;
+  if (res.status === 409 || payload?.ed_session_cold || payload?.qcm_required)
+    throw new Error("Reconnecte ÉcoleDirecte depuis l’emploi du temps pour accéder aux fichiers.");
+  if (!res.ok || !payload || payload.error || payload.ok === false)
+    throw new Error("ÉcoleDirecte n’a pas pu terminer cette opération. Réessaie dans un instant.");
+  return payload;
+}
 
 async function edWorkspacesList() {
   const res = await authedFetch('/api/ed/files/workspaces', { method: 'GET' });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`);
-  return data?.resp?.workspaces || data?.workspaces || [];
+  const data = await checkedEd(res);
+  if (!Array.isArray(data.workspaces)) throw new Error("Espaces indisponibles.");
+  return data.workspaces;
 }
 
 // scope: "E" | "W:{id}" ; idfolder: UNC path ("" = root)
 async function edList(scope, idfolder = "") {
   const seg = idfolder ? `/${enc(idfolder)}` : "";
   const res = await authedFetch(`/api/ed/files/list/${scope}${seg}`, { method: 'GET' });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`);
-  const d = data?.resp || data || {};
+  const data = await checkedEd(res);
+  const d = data;
+  if (!Array.isArray(d.files) || !Array.isArray(d.folders)) throw new Error("Dossier inaccessible.");
   return {
     folders: (d.folders || []).map(normalizeEdNode),
     files: (d.files || []).map(normalizeEdNode),
@@ -147,7 +160,7 @@ function normalizeEdNode(n) {
     modified: n.date || "",
     extension: ext,
     readonly: !!n.readonly,
-    link: n.link || null,
+    link: /^https:\/\//i.test(n.link) ? n.link : null,
     node: n,                     // raw node for rename/delete payloads
   };
 }
@@ -157,8 +170,7 @@ async function edMkdir(parent, name) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ parent, name })
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data?.error) throw new Error(data?.error || data?.resp?.error || 'Création impossible');
+  await checkedEd(res);
 }
 
 async function edRename(node, newLibelle) {
@@ -166,8 +178,7 @@ async function edRename(node, newLibelle) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ node: node.node || { id: node.id, libelle: node.name, type: node.folder ? "folder" : "file" }, newLibelle })
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data?.error) throw new Error(data?.error || data?.resp?.error || 'Renommage impossible');
+  await checkedEd(res);
 }
 
 async function edDelete(nodes) {
@@ -175,8 +186,7 @@ async function edDelete(nodes) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ nodes: nodes.map((n) => n.node || { id: n.id, libelle: n.name, type: n.folder ? "folder" : "file" }) })
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data?.error) throw new Error(data?.error || data?.resp?.error || 'Suppression impossible');
+  await checkedEd(res);
 }
 
 async function edUpload(file, parent) {
@@ -184,14 +194,15 @@ async function edUpload(file, parent) {
   formData.append('file', file);
   formData.append('parent', parent || "");
   const res = await authedFetch('/api/ed/files/upload', { method: 'POST', body: formData });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data?.error) throw new Error(data?.error || data?.resp?.error || "Échec de l'envoi");
+  await checkedEd(res);
 }
 
 // Download → blob → object URL (the endpoint needs the Bearer token).
-async function edDownload(item) {
-  const res = await authedFetch(`/api/ed/files/download/${enc(item.id)}`, { method: 'GET' });
-  if (!res.ok) {
+async function downloadDocument(item, mega = false) {
+  const path = mega ? "/api/files/content/"+enc(item.path) : "/api/ed/files/download/"+enc(item.id);
+  const res = await authedFetch(path, { method: 'GET' });
+  if (res.status === 409) throw new Error("Reconnecte ÉcoleDirecte depuis l’emploi du temps.");
+  if (!res.ok || !/^attachment/i.test(res.headers.get("content-disposition") || "")) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data?.error || `Téléchargement impossible (${res.status})`);
   }
@@ -297,7 +308,7 @@ function renderBreadcrumb() {
     segments.forEach((segment, index) => {
       const path = segments.slice(0, index + 1).join('/');
       html += `<span class="path-separator">›</span>`;
-      html += `<span class="path-segment" data-path="${path}">${segment}</span>`;
+      html += `<span class="path-segment" data-path="${escapeText(path)}">${escapeText(segment)}</span>`;
     });
     breadcrumb.innerHTML = html;
     breadcrumb.querySelectorAll('.path-segment').forEach((segment) => {
@@ -309,14 +320,14 @@ function renderBreadcrumb() {
   // ED breadcrumb from the trail. In workspace view the trail root is the
   // workspace itself, so a "Espaces de travail" prefix crumb leads back to
   // the workspace list; in cloud view trail[0] already is the "Cloud" root.
-  const isWs = edView === 'ws';
+  const isWs = edView === 'ws' || edView === 'workspaces';
   const crumbs = isWs
-    ? [{ label: "Espaces de travail", i: -1 }, ...edTrail.slice(1).map((e, i) => ({ ...e, i: i + 1 }))]
+    ? [{ label: "Espaces de travail", i: -1 }, ...(edView === "ws" ? edTrail : []).map((e, i) => ({ ...e, i }))]
     : edTrail.map((e, i) => ({ ...e, i }));
   let html = "";
   crumbs.forEach((c, pos) => {
     if (pos > 0) html += `<span class="path-separator">›</span>`;
-    html += `<span class="path-segment" data-ed-i="${c.i}">${c.label}</span>`;
+    html += `<span class="path-segment" data-ed-i="${c.i}">${escapeText(c.label)}</span>`;
   });
   breadcrumb.innerHTML = html;
   breadcrumb.querySelectorAll('[data-ed-i]').forEach((seg) => {
@@ -372,7 +383,7 @@ function createFolderBlock(folder) {
   name.textContent = folder.name;
   const meta = document.createElement('div');
   meta.className = 'file-meta';
-  meta.innerHTML = `<span class="file-date">${folder.modified || 'Sans date'}</span>${folder.readonly ? '<span class="file-ext-badge">lecture seule</span>' : ''}`;
+  meta.innerHTML = `<span class="file-date">${escapeText(folder.modified || 'Sans date')}</span>${folder.readonly ? '<span class="file-ext-badge">lecture seule</span>' : ''}`;
   info.appendChild(name); info.appendChild(meta);
 
   const actions = document.createElement('div');
@@ -417,9 +428,9 @@ function createFileBlock(file) {
   const meta = document.createElement('div');
   meta.className = 'file-meta';
   meta.innerHTML = `
-    <span class="file-extension">${file.extension ? file.extension.toUpperCase() : 'FILE'}</span>
+    <span class="file-extension">${escapeText(file.extension ? file.extension.toUpperCase() : 'FILE')}</span>
     <span class="file-size">${formatFileSize(file.size)}</span>
-    <span class="file-date">${file.modified || 'Sans date'}</span>
+    <span class="file-date">${escapeText(file.modified || 'Sans date')}</span>
     ${isEd ? '<span class="file-source-badge">ED</span>' : ''}
     ${file.readonly ? '<span class="file-ext-badge">lecture seule</span>' : ''}`;
   info.appendChild(name); info.appendChild(meta);
@@ -449,6 +460,7 @@ function createFileBlock(file) {
 // ===================== NAVIGATION =====================
 
 async function navigateTo(path) {
+  const visit = ++navigation;
   currentPath = path;
   selectedFile = null;
   updateActionButtons();
@@ -460,12 +472,13 @@ async function navigateTo(path) {
   }
   try {
     const data = await downloadFiles(path, false);
-    if (path !== currentPath || source === "ed") return;
+    if (visit !== navigation || path !== currentPath || source === "ed") return;
     folders = data.folders || [];
     files = data.files || [];
     renderBreadcrumb(); renderFiles();
     setCachedData(path, data);
   } catch (error) {
+    if (visit !== navigation) return;
     console.error('Error navigating:', error);
     lumarisAlert(`Échec du chargement du dossier : ${error.message}`);
   }
@@ -506,7 +519,7 @@ async function openSelected() {
     if (!item) return;
     try {
       if (item.link) { window.open(item.link, '_blank', 'noopener'); return; }
-      await edDownload(item);
+      await downloadDocument(item);
     } catch (e) {
       lumarisAlert(e.message || 'Échec du téléchargement');
     }
@@ -515,11 +528,7 @@ async function openSelected() {
   const file = selectedFile;
   if (!file) return;
   try {
-    const res = await authedFetch(`/api/files/read/${encodeURIComponent(file.path.replace(/^files\//, ''))}`);
-    const data = await res.json().catch(() => ({}));
-    const url = data?.resp?.url || data?.url;
-    if (url) window.open(url, '_blank', 'noopener');
-    else lumarisAlert('Lien de téléchargement indisponible.');
+    await downloadDocument(file, true);
   } catch (e) {
     lumarisAlert(e.message || 'Échec de l\'ouverture du fichier');
   }
@@ -528,14 +537,20 @@ async function openSelected() {
 // ---------- ED navigation ----------
 
 async function renderWorkspaces() {
+  const visit = ++navigation;
+  edSelected = null; edReadOnly = true; edFolders = []; edFiles = [];
+  updateActionButtons();
   const filesList = document.getElementById('files-list');
   revealPanel(filesList, 'ed:workspaces');
   renderBreadcrumb();
   filesList.innerHTML = `<p class="ct-note" style="padding:20px">Chargement des espaces de travail…</p>`;
   try {
-    edWorkspaces = await edWorkspacesList();
+    const spaces = await edWorkspacesList();
+    if (visit !== navigation) return;
+    edWorkspaces = spaces;
   } catch (e) {
-    filesList.innerHTML = `<p class="ct-note" style="padding:20px">${e.message || 'Impossible de charger les espaces de travail.'}</p>`;
+    if (visit !== navigation) return;
+    filesList.textContent = e.message || "Chargement impossible.";
     return;
   }
   if (!edWorkspaces.length) {
@@ -549,9 +564,9 @@ async function renderWorkspaces() {
     block.innerHTML = `
       <div class="file-icon folder-icon">${getFolderIcon()}</div>
       <div class="file-info">
-        <h3 class="file-name">${w.titre || 'Espace de travail'}</h3>
+        <h3 class="file-name">${escapeText(w.titre || 'Espace de travail')}</h3>
         <div class="file-meta">
-          <span class="file-date">${w.creePar ? `par ${w.creePar}` : ''}${w.nbMembres != null ? ` · ${w.nbMembres} membre(s)` : ''}</span>
+          <span class="file-date">${w.creePar ? `par ${escapeText(w.creePar)}` : ''}${w.nbMembres != null ? ` · ${escapeText(w.nbMembres)} membre(s)` : ''}</span>
           ${w.cloud ? '' : '<span class="file-ext-badge">sans cloud</span>'}
           ${w.estMembre ? '' : '<span class="file-ext-badge">accès requis</span>'}
         </div>
@@ -582,20 +597,24 @@ function navigateEdInto(folder) {
 }
 
 async function loadEdDir(entry) {
+  const visit = ++navigation;
+  edSelected = null; edReadOnly = true; edFolders = []; edFiles = [];
+  updateActionButtons();
   const filesList = document.getElementById('files-list');
   renderBreadcrumb();
   filesList.innerHTML = `<p class="ct-note" style="padding:20px">Chargement…</p>`;
   try {
     const data = await edList(entry.scope, entry.idfolder);
+    if (visit !== navigation) return;
     edFolders = data.folders;
     edFiles = data.files;
-    edReadOnly = data.readonly;
+    edReadOnly = entry.scope !== "E" || data.readonly;
     renderFiles();
     updateActionButtons();
   } catch (e) {
-    filesList.innerHTML = `<p class="ct-note" style="padding:20px">${e.message || 'Dossier inaccessible.'}</p>`;
+    if (visit !== navigation) return;
+    filesList.textContent = e.message || "Chargement impossible.";
     edFolders = []; edFiles = [];
-    renderFiles();
   }
 }
 
@@ -750,10 +769,11 @@ document.addEventListener('keydown', (e) => {
 // ===================== INIT =====================
 
 async function init() {
+  const visit = ++navigation;
   try {
     renderSourceTabs();
     const data = await downloadFiles("", true);
-    if (currentPath || source === "ed") return;
+    if (visit !== navigation || currentPath || source === "ed") return;
     folders = data.folders || [];
     files = data.files || [];
     renderBreadcrumb();
@@ -761,6 +781,7 @@ async function init() {
     updateActionButtons();
 
   } catch (error) {
+    if (visit !== navigation) return;
     console.error('Error initializing files page:', error);
     const filesList = document.getElementById('files-list');
     if (filesList) {

@@ -1,4 +1,4 @@
-import { authedFetch } from "/lib/auth.js";
+import { authedFetch, logout } from "/lib/auth.js";
 
 const $ = (sel) => document.querySelector(sel);
 const API = "/api/settings/account";
@@ -73,9 +73,14 @@ $("#passwordForm").addEventListener("submit", async (e) => {
   btn.disabled = true;
   setStatus(status, "Vérification…");
   try {
-    await call("/password", "POST", { current, next });
+    const result = await call("/password", "POST", { current, next });
     e.target.reset();
-    setStatus(status, "Mot de passe changé.");
+    if (result?.revocationPending) {
+      setStatus(status, "Mot de passe changé. Déconnectez tous les appareils dans les réglages.",true);
+    } else {
+      setStatus(status,"Mot de passe changé. Veuillez vous reconnecter.");
+      await logout({redirectTo:"/sign-in"});
+    }
   } catch (err) {
     setStatus(status, err.message, true);
   } finally {

@@ -486,7 +486,7 @@ const circumference = 339.292;
 
 function renderStats(stats) {
   const storage = stats?.storage || { totalBytes: 0, capacityGB: 20, items: [] };
-  const ai = stats?.ai?.daily || { used: 0, limit: 10000 };
+  const ai = stats?.ai?.daily || {};
   const d1 = stats?.d1 || { totalBytes: 0, capacityGB: 5, items: [] };
 
   const capacityGB = storage.capacityGB || 20;
@@ -520,33 +520,15 @@ function renderStats(stats) {
     }
   }
 
-  const aiUsed = ai.used || 0;
-  const aiLimit = ai.limit || 10000;
-  fitPct($("#aiPct"), Math.round((aiUsed / aiLimit) * 100));
-  const aiCapEl = $("#aiCap");
-  if (aiCapEl) aiCapEl.textContent = `sur ${aiLimit} neurones`;
-  const aiUsageEl = $("#aiUsage");
-  if (aiUsageEl) aiUsageEl.textContent = `${aiUsed} / ${aiLimit} neurones`;
-  ringFraction($("#ringAi"), aiUsed / aiLimit);
-
-  // Gemini & Groq — external providers routed through the AI gateways.
-  // No daily quota exists for them: each ring shows the provider's share of
-  // today's total AI tokens (gemini + groq + workers_ai gateway logs).
   const providers = stats?.ai?.providers || {};
-  const provKeys = ["gemini", "groq"];
-  const provTotal = ["workers_ai", ...provKeys].reduce((sum, k) => sum + (providers[k]?.used || 0), 0);
-  const renderProviderRing = (key, pctSel, capSel, usageSel, ringSel) => {
-    const used = providers[key]?.used || 0;
-    const share = provTotal > 0 ? used / provTotal : 0;
-    fitPct($(pctSel), Math.round(share * 100));
-    const capEl = $(capSel);
-    if (capEl) capEl.textContent = `${used.toLocaleString("fr-FR")} token${used > 1 ? "s" : ""}`;
-    const usageEl = $(usageSel);
-    if (usageEl) usageEl.textContent = `${used.toLocaleString("fr-FR")} token${used > 1 ? "s" : ""} aujourd'hui`;
-    ringFraction($(ringSel), share);
-  };
-  renderProviderRing("gemini", "#geminiPct", "#geminiCap", "#geminiUsage", "#ringGemini");
-  renderProviderRing("groq", "#groqPct", "#groqCap", "#groqUsage", "#ringGroq");
+  const labels = {workers_ai:"Workers AI", gemini:"Gemini", groq:"Groq", openrouter:"OpenRouter", openai:"OpenAI", anthropic:"Claude"};
+  $("#aiUsage").textContent = ai.used == null ? "Statistiques indisponibles" : ai.used.toLocaleString("fr-FR")+" tokens aujourd’hui";
+  $("#aiProviderUsage").replaceChildren(...Object.entries(providers).map(([key, data]) => {
+    const row = document.createElement("span");
+    const share = ai.used ? Math.round(data.used / ai.used * 100) : 0;
+    row.textContent = (labels[key] || key)+" · "+data.used.toLocaleString("fr-FR")+" tokens ("+share+" %)";
+    return row;
+  }));
 
   // D1 databases (tasks & co) — per-table breakdown with individual %
   const d1Bytes = d1.totalBytes || 0;
@@ -741,9 +723,16 @@ async function loadCredentials() {
   }
 }
 
+function credentialMessage(worker, text, isError = false) {
+  if (worker !== "ai-client-worker") return credStatus(text, isError);
+  const el = $("#aiCredStatus");
+  el.textContent = text;
+  el.style.color = isError ? "#fb7185" : "";
+}
+
 async function saveCredentials(worker, btn) {
   const inputs = CRED_INPUTS.filter((i) => i.dataset.worker === worker && i.value.trim().length > 0);
-  if (!inputs.length) { credStatus("Aucune nouvelle valeur à enregistrer."); return; }
+  if (!inputs.length) { credentialMessage(worker, "Aucune nouvelle valeur à enregistrer."); return; }
   btn.disabled = true;
   try {
     for (const input of inputs) {
@@ -757,10 +746,11 @@ async function saveCredentials(worker, btn) {
       if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`);
       input.value = "";
     }
-    credStatus("Identifiants enregistrés.");
+    credentialMessage(worker, "Identifiants enregistrés.");
     await loadCredentials();
+    if (worker === "ai-client-worker") (await import("./ai-prefs.js")).refreshCatalogs();
   } catch (e) {
-    credStatus(`Enregistrement échoué : ${e?.message || e}`, true);
+    credentialMessage(worker, `Enregistrement échoué : ${e?.message || e}`, true);
   } finally {
     btn.disabled = false;
   }
@@ -778,10 +768,11 @@ async function clearCredentials(worker, btn, label = null) {
       const data = payload?.resp ?? payload;
       if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`);
     }
-    credStatus(`Identifiants ${name} effacés.`);
+    credentialMessage(worker, `Identifiants ${name} effacés.`);
     await loadCredentials();
+    if (worker === "ai-client-worker") (await import("./ai-prefs.js")).refreshCatalogs();
   } catch (e) {
-    credStatus(`Effacement échoué : ${e?.message || e}`, true);
+    credentialMessage(worker, `Effacement échoué : ${e?.message || e}`, true);
   } finally {
     btn.disabled = false;
   }
@@ -847,8 +838,10 @@ async function initSettingsPage() {
   wireFontSelect();
   initColorPickers();
   wireSession();
+  wirePrivacy();
   wireBackup();
   wireCredentials();
+  import("./ai-prefs.js").then(m => m.initAiPrefs()).catch(e => console.warn("AI prefs", e));
   wireSidebar();
   loadIcons("[data-icon]").catch(() => undefined);
   renderSession();
@@ -875,8 +868,6 @@ async function initSettingsPage() {
     if (section) {
       const { initWorkspaceAdmin } = await import("./workspace-admin.js");
       initWorkspaceAdmin(section);
-      const { initAiPrefs } = await import("./ai-prefs.js");
-      initAiPrefs().catch((e) => console.warn("AI prefs failed to load:", e));
       const { initExamTemplate } = await import("./exam-template.js");
       initExamTemplate().catch((e) => console.warn("Exam template failed to load:", e));
     }
@@ -886,3 +877,50 @@ async function initSettingsPage() {
 }
 
 document.addEventListener("DOMContentLoaded", initSettingsPage);
+
+async function privacyRequest(method, body) {
+  const res = await authedFetch("/api/settings/privacy", {
+    method, headers:{"Content-Type":"application/json"}, body:body ? JSON.stringify(body) : undefined
+  });
+  const result = await res.json();
+  const data = result?.resp ?? result;
+  if (!res.ok || !data || data.error) throw new Error("Action indisponible");
+  return data;
+}
+
+function wirePrivacy() {
+  const choice = $("#homeworkAI");
+  const status = $("#privacyStatus");
+  const report = message => { status.textContent = message; };
+  privacyRequest("GET").then(data => {
+    if (typeof data.homeworkAI !== "boolean") return;
+    choice.checked = data.homeworkAI;
+    choice.disabled = false;
+  }).catch(() => report("Impossible de consulter votre préférence."));
+  choice.onchange = async () => {
+    choice.disabled = true;
+    try {
+      const data = await privacyRequest("PUT",{homeworkAI:choice.checked});
+      if (data.homeworkAI !== choice.checked) throw new Error();
+      report(choice.checked ? "Analyse automatique activée." : "Analyse automatique désactivée.");
+    } catch {
+      choice.checked = !choice.checked;
+      report("Modification non confirmée. Actualisez pour vérifier.");
+    } finally { choice.disabled = false; }
+  };
+  $("#clearSnapshot").onclick = async () => {
+    if (!confirm("Effacer la copie temporaire ? Les notes et devoirs synchronisés sont conservés. Une prochaine synchronisation pourra créer une nouvelle copie.")) return;
+    try {
+      const result = await privacyRequest("DELETE",{scope:"ed_snapshot"});
+      report(result.cleared ? "Copie temporaire effacée." : "Suppression non confirmée.");
+    } catch { report("Suppression non confirmée."); }
+  };
+  $("#endAllSessions").onclick = async () => {
+    if (!confirm("Fermer toutes les sessions du compte, y compris celles des parents ?")) return;
+    try {
+      const result = await privacyRequest("POST",{scope:"all_sessions"});
+      if (!result.revoked) throw new Error();
+      await logout({redirectTo:"/sign-in"});
+    } catch { alert("La déconnexion des appareils n’a pas pu être confirmée."); }
+  };
+}

@@ -1,0 +1,49 @@
+import { authedFetch } from "/lib/auth.js";
+
+export const providerNames = {
+  gemini:"Gemini", groq:"Groq", workers:"Workers AI",
+  openrouter:"OpenRouter", openai:"OpenAI · GPT", anthropic:"Anthropic · Claude",
+};
+
+export async function loadCatalog(provider) {
+  const response = await authedFetch("/api/settings/ai-models?"+new URLSearchParams({provider}));
+  const payload = await response.json();
+  const data = payload?.resp ?? payload;
+  if (!response.ok || data?.error || !Array.isArray(data?.models)) throw new Error(data?.error || "Catalogue indisponible");
+  return data.models;
+}
+
+// Requests are shared across repeated choices in the four preferences cards.
+// A late response must never replace a newer selection.
+const pending = new Map();
+const selections = new WeakMap();
+export async function showQuota(target, provider, model) {
+  const ticket = {};
+  selections.set(target, ticket);
+  target.replaceChildren();
+  if (!model || !provider) return;
+  if (model.limitSummary) {
+    const limits = document.createElement("strong");
+    limits.textContent = model.limitSummary;
+    target.append(limits);
+  }
+  const status = document.createElement("span");
+  status.textContent = "Lecture des quotas…";
+  target.append(status);
+  const query = new URLSearchParams({provider, model:model.nativeId || model.id}).toString();
+  if (!pending.has(query)) {
+    const request = authedFetch("/api/ai/quota?"+query)
+      .then(async res => res.ok ? res.json() : null)
+      .catch(() => null).finally(() => pending.delete(query));
+    pending.set(query, request);
+  }
+  const payload = await pending.get(query);
+  if (selections.get(target) !== ticket) return;
+  const data = payload?.resp ?? payload;
+  status.textContent = data?.quotaSummary || "Quotas indisponibles";
+  if (data?.observedAt && data?.rates?.length) {
+    const note = document.createElement("small");
+    note.textContent = "Observation à "+new Date(data.observedAt).toLocaleTimeString("fr-FR");
+    target.append(note);
+  }
+}

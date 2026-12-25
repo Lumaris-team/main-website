@@ -1,3 +1,21 @@
+html {
+  min-height: 100%;
+  overscroll-behavior: none;
+  overflow-wrap: anywhere;
+}
+body { min-height: 100vh; min-height: 100dvh }
+html.lumaris-themed { scroll-padding-top: 88px }
+html.lumaris-themed::before, html:has(body:not(.home) > site-navbar[site="main-website"])::before {
+  content: "";
+  position: fixed;
+  inset: -3vmax;
+  min-height: calc(100lvh + 6vmax);
+  z-index: -1;
+  pointer-events: none;
+  background: var(--theme-background);
+  background-repeat: no-repeat;
+  background-size: cover;
+}
 /* One opt-in and one motion curve across public, student and parent pages. */
 @view-transition { navigation: auto }
 site-navbar:defined { view-transition-name: site-navbar }
@@ -7,13 +25,13 @@ html[data-auth-pending] body { visibility: hidden }
 @keyframes lumaris-enter {
   from { opacity: 0; transform: translateY(8px) }
 }
-@keyframes lumaris-leave {
-  to { opacity: 0; transform: translateY(-4px) }
+@keyframes lumaris-reveal {
+  from { opacity: 0 }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  ::view-transition-old(root) { animation: lumaris-leave 210ms ease-in both }
-  ::view-transition-new(root) { animation: lumaris-enter 320ms cubic-bezier(.22,1,.36,1) both }
+  ::view-transition-old(root) { animation: none; mix-blend-mode: normal }
+  ::view-transition-new(root) { mix-blend-mode: normal; animation: lumaris-reveal 320ms cubic-bezier(.22,1,.36,1) both }
   ::view-transition-group(site-navbar) { animation-duration: 260ms }
   /* Hidden panels start a new animation when their tab is selected. */
   .p-panel:not([hidden]), .tools-section[data-active="true"] {

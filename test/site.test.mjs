@@ -59,7 +59,7 @@ test('temporary failures preserve cookies, a confirmed expiry clears them', asyn
   assert.match((await resolve()).headers.get('Set-Cookie'),/Max-Age=0/);
   payload = {valid:true,username:'test',jwt:'demo',oneTimeToken:'ott',role:'parent'};
   const valid = await resolve();
-  assert.match(valid.headers.get('Set-Cookie'), /HttpOnly; SameSite=Lax; Secure/);
+  assert.equal(valid.headers.get('Set-Cookie'),null); // no sliding expiry
   assert.equal((await valid.json()).role,'parent');
 });
 
@@ -132,4 +132,37 @@ test('each tour link resolves to a public page and an existing section', async (
       assert.ok(html.includes('href="#' + id + '" data-caption='), id);
     } else assert.ok(html.includes('id="' + id + '"'), path + '#' + id);
   }
+});
+
+test('private session changes require same-origin requests, with no sliding expiry',async t=>{
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async()=>{calls++;return Response.json({sessionId:'fixture'});});
+  const remember = origin => site.fetch(new Request('https://lumaris.test/auth/remember',{
+    method:'POST',headers:{origin,'content-type':'application/json'},
+    body:JSON.stringify({username:'example',oneTimeToken:'fixture'})
+  }),{});
+  assert.equal((await remember('https://other.test')).status,403);
+  assert.equal(calls,0);
+  const response = await remember('https://lumaris.test');
+  assert.match(response.headers.get('set-cookie'),/HttpOnly; SameSite=Lax; Secure/);
+  const notice = await site.fetch(request('/security'),{ASSETS});
+  assert.match(notice.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+  assert.match(await notice.text(),/Confidentialité · RGPD/);
+});
+
+test('both calculators can run under the account content policy',async()=>{
+  const {calculate} = await import('../src/frontend/lib/calculator.js');
+  assert.equal(calculate('2(3+4)−3²'.replace('²','^2')),5);
+  assert.equal(calculate('cos(0)+√(9)'),4);
+  assert.equal(calculate('2^3^2'),512);
+  assert.equal(calculate('10^(2)'),100);
+  assert.throws(()=>calculate('not a number'));
+});
+
+test('the public privacy contact is optional plain text, isolated from the HTML',async()=>{
+  const response = await site.fetch(request('/security'),{ASSETS,PUBLIC_PRIVACY_NOTICE:'Équipe <exemple> & $&'});
+  const html = await response.text();
+  assert.match(html, /id="privacy-contact">Équipe &lt;exemple&gt; &amp; \$&amp;<\/p>/);
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  assert.match(html,/adresse e-mail et votre identifiant/);
 });

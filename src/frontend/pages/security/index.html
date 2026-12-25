@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <link rel="stylesheet" href="/navigation.css">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sécurité — Lumaris</title>
+  <title>Sécurité et confidentialité · RGPD — Lumaris</title>
   <meta name="description" content="Ce que la connexion enregistre, les services que vous pouvez relier et les précautions à prendre sur un appareil partagé.">
   <meta name="theme-color" content="#080b1b">
   <meta name="robots" content="index, follow">
@@ -12,7 +12,7 @@
   <link rel="icon" href="/assets/logo/lumaris.png">
   <link rel="manifest" href="/site.webmanifest">
   <meta property="og:url" content="https://lumaris.fr.eu.org/security">
-  <meta property="og:title" content="Sécurité — Lumaris">
+  <meta property="og:title" content="Sécurité et confidentialité · RGPD — Lumaris">
   <meta property="og:description" content="Ce que la connexion enregistre, les services que vous pouvez relier et les précautions à prendre sur un appareil partagé.">
   <meta property="og:image" content="https://lumaris.fr.eu.org/assets/logo/lumaris.png">
   <meta property="og:type" content="website">
@@ -44,30 +44,49 @@
       <h1>Votre espace,<br><em>vos accès.</em></h1>
       <p>Un parent consulte les résultats. Un invité répond à un quiz. Un élève organise son travail. Chaque rôle donne accès aux fonctions dont il a besoin.</p>
       <a class="primary" href="#controls">Comprendre les accès <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
+      <p><a href="#rgpd">Vos données et vos droits ↓</a></p>
     </div>
     <div class="seal" aria-hidden="true"><i></i><i></i><i></i><svg viewBox="0 0 64 72"><path d="M32 3 59 14v20Q59 54 32 69 5 54 5 34V14Z M20 35l8 8 16-17"/></svg></div>
   </section>  <section id="controls" class="band wrap">
     <div class="kicker">Les contrôles</div><h2>De la connexion <em>à la session.</em></h2>
     <div class="tiles">
-      <article><small>01</small><h3>Vérification</h3><p>Le formulaire web utilise Cloudflare Turnstile pour limiter les connexions automatisées.</p></article>
-      <article><small>02</small><h3>Tentatives limitées</h3><p>Le service d’authentification limite les essais répétés depuis une même adresse réseau.</p></article>
-      <article><small>03</small><h3>Session temporaire</h3><p>Le site conserve les jetons courants dans l’onglet et les renouvelle pendant votre utilisation.</p></article>
-      <article><small>04</small><h3>Rester connecté</h3><p>Cette option utilise un cookie Secure et HttpOnly. Sur un ordinateur partagé, laissez-la décochée et déconnectez-vous en partant.</p></article>
+      <article><small>01</small><h3>Connexion</h3><p>Votre mot de passe est personnel. Ni un organisateur de quiz ni une personne qui vous aide ne doit vous le demander.</p></article>
+      <article><small>02</small><h3>Échanges protégés</h3><p>Les échanges avec Lumaris sont chiffrés pendant le transport. Vérifiez l’adresse du site avant de vous connecter.</p></article>
+      <article><small>03</small><h3>Fin de session</h3><p>Sur un appareil partagé, déconnectez-vous avant de quitter le site. Si vous avez un doute, vous pouvez fermer toutes les sessions dans les réglages.</p></article>
+      <article><small>04</small><h3>Rester connecté</h3><p>Cette option conserve la connexion sur votre appareil grâce à un cookie pendant 30 jours au maximum. Réservez-la à vos appareils personnels.</p></article>
       <article><small>05</small><h3>Lecture parentale</h3><p>Un accès parent configuré permet de consulter le travail et les résultats. Les commandes de modification sont réservées à l’élève.</p></article>
-      <article><small>06</small><h3>Partie invitée</h3><p>Un joueur reçoit un jeton limité à sa place sur le serveur de l’hôte. Gardez le lien de commande privé et transmettez seulement le code ou le lien joueur.</p></article>
+      <article><small>06</small><h3>Partie invitée</h3><p>Les invités peuvent jouer sans accéder au compte de l’hôte. Partagez seulement le code ou le lien joueur.</p></article>
     </div>
   </section>
-  <section id="donnees" class="band wrap">
-    <div class="kicker">Les données</div><h2>Ce que vous <em>partagez.</em></h2>
+  <section id="rgpd" class="band wrap">
+    <div class="kicker" id="donnees">Confidentialité · RGPD</div>
+    <h2>Où vont <em>vos données ?</em></h2>
     <div class="tiles">
-      <article><small>01</small><h3>ÉcoleDirecte et fichiers</h3><p>Les services reliés fournissent les données scolaires et les documents. Le réglage ÉcoleDirecte permet de retirer les identifiants enregistrés.</p></article>
-      <article><small>02</small><h3>Assistant IA</h3><p>Le texte ou les documents nécessaires à la réponse sont transmis au service sélectionné. Évitez les informations personnelles inutiles.</p></article>
-      <article><small>03</small><h3>Export et restauration</h3><p>Exportez vos données structurées au format JSON dans les réglages. La restauration les fusionne avec les données présentes. Les fichiers MEGA restent sur MEGA.</p></article>
+      <article><small>01</small><h3>Votre espace</h3><p>Chaque compte dispose de sa propre instance sur un compte Cloudflare créé à l’inscription. Vous y gérez vos cours, notes, devoirs, préférences et accès. Une intervention d’assistance sur votre instance nécessite votre accord.</p></article>
+      <article><small>02</small><h3>Les services communs</h3><p>Le service de comptes associe votre adresse e-mail et votre identifiant pour retrouver votre compte. Le site et ses hébergeurs traitent aussi des données techniques, dont l’adresse IP, pour charger les pages et protéger les connexions. Ces données peuvent figurer dans leurs journaux.</p></article>
+      <article><small>03</small><h3>Sur cet appareil</h3><p>Le navigateur conserve les informations de session dans l’onglet et vos préférences d’affichage sur l’appareil. Les applications peuvent garder une copie locale pour le mode hors ligne. Effacer un appareil ne supprime pas les données du compte.</p></article>
+      <article><small>04</small><h3>Services reliés</h3><p>ÉcoleDirecte fournit vos données scolaires si vous le reliez. Les fichiers confiés à MEGA y restent hébergés. Retirer un identifiant ne supprime pas les données déjà importées. Le chargement de polices et d’outils peut transmettre votre IP à des services tiers. Les notifications mobiles passent par Apple ou Google avec un identifiant d’appareil et le contenu du message.</p></article>
+      <article><small>05</small><h3>Intelligence artificielle</h3><p>Les demandes, pièces jointes et extraits pertinents de votre espace peuvent passer par Cloudflare, les fournisseurs configurés et leurs partenaires. OpenRouter peut aussi transmettre la demande au fournisseur du modèle. L’historique des conversations est conservé sur votre instance et ses services associés. L’analyse automatique des devoirs est désactivée par défaut. Évitez les noms et les informations sensibles.</p></article>
+      <article><small>06</small><h3>LumaQuiz</h3><p>Un annuaire temporaire relie le code à l’identifiant de l’hôte. Son instance traite votre pseudo, vos réponses et vos scores. Votre pseudo et votre classement sont visibles des participants. Une IA peut corriger les réponses rédigées. Choisissez un pseudo sans votre nom.</p></article>
     </div>
   </section>
-  <section id="report" class="band wrap split"><h2>Signaler <em>un problème.</em></h2><p>Contactez <a href="https://github.com/Lumaris-team">l’équipe Lumaris ↗</a> en précisant la page et les circonstances. Ne publiez aucun mot de passe, lien privé ou document scolaire.</p></section></main>
+  <section class="band wrap" id="droits">
+    <div class="kicker">Vos choix</div><h2>Garder la main <em>sur vos données.</em></h2>
+    <div class="tiles">
+      <article><small>01</small><h3>Durées de conservation</h3><p>Une partie et son code expirent après 6 heures. La dernière copie temporaire d’import ÉcoleDirecte est utilisable 7 jours au maximum. Elle est ensuite purgée quotidiennement. Les éléments datés de la corbeille sont purgés après 30 jours. Les cours et données synchronisées restent dans votre espace jusqu’à leur suppression.</p></article>
+      <article><small>02</small><h3>Consulter et modifier</h3><p>Corrigez votre profil dans Compte. Dans Réglages, ouvrez Données et sauvegarde pour exporter vos données structurées, effacer la copie temporaire ou activer et désactiver l’analyse automatique des devoirs. Les conversations se suppriment depuis l’historique IA.</p></article>
+      <article><small>03</small><h3>Faire une demande</h3><p>Selon votre situation, vous pouvez demander l’accès, la rectification, l’effacement, la limitation, la portabilité ou vous opposer à un traitement. Vous pouvez retirer un consentement pour l’avenir et saisir votre autorité de protection des données, par exemple la <a href="https://www.cnil.fr/fr/agir">CNIL en France ↗</a>.</p></article>
+    </div>
+    <div class="privacy-contact">
+      <h3>À qui s’adresser ?</h3>
+      <p>Pour les données de l’instance, contactez la personne ou l’organisme qui l’administre. Pour un quiz, contactez son organisateur. Si vous êtes mineur, un adulte de confiance peut vous accompagner. Ne publiez pas de document scolaire ni d’adresse e-mail dans une discussion publique.</p>
+      <p id="privacy-contact">Pour le site et l’annuaire commun, utilisez le canal privé par lequel votre accès vous a été remis.</p>
+      <p>Certains prestataires peuvent traiter des données en dehors de l’Espace économique européen. Les lieux, durées et garanties dépendent des services activés. Demandez ces précisions avant de relier un service.</p>
+    </div>
+  </section>
+  <section id="report" class="band wrap split"><h2>Signaler <em>un problème.</em></h2><p>Pour un problème technique, indiquez la page concernée et ce que vous faisiez. Gardez vos informations personnelles, mots de passe et liens privés hors des signalements publics.</p></section></main>
 <footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
-  <nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/how-it-works#fonctionnalites">Fonctionnalités</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/about-us">À propos</a><a href="/sign-up">Accès</a></nav>
+  <nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/how-it-works#fonctionnalites">Fonctionnalités</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/security#rgpd">Confidentialité · RGPD</a><a href="/about-us">À propos</a><a href="/sign-up">Accès</a></nav>
 </footer>
 </body>
 </html>

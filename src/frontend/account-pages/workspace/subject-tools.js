@@ -1,3 +1,4 @@
+import { calculate } from "/lib/calculator.js";
 // Condensed per-subject tools — calculator + unit converter.
 // Same logic as account-pages/tools but DOM-scoped to a container and
 // without backend history (calculator history stays local-only).
@@ -173,57 +174,7 @@ class SubjectCalculator {
   calculate() {
     const originalExpression = this.expression;
     try {
-      let evalExpression = this.expression
-        .replace(/×/g, "*")
-        .replace(/÷/g, "/")
-        .replace(/−/g, "-")
-        .replace(/(\d)(π)/g, "$1*Math.PI")
-        .replace(/(\d)(e(?![x^]))/g, "$1*Math.E")
-        .replace(/(\d)(sin⁻¹\()/g, "$1*Math.asin(")
-        .replace(/(\d)(cos⁻¹\()/g, "$1*Math.acos(")
-        .replace(/(\d)(tan⁻¹\()/g, "$1*Math.atan(")
-        .replace(/(\d)(sin\()/g, "$1*Math.sin(")
-        .replace(/(\d)(cos\()/g, "$1*Math.cos(")
-        .replace(/(\d)(tan\()/g, "$1*Math.tan(")
-        .replace(/(\d)(log\()/g, "$1*Math.log10(")
-        .replace(/(\d)(ln\()/g, "$1*Math.log(")
-        .replace(/(\d)(√\()/g, "$1*Math.sqrt(")
-        .replace(/(\d)(∛\()/g, "$1*Math.cbrt(")
-        .replace(/(\d)\(/g, "$1*(")
-        .replace(/\)(\d)/g, ")*$1")
-        .replace(/\)(π)/g, ")*Math.PI")
-        .replace(/\)(e(?![x^]))/g, ")*Math.E")
-        .replace(/\)(sin⁻¹\()/g, ")*Math.asin(")
-        .replace(/\)(cos⁻¹\()/g, ")*Math.acos(")
-        .replace(/\)(tan⁻¹\()/g, ")*Math.atan(")
-        .replace(/\)(sin\()/g, ")*Math.sin(")
-        .replace(/\)(cos\()/g, ")*Math.cos(")
-        .replace(/\)(tan\()/g, ")*Math.tan(")
-        .replace(/\)(log\()/g, ")*Math.log10(")
-        .replace(/\)(ln\()/g, ")*Math.log(")
-        .replace(/\)(√\()/g, ")*Math.sqrt(")
-        .replace(/\)(∛\()/g, ")*Math.cbrt(")
-        .replace(/π/g, "Math.PI")
-        .replace(/e(?![x^])/g, "Math.E")
-        .replace(/sin⁻¹\(/g, "Math.asin(")
-        .replace(/cos⁻¹\(/g, "Math.acos(")
-        .replace(/tan⁻¹\(/g, "Math.atan(")
-        .replace(/sin\(/g, "Math.sin(")
-        .replace(/cos\(/g, "Math.cos(")
-        .replace(/tan\(/g, "Math.tan(")
-        .replace(/log\(/g, "Math.log10(")
-        .replace(/ln\(/g, "Math.log(")
-        .replace(/√\(/g, "Math.sqrt(")
-        .replace(/∛\(/g, "Math.cbrt(")
-        .replace(/10\^/g, "Math.pow(10,")
-        .replace(/e\^/g, "Math.exp(")
-        .replace(/\^/g, "**");
-
-      const openParens = (evalExpression.match(/\(/g) || []).length;
-      const closeParens = (evalExpression.match(/\)/g) || []).length;
-      if (openParens > closeParens) evalExpression += ")".repeat(openParens - closeParens);
-
-      const result = eval(evalExpression);
+      const result = calculate(this.expression);
       if (isNaN(result) || !isFinite(result)) {
         this.result = "Error";
       } else {

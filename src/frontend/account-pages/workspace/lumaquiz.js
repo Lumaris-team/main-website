@@ -1,3 +1,4 @@
+import { providerNames, loadCatalog, showQuota } from "/lib/ai-models.js";
 // LumaQuiz — création d'un quiz en direct depuis la page d'une matière.
 // POST /api/quiz/create sur main-client-worker → questions générées par IA,
 // code 6 chiffres + clé de partie. L'hôte ouvre ensuite la page /host du
@@ -13,11 +14,7 @@ const FORMAT_OPTIONS = [
   ["truefalse", "Vrai / faux"],
   ["written", "Réponse rédigée (IA)"],
 ];
-const GRADER_PROVIDERS = [
-  ["gemini", "Gemini"],
-  ["groq", "Groq"],
-  ["workers", "Workers AI"],
-];
+const GRADER_PROVIDERS = Object.entries(providerNames);
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -80,9 +77,11 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
             </div>
           </div>
           <div class="ws-field" id="lqGraderWrap"><span class="ws-field-label">Correcteur IA (réponses rédigées)</span>
-            <select id="lqGrader">
+            <select id="lqGrader" aria-label="Fournisseur du correcteur">
               ${GRADER_PROVIDERS.map(([v, label]) => `<option value="${v}">${label}</option>`).join("")}
             </select>
+            <select id="lqGraderModel" data-lum-select="native" aria-label="Modèle de correction"></select>
+            <div class="model-quota" role="status"></div>
           </div>
           <p class="ws-tools-hint">L'IA génère les questions depuis le contenu du cours. Le quiz est conservé pendant 6 h. Les joueurs rejoignent via <b>lumaris.fr.eu.org/lumaquiz</b> avec ton code à 6 chiffres. Garde le lien de l’hôte pour toi.</p>
           <p class="ws-tools-hint" id="lqError" style="color:var(--danger,#e5484d)"></p>
@@ -101,11 +100,33 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
 
   const formatsEl = root.querySelector("#lqFormats");
   const graderWrap = root.querySelector("#lqGraderWrap");
-  const syncGrader = () => {
+  const provider = graderWrap.querySelector("#lqGrader");
+  const model = graderWrap.querySelector("#lqGraderModel");
+  const quota = graderWrap.querySelector(".model-quota");
+  let generation = 0;
+  const syncGrader = async () => {
     const written = formatsEl.querySelector('input[value="written"]')?.checked;
-    graderWrap.style.opacity = written ? "1" : ".45";
-    graderWrap.style.pointerEvents = written ? "auto" : "none";
+    graderWrap.style.display = written ? "" : "none";
+    if (!written || model.dataset.provider === provider.value) return;
+    const ticket = ++generation;
+    model.dataset.provider = provider.value;
+    model.disabled = true;
+    model.replaceChildren(new Option("Chargement…", ""));
+    showQuota(quota);
+    const models = await loadCatalog(provider.value).catch(() => []);
+    if (ticket !== generation) return;
+    if (!models.length) {
+      model.replaceChildren(new Option("Catalogue indisponible", ""));
+      quota.textContent = "Vérifie la clé dans les réglages ou change de fournisseur.";
+      delete model.dataset.provider;
+      return;
+    }
+    model.replaceChildren(...models.map(m => new Option(m.label || m.id, m.id)));
+    model.disabled = false;
+    model.onchange = () => showQuota(quota, provider.value, models.find(m => m.id === model.value));
+    model.onchange();
   };
+  provider.addEventListener("change", syncGrader);
   formatsEl.addEventListener("change", syncGrader);
   syncGrader();
 
@@ -160,7 +181,9 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
         payload.subject_id = Number(subject.subject_id);
       }
       if (formats.includes("written")) {
-        payload.grader_provider = root.querySelector("#lqGrader").value;
+        if (!model.value) throw new Error("Choisis un modèle de correction disponible.");
+        payload.grader_provider = provider.value;
+        payload.grader_model = model.value;
       }
       const quiz = await apiQuizCreate(payload);
       showResult(quiz);

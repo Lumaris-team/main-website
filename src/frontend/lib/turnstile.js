@@ -33,6 +33,7 @@ async function getWidget() {
   // Re-render if the previous widget's container was removed from the DOM
   // (e.g. the auth overlay card was closed and reopened).
   if (widgetState && !widgetState.container.isConnected) {
+    widgetState.sizing?.disconnect();
     try { widgetState.turnstile.remove(widgetState.id); } catch { /* already gone */ }
     widgetState = null;
     widgetPromise = null;
@@ -52,15 +53,23 @@ async function getWidget() {
       document.body.appendChild(container);
     }
 
+    const compact = container.clientWidth < 300;
     const id = turnstile.render(container, {
       sitekey,
-      size: "normal", // Visible widget — user clicks it themselves.
+      size: compact ? "compact" : "normal",
       callback: (token) => { currentToken = token; },
       "error-callback": () => { currentToken = null; },
       "expired-callback": () => { currentToken = null; },
       "timeout-callback": () => { currentToken = null; },
     });
-    widgetState = { turnstile, id, container };
+    // Keep an already solved challenge valid when rotating to a narrower screen.
+    const form = container.closest("form");
+    const sizing = form && new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width) container.style.zoom = Math.min(1, width / (compact ? 150 : 300));
+    });
+    if (form) sizing.observe(form);
+    widgetState = { turnstile, id, container, sizing };
     return widgetState;
   })();
   return widgetPromise;

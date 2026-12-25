@@ -8,6 +8,9 @@ if (story) {
   let stride = 1;
   let origin = 0;
   let pending = 0;
+  let linear = false;
+  let lastPosition;
+  const navbar = document.querySelector('site-navbar');
 
   // Use one pinned viewport for both models. Native scroll (including touch,
   // PageDown and dragging the scrollbar) scrubs the same reversible timeline.
@@ -19,6 +22,7 @@ if (story) {
     total += slides.length;
     const state = {
       shell, slides, buttons, advance, start, end: total, index: -1,
+      frame: shell.querySelector('.frame'), rail: shell.querySelector('.rail'), travel: 0,
       counter: shell.querySelector('.counter'), progress: 0, visible: false
     };
     tracks.set(shell.querySelector('canvas'), state);
@@ -31,7 +35,10 @@ if (story) {
   const ease = n => n * n * (3 - 2 * n);
   function paint() {
     pending = 0;
+    if (linear) return;
     const position = Math.max(0, Math.min(total, (scrollY - origin) / stride));
+    if (lastPosition === position) return;
+    lastPosition = position;
     const step = Math.min(total - 1, Math.floor(position));
     const blend = motion.matches ? Number(step >= parts[1].start)
       : ease(clamp((position - parts[1].start + .32) / .64));
@@ -40,14 +47,20 @@ if (story) {
       const active = step >= start && step < end;
       const opacity = start === 0 ? 1 - blend : blend;
       if (opacity === 0 && !part.visible && part.index !== -1) continue;
-      part.visible = opacity > 0;
-      shell.style.opacity = opacity;
-      shell.style.setProperty('--copy-opacity', active ? 1 : 0);
-      shell.style.visibility = part.visible ? 'visible' : 'hidden';
-      shell.inert = !active;
+      if (part.opacity !== opacity) {
+        part.opacity = opacity;
+        part.visible = opacity > 0;
+        shell.style.opacity = opacity;
+        shell.style.visibility = part.visible ? 'visible' : 'hidden';
+      }
+      if (part.active !== active) {
+        part.active = active;
+        shell.style.setProperty('--copy-opacity', active ? 1 : 0);
+        shell.inert = !active;
+      }
       const index = Math.max(0, Math.min(slides.length - 1, step - start));
       const progress = clamp((position - start) / slides.length);
-      shell.style.setProperty('--progress', progress);
+      part.frame.style.setProperty('--progress', progress);
       part.progress = progress;
       part.wake?.();
 
@@ -68,19 +81,56 @@ if (story) {
       const exit = index === slides.length - 1 || motion.matches ? 0 : ease(clamp((local - .79) / .21));
       const slide = slides[index];
       slide.style.opacity = .5 + .5 * (enter - exit);
-      slide.style.translate = '0 ' + (1 - enter - exit) * 32 + 'px';
+      slide.style.translate = '0 ' + (1 - enter - exit) * part.travel + 'px';
     }
   }
   function queue() {
     if (!pending) pending = requestAnimationFrame(paint);
   }
   function measure() {
+    // Read geometry only on resize/font changes. Leave space for the whole
+    // animation, including its first and last frames, on both tracks.
+    const height = linear ? innerHeight : viewport.clientHeight;
+    const top = Math.ceil(navbar.getBoundingClientRect().bottom) + 8;
+    const stacked = getComputedStyle(story).getPropertyValue('--stack').trim() === '1';
+    const boxes = parts.map(({slides, rail}) => {
+      const tallest = Math.max(...slides.map(slide => slide.offsetHeight));
+      const bottom = height - rail.offsetHeight - parseFloat(getComputedStyle(rail).bottom) - 8;
+      const free = bottom - top - tallest;
+      const travel = Math.max(0, Math.min(32, free * (stacked ? .09 : .3)));
+      const center = stacked ? bottom - tallest / 2 - travel - Math.max(0, free * .09)
+        : Math.max(top + tallest / 2 + travel, Math.min(height * .54, bottom - tallest / 2 - travel));
+      return { free, travel, center, tallest, stage: center - tallest / 2 - top - travel };
+    });
+    const needsFlow = boxes.some(box => box.free < (stacked ? 80 : 0));
+    if (linear !== needsFlow) {
+      linear = needsFlow;
+      story.classList.toggle('linear', linear);
+      for (const part of parts) {
+        part.index = -1;
+        part.opacity = part.active = undefined;
+        if (linear) {
+          part.visible = true;
+          part.shell.inert = false;
+          part.slides.forEach(slide => { slide.inert = false; });
+          part.wake?.();
+        }
+      }
+    }
+    if (linear) return;
     origin = story.getBoundingClientRect().top + scrollY;
     stride = Math.max(1, (story.offsetHeight - viewport.offsetHeight) / total);
-    const first = parts[0];
-    const tallest = Math.max(...first.slides.map(slide => slide.offsetHeight));
-    first.shell.style.setProperty('--copy-half', tallest / 2 + 'px');
-    first.reposition?.();
+    parts.forEach((part, i) => {
+      const box = boxes[i];
+      part.travel = box.travel;
+      const style = part.shell.style;
+      style.setProperty('--copy-center', box.center + 'px');
+      style.setProperty('--copy-half', box.tallest / 2 + 'px');
+      style.setProperty('--stage-top', top + 'px');
+      style.setProperty('--stage-height', Math.max(0, box.stage) + 'px');
+    });
+    parts[0].reposition?.();
+    lastPosition = undefined;
     queue();
   }
   function move(i) {
@@ -89,27 +139,30 @@ if (story) {
     window.scrollTo({top, behavior: motion.matches ? 'instant' : 'smooth'});
   }
   function platformLink() {
-    if (location.hash === '#platform') move(parts[1].start);
+    if (location.hash === '#platform' && !linear) move(parts[1].start);
   }
 
   story.style.setProperty('--steps', total);
   story.classList.add('pinned');
   const observer = new ResizeObserver(measure);
   observer.observe(viewport);
+  observer.observe(navbar);
+  // In flow mode the viewport follows content instead of the window.
+  window.addEventListener('resize', () => { if (linear) measure(); });
   for (const part of parts) part.slides.forEach(slide => observer.observe(slide));
   measure();
   platformLink();
   window.addEventListener('hashchange', platformLink);
   window.addEventListener('scroll', queue, {passive:true});
   window.addEventListener('pageshow', measure);
-  motion.addEventListener('change', queue);
+  motion.addEventListener('change', () => { lastPosition = undefined; queue(); });
 }
 // WebGL is optional. Only load models when approaching their section.
 const scenes = new IntersectionObserver(entries => {
   for (const {target, isIntersecting} of entries) {
     if (!isIntersecting) continue;
     scenes.unobserve(target);
-    import('/assets/orbit/scene.js?v=orbit2').then(({ mount }) =>
+    import('/assets/orbit/scene.js?v=orbit3').then(({ mount }) =>
       mount(target, tracks.get(target), target.closest('.frame')?.querySelector('.emblem'))
     ).catch(() => { /* Keep the pre-rendered model in place. */ });
   }
@@ -156,11 +209,6 @@ if (document.querySelector('#demo')) {
       menus[i].hidden = menus[i] !== menu || menu.childElementCount === 1;
     });
     views.forEach(item => item.setAttribute('aria-current', String(item === view)));
-    if (!menu.hidden) {
-      // Only scroll the strip, never the surrounding page.
-      menu.scrollTo({left:view.offsetLeft - (menu.clientWidth - view.offsetWidth) / 2,
-        behavior:motion.matches ? 'instant' : 'smooth'});
-    }
     tour.querySelector('figcaption strong').textContent = title;
     tour.querySelector('figcaption span').textContent = view.dataset.caption;
     enlarge.setAttribute('aria-label', 'Agrandir la capture · ' + title);
@@ -301,14 +349,23 @@ const section = document.querySelector('#demo, #guide')?.closest('section');
 if (section) {
   const sectionName = story ? 'demo' : 'guide';
   const pageName = story ? 'home' : 'how-it-works';
+  let start, end;
   function markSection() {
-    const rect = section.getBoundingClientRect();
-    const line = Math.min(innerHeight * .42, 320);
-    const key = rect.top <= line && rect.bottom > line ? sectionName : pageName;
+    const key = scrollY >= start && scrollY < end ? sectionName : pageName;
     if (navbar.getAttribute('current') !== key) navbar.setAttribute('current',key);
   }
+  function measureSection() {
+    const rect = section.getBoundingClientRect();
+    start = rect.top + scrollY - Math.min(innerHeight * .42, 320);
+    end = start + rect.height;
+    markSection();
+  }
+  const bounds = new ResizeObserver(measureSection);
+  bounds.observe(section);
+  bounds.observe(document.body);
+  if (story) bounds.observe(story);
   window.addEventListener('scroll', markSection, {passive:true});
-  window.addEventListener('resize', markSection);
-  window.addEventListener('pageshow', markSection);
-  markSection();
+  window.addEventListener('resize', measureSection);
+  window.addEventListener('pageshow', measureSection);
+  measureSection();
 }
