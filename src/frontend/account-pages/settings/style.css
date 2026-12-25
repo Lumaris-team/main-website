@@ -38,7 +38,7 @@ body {
 }
 
 .settings-shell {
-  width: min(1280px, calc(100vw - 32px));
+  width: min(1280px, calc(100% - 32px));
   margin: 108px auto 64px;
   display: flex;
   gap: 28px;
@@ -1354,6 +1354,13 @@ body {
 .etpl-offset { display: flex; flex-direction: column; gap: 2px; font-size: .72rem; opacity: .7; width: 76px; }
 .etpl-offset input { width: 100%; }
 .etpl-desc { width: 100%; }
+.etpl textarea { field-sizing: content; min-height: 3.2em; resize: vertical; overflow-wrap: anywhere; }
+@media (max-width: 460px) {
+  .etpl-main { flex-direction: column; align-items: stretch }
+  .etpl-title { flex: auto }
+  .etpl-meta select { min-width: 0; max-width: 100% }
+  .etpl-foot { flex-wrap: wrap }
+}
 .etpl-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .etpl-meta select { flex: 1 1 140px; min-width: 120px; }
 .etpl-del {
@@ -1362,7 +1369,7 @@ body {
 }
 .etpl-del:hover { opacity: 1; color: #fb7185; }
 .etpl-foot { display: flex; gap: 8px; }
-.etpl .field-input, .etpl input[type="text"], .etpl input[type="number"], .etpl select {
+.etpl .field-input, .etpl textarea, .etpl input[type="number"], .etpl select {
   background: rgba(255,255,255,.05); border: 1px solid var(--line, rgba(255,255,255,.12));
   border-radius: 10px; color: inherit; padding: 8px 10px; font: inherit;
 }
@@ -1390,6 +1397,23 @@ body {
   .settings-main .set-value { flex-wrap: wrap; gap: 8px; min-width: 0; }
   .settings-main .set-value .button + .button { margin-left: 0; }
   .settings-main :is(.settings-actions, .set-actions) { flex-wrap: wrap; }
-  .settings-sidebar { gap: 4px; justify-content: space-around; }
+  .settings-sidebar { gap: 4px; justify-content: space-around; flex-wrap: wrap; flex-basis: auto; }
   .settings-sidebar .settings-nav { flex: 1 1 40px; min-width: 36px; width: auto; padding: 3px; }
+}
+
+.ai-provider-usage { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:10px; width:100%; color:var(--muted); font-size:.86rem }
+.ai-provider-usage > span { padding:12px; border-radius:14px; background:#8295f10e }
+
+.ai-catalog {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));
+  gap:14px;
+  width:100%;
+}
+.ai-catalog label { display:grid; gap:6px; min-width:0; color:var(--settings-muted); font-size:.8rem }
+.ai-catalog .field-input { min-width:0; width:100%; max-width:100%; text-overflow:ellipsis }
+.ai-catalog .model-quota { grid-column:1 / -1; padding:14px; background:var(--accent-soft); border-radius:12px; color:var(--settings-text) }
+
+@media (max-height: 620px), (max-width: 360px) {
+  .settings-sidebar { position: relative; top: auto }
 }

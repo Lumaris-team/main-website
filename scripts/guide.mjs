@@ -36,7 +36,7 @@ const sections = [
   ["Assistant IA", "sparkles", "Des explications à partir de vos cours", [
     ["Conversation", "Posez une question, demandez un exemple ou reprenez un passage du chapitre avec l’assistant."],
     ["Modes et modèles", "Selon les modèles disponibles, choisissez la conversation, le raisonnement, la recherche web ou les images."],
-    ["Préférences IA", "Ordonnez les modèles selon l’usage, de la préparation du cours à la correction. Configurez les fournisseurs disponibles, dont Gemini et Groq."],
+    ["Préférences IA", "Choisissez parmi les modèles proposés par Gemini, Groq, Workers AI, OpenRouter, OpenAI (GPT) et Anthropic (Claude). Consultez les limites communiquées par chaque fournisseur et choisissez l’ordre des modèles pour les cours, les révisions, les exercices et l’assistant."],
     ["Suivi de consommation", "Retrouvez les requêtes et la consommation du jour par fournisseur dans les réglages."],
   ]],
   ["Fichiers et outils", "folder", "Tout garder à portée de main", [

@@ -59,7 +59,16 @@ function cachedTimetableWeeks(cached) {
   // 1) Last processed grids persisted by the worker (ed_timetable).
   const direct = cached?.timetable;
   if (direct?.semaineA && direct?.semaineB) {
-    return { semaineA: direct.semaineA, semaineB: direct.semaineB, _cached_at: at };
+    const monday = value => {
+      const date = new Date(value);
+      if (!Number.isFinite(date.getTime())) return NaN;
+      const day = new Date(date.toLocaleDateString("sv-SE", {timeZone:"Europe/Paris"}) + "T00:00:00Z");
+      return day.getTime() - ((day.getUTCDay()+6)%7)*86400000;
+    };
+    const weeks = (monday(Date.now()) - monday(direct.weekStart || at)) / (7*86400000);
+    if (weeks === 1) return { semaineA: direct.semaineB, semaineB: {}, _cached_at:at };
+    if (weeks !== 0) return null;
+    return { semaineA: direct.semaineA, semaineB: direct.semaineB, _cached_at:at };
   }
   // 2) Raw course list — from ed_timetable ({raw:[…]}) or the last browser
   //    import payload (school_data.ed_imports → payloads.timetable).
@@ -80,18 +89,21 @@ function cachedTimetableWeeks(cached) {
   const monday = new Date(now);
   monday.setDate(now.getDate() - dow + 1);
   monday.setHours(0, 0, 0, 0);
-  const weekStart = [monday, new Date(monday.getTime() + 7 * 86400000)];
+  const weekStart = [0,7,14].map(offset => new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()+offset));
 
   for (const c of courses) {
     const start = c?.horaireDebut ?? c?.start;
     if (!start) continue;
-    const d = new Date(start);
+    const day = (c.date || c.start || "").slice(0,10);
+    const d = new Date(/^\d{1,2}:/.test(start) && day ? day + "T00:00:00" : start);
+    if (d >= weekStart[2]) continue;
     if (Number.isNaN(d.getTime())) continue;
     const dayName = DAY_INDEX[d.getDay()];
     if (!dayName) continue;
     const weekIdx = d >= weekStart[1] ? 1 : d >= weekStart[0] ? 0 : -1;
     if (weekIdx === -1) continue;
-    out[weekIdx === 0 ? "semaineA" : "semaineB"][dayName].push(c);
+    const clock = value => String(value || "").match(/(?:^|[ T])(\d{1,2}:\d\d)/)?.[1]?.padStart(5,"0") || "";
+    out[weekIdx === 0 ? "semaineA" : "semaineB"][dayName].push({...c,horaireDebut:clock(start),horaireFin:clock(c.horaireFin || c.end)});
   }
   return out;
 }
@@ -112,7 +124,8 @@ async function fetchTimetable() {
   if (resp?.timetable?.json || resp?.ok === false) {
     throw new Error(resp?.error || "Réponse ÉcoleDirecte invalide");
   }
-  return resp;
+  if (!resp?.semaineA || !resp?.semaineB) throw new Error("Emploi du temps indisponible.");
+  return resp._mirror ? {...resp,_cached_at:resp.timetable_at} : resp;
 }
 
 // ---------- Rendering ----------

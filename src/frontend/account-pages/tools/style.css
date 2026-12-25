@@ -52,7 +52,7 @@ a {
 
 /* Page shell */
 .tools-shell {
-  width: min(1180px, calc(100vw - 32px));
+  width: min(1180px, calc(100% - 32px));
   margin: 0 auto;
   padding: 22px 0 48px;
   min-height: calc(100vh - var(--navbar-height));
@@ -585,31 +585,12 @@ a {
     gap: 10px;
   }
 
-  .tools-sidebar {
-    position: sticky;
-    top: calc(var(--navbar-height) + 8px);
-    z-index: 5;
-    flex-direction: row;
-    justify-content: space-around;
-    padding: 6px;
-    border: 1px solid var(--line);
-    border-radius: 18px;
-    background: rgba(8, 9, 18, 0.42);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-  }
-
-  .tools-nav {
-    width: 52px;
-    height: 48px;
-  }
-
   .converter-inputs {
     grid-template-columns: 1fr;
     gap: 16px;
   }
 
-  .converter-swap {
+  .converter-swap button {
     transform: rotate(90deg);
   }
 
@@ -646,7 +627,7 @@ a {
 
 @media (max-width: 480px) {
   .tools-shell {
-    width: min(100vw - 22px, 1180px);
+    width: min(100% - 22px, 1180px);
     padding-top: 20px;
   }
 

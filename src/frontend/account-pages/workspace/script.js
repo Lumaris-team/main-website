@@ -4048,8 +4048,12 @@ async function openHomeworkSuggestions() {
       body.innerHTML = `<div class="ws-suggest-empty">Impossible de charger les devoirs (${esc(e.message || "Erreur")}).</div>`;
       return;
     }
+    if (resp?.qcm_required || (resp?.error && !resp.ed_session_cold)) {
+      body.textContent = "Reconnecte ÉcoleDirecte pour charger les devoirs.";
+      return;
+    }
     let byDate = resp?.data && typeof resp.data === "object" ? resp.data : {};
-    let staleNote = "";
+    let staleNote = resp?._mirror ? '<p class="edc-note">Devoirs de la dernière synchronisation.</p>' : "";
     if (resp?.ed_session_cold) {
       const cached = resp?.cached;
       const rawHw = cached?.payloads?.homeworks?.data;
@@ -4061,6 +4065,9 @@ async function openHomeworkSuggestions() {
           if (row.deleted) continue;
           let devoir = null;
           try { devoir = row.raw ? JSON.parse(row.raw) : { titre: row.title, matiere: { libelle: row.subject }, fait: row.done }; } catch { devoir = { titre: row.title }; }
+          if (!devoir || typeof devoir !== "object") continue;
+          devoir.fait = [true,1,"1","true"].includes(row.done);
+          devoir.idDevoir ??= row.id_devoir;
           const day = String(row.date || "").slice(0, 10);
           if (!day) continue;
           (byDate[day] ||= []).push(devoir);

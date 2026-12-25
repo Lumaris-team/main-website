@@ -180,7 +180,7 @@ async function fetchHomeworks() {
   const hit = presetCache.get(key);
   if (hit && Date.now() - hit.ts < CACHE_TTL) return hit.promise;
   const promise = apiEd("homeworks", { headers: { filter: "true" } })
-    .then((resp) => { if (resp?.ed_session_cold) throw coldError(resp, "Session ÉcoleDirecte froide — reconnecte-toi."); return resp; })
+    .then((resp) => { if (resp?.qcm_required || resp?.ed_session_cold) throw coldError(resp, "Session ÉcoleDirecte froide — reconnecte-toi."); return resp; })
     .catch((e) => { presetCache.delete(key); throw e; });
   presetCache.set(key, { ts: Date.now(), promise });
   return promise;
@@ -191,7 +191,7 @@ async function fetchGrades() {
   const hit = presetCache.get(key);
   if (hit && Date.now() - hit.ts < CACHE_TTL) return hit.promise;
   const promise = apiEd("grades", { headers: { filter: "true" } })
-    .then((resp) => { if (resp?.ed_session_cold) throw coldError(resp, "Session ÉcoleDirecte froide — reconnecte-toi."); return resp; })
+    .then((resp) => { if (resp?.qcm_required || resp?.ed_session_cold) throw coldError(resp, "Session ÉcoleDirecte froide — reconnecte-toi."); return resp; })
     .catch((e) => { presetCache.delete(key); throw e; });
   presetCache.set(key, { ts: Date.now(), promise });
   return promise;
@@ -215,13 +215,13 @@ export async function edHomeworkOptions() {
       body: "{}",
     });
     const data = await res.json().catch(() => ({}));
-    const list = Array.isArray(data?.homeworks) ? data.homeworks : [];
+    const list = (data?.resp ?? data)?.homeworks ?? [];
     if (list.length) {
       return list
         .map((h) => ({
           value: String(h.id_devoir ?? ""),
           label: [h.date, h.title, h.subject].filter(Boolean).join(" · "),
-          done: !!h.done,
+          done: [true,1,"1","true"].includes(h.done),
         }))
         .filter((o) => /^\d+$/.test(o.value))
         .sort((a, b) => a.label.localeCompare(b.label));
@@ -275,13 +275,13 @@ export async function classDaysFor(subjectName = "") {
 export function hwFields(devoir) {
   const title = devoir?.titre ?? devoir?.intitule ?? devoir?.devoir ??
     devoir?.aFaire?.devoir ?? devoir?.matiere?.aFaire?.devoir ?? devoir?.contenu ?? "Devoir";
-  const subject = devoir?.matiere?.libelle ?? devoir?.matiere?.nom ?? devoir?.matiereEnseignement ?? null;
+  const subject = devoir?.matiere?.libelle ?? devoir?.matiere?.nom ?? devoir?.matiereEnseignement ?? (typeof devoir?.matiere === "string" ? devoir.matiere : null);
   const doneRaw = devoir?.fait ?? devoir?.effectue ?? devoir?.aFaire?.fait ?? devoir?.aFaire?.effectue ?? 0;
   const id = devoir?.aFaire?.idDevoir ?? devoir?.idDevoir ?? devoir?.aFaire?.id ?? devoir?.id ?? null;
   return {
     title: typeof title === "string" ? title : String(title ?? "Devoir"),
     subject: typeof subject === "string" ? subject : subject != null ? String(subject) : null,
-    done: doneRaw ? 1 : 0,
+    done: [true,1,"1","true"].includes(doneRaw) ? 1 : 0,
     id: id != null ? String(id) : null,
   };
 }
@@ -435,8 +435,10 @@ export async function hydrateEdBlocks(root) {
           cb.disabled = true;
           try {
             if (interactive && it?.remoteId && block.preset.startsWith("hw_")) {
-              // ed-client-worker requires id = 5 digits and done = "true"|"false" strings
-              await apiEd("homeworks", { method: "POST", body: { id: String(it.remoteId).replace(/\D/g, ""), done: checked ? "true" : "false" } });
+              const saved = await apiEd("homeworks", { method:"POST", body:{ id:String(it.remoteId), done:checked } });
+              if (!saved?.ok || saved.qcm_required || saved.ed_session_cold)
+                throw new Error("Devoir non enregistré. Vérifie la connexion ÉcoleDirecte.");
+              presetCache.clear();
             }
             // Persist local state into the hidden JSON
             const field2 = live.closest("[data-edblocks]");

@@ -1,3 +1,4 @@
+import { showQuota } from "/lib/ai-models.js";
 import { authedFetch } from "/lib/auth.js";
 import { lumarisConfirm } from "/lib/dialog.js";
 
@@ -82,239 +83,66 @@ async function aiPost(sub, body, customName = null) {
 }
 
 /* ===================== MODELS ===================== */
-async function loadModels() {
-  try {
-    const data = await aiGet("categories");
-    if (!Array.isArray(data?.availableModels)) throw new Error("Liste des modèles indisponible");
-    if (data.availableModels) {
-      state.models = data.availableModels;
-      state.categorizedModels = data.categorizedModels || {};
-      populateModelSelects();
-    }
-  } catch (error) {
-    console.error("Failed to load models:", error);
-    document.querySelector("#company-select .custom-select-trigger").textContent = "Indisponible";
-    document.querySelector("#model-select .custom-select-trigger").textContent = "Actualisez pour réessayer";
-    state.selectedModel = null;
-    showError("Modèles indisponibles. Actualisez pour réessayer.");
-  }
+const categoryModels = () => state.categorizedModels[state.selectedCategory] || [];
+function updateQuota() {
+  const item = categoryModels().find(m => m.id === state.selectedModel);
+  showQuota(document.getElementById("consumption-display"), item?.provider, item);
 }
 
-function populateModelSelects() {
-  const categorySelect = document.getElementById("category-select");
-  const companySelect = document.getElementById("company-select");
-  const modelSelect = document.getElementById("model-select");
-  
-  if (!categorySelect || !companySelect || !modelSelect) return;
-  
-  if (!categorySelect.dataset.ready) {
-    setupCategoryDropdown(categorySelect);
-    setupCompanyDropdown(companySelect);
-    setupModelDropdown(modelSelect);
-    categorySelect.dataset.ready = "1";
-  }
-  // Initial population
-  populateCompanies();
-}
-
-function setupCategoryDropdown(select) {
-  const trigger = select.querySelector(".custom-select-trigger");
-  const optionsContainer = select.querySelector(".custom-options");
-  
-  select.addEventListener("click", (e) => {
-    if (e.target.closest(".custom-option")) return;
-    
-    // Close all other dropdowns
-    document.querySelectorAll(".custom-select.open").forEach(openSelect => {
-      if (openSelect !== select) {
-        openSelect.classList.remove("open");
-      }
-    });
-    
-    select.classList.toggle("open");
-  });
-  
-  optionsContainer.querySelectorAll(".custom-option").forEach(option => {
-    option.addEventListener("click", () => {
-      optionsContainer.querySelectorAll(".custom-option").forEach(opt => opt.classList.remove("selected"));
-      option.classList.add("selected");
-      trigger.textContent = option.textContent;
-      state.selectedCategory = option.dataset.value;
-      state.selectedModel = null; // Reset selected model when category changes
-      select.classList.remove("open");
-      populateCompanies();
-    });
-  });
-  
-  // Set default
-  const defaultOption = optionsContainer.querySelector('[data-value="basic"]');
-  if (defaultOption) {
-    defaultOption.classList.add("selected");
-  }
-}
-
-function setupCompanyDropdown(select) {
-  const trigger = select.querySelector(".custom-select-trigger");
-  const optionsContainer = select.querySelector(".custom-options");
-  
-  select.addEventListener("click", (e) => {
-    if (e.target.closest(".custom-option")) return;
-    
-    // Close all other dropdowns
-    document.querySelectorAll(".custom-select.open").forEach(openSelect => {
-      if (openSelect !== select) {
-        openSelect.classList.remove("open");
-      }
-    });
-    
-    select.classList.toggle("open");
-  });
-  
-  document.addEventListener("click", (e) => {
-    if (!select.contains(e.target)) {
-      select.classList.remove("open");
-    }
-  });
-}
-
-function setupModelDropdown(select) {
-  const trigger = select.querySelector(".custom-select-trigger");
-  const optionsContainer = select.querySelector(".custom-options");
-  
-  select.addEventListener("click", (e) => {
-    if (e.target.closest(".custom-option")) return;
-    
-    // Close all other dropdowns
-    document.querySelectorAll(".custom-select.open").forEach(openSelect => {
-      if (openSelect !== select) {
-        openSelect.classList.remove("open");
-      }
-    });
-    
-    select.classList.toggle("open");
-  });
-  
-  document.addEventListener("click", (e) => {
-    if (!select.contains(e.target)) {
-      select.classList.remove("open");
-    }
-  });
-}
-
-function populateCompanies() {
-  const companySelect = document.getElementById("company-select");
-  if (!companySelect) return;
-  
-  const trigger = companySelect.querySelector(".custom-select-trigger");
-  const optionsContainer = companySelect.querySelector(".custom-options");
-  
-  optionsContainer.innerHTML = "";
-  
-  const categoryModels = state.categorizedModels[state.selectedCategory] || [];
-  
-  if (categoryModels.length === 0) {
-    state.selectedCompany = state.selectedModel = null;
-    document.querySelector("#model-select .custom-options").replaceChildren();
-    document.querySelector("#model-select .custom-select-trigger").textContent = "Indisponible";
-    trigger.textContent = "Aucun modèle disponible";
-    return;
-  }
-  
-  const companies = [...new Set(categoryModels.map(model => model.brand || "Inconnu"))].sort();
-  
-  companies.forEach(company => {
-    const option = document.createElement("div");
-    option.className = "custom-option";
-    option.textContent = company;
-    option.dataset.company = company;
-    optionsContainer.appendChild(option);
-    
-    option.addEventListener("click", () => {
-      optionsContainer.querySelectorAll(".custom-option").forEach(opt => opt.classList.remove("selected"));
-      option.classList.add("selected");
-      trigger.textContent = company;
-      state.selectedCompany = company;
-      state.selectedModel = null; // Reset selected model when company changes
-      companySelect.classList.remove("open");
-      populateModels();
-    });
-  });
-  
-  // Select first company by default
-  if (companies.length > 0) {
-    const firstOption = optionsContainer.querySelector(".custom-option");
-    if (firstOption) {
-      firstOption.classList.add("selected");
-      trigger.textContent = companies[0];
-      state.selectedCompany = companies[0];
-      state.selectedModel = null; // Reset selected model when category changes
-      populateModels();
-    }
-  }
+function fillSelect(id, entries, value) {
+  const select = document.getElementById(id);
+  select.replaceChildren(...entries.map(([key, text]) => new Option(text, key)));
+  select.disabled = !entries.length;
+  if (!entries.length) select.append(new Option("Indisponible", ""));
+  if (entries.some(([key]) => key === value)) select.value = value;
+  return select.value || null;
 }
 
 function populateModels() {
-  const modelSelect = document.getElementById("model-select");
-  if (!modelSelect) return;
-  
-  const trigger = modelSelect.querySelector(".custom-select-trigger");
-  const optionsContainer = modelSelect.querySelector(".custom-options");
-  
-  optionsContainer.innerHTML = "";
-  
-  const categoryModels = state.categorizedModels[state.selectedCategory] || [];
-  const companyModels = categoryModels.filter(model => (model.brand || "Inconnu") === state.selectedCompany);
-  
-  if (companyModels.length === 0) {
-    trigger.textContent = "Aucun modèle pour cette entreprise";
-    return;
-  }
-  
-  companyModels.forEach(model => {
-    const option = document.createElement("div");
-    option.className = "custom-option";
-    option.textContent = model.name;
-    option.dataset.model = model.name;
-    optionsContainer.appendChild(option);
-    
-    option.addEventListener("click", () => {
-      optionsContainer.querySelectorAll(".custom-option").forEach(opt => opt.classList.remove("selected"));
-      option.classList.add("selected");
-      trigger.textContent = model.name;
-      state.selectedModel = model.name;
-      modelSelect.classList.remove("open");
-      updateConsumptionDisplay();
-    });
-  });
-  
-  // Select first model by default
-  if (companyModels.length > 0) {
-    const firstOption = optionsContainer.querySelector(".custom-option");
-    if (firstOption) {
-      firstOption.classList.add("selected");
-      trigger.textContent = companyModels[0].name;
-      state.selectedModel = companyModels[0].name;
-      updateConsumptionDisplay();
-    }
-  }
+  const items = categoryModels().filter(m => m.brand === state.selectedCompany);
+  state.selectedModel = fillSelect("model-select", items.map(m => [m.id, m.name]), state.selectedModel);
+  updateQuota();
 }
 
-function updateConsumptionDisplay() {
-  const consumptionDisplay = document.getElementById("consumption-display");
-  if (!consumptionDisplay) return;
-  
-  const categoryModels = state.categorizedModels[state.selectedCategory] || [];
-  const model = categoryModels.find(m => m.name === state.selectedModel);
-  
-  if (model) {
-    const percentage = model.consumptionPercentage || 0;
-    const barColor = percentage > 80 ? '#ff6b6b' : percentage > 50 ? '#ffd93d' : '#52d6a8';
-    
-    consumptionDisplay.innerHTML = `
-      <div class="consumption-bar-container">
-        <div class="consumption-bar-fill" style="width: ${percentage}%; background: ${barColor};"></div>
-      </div>
-    `;
+function populateCompanies() {
+  const companies = [...new Set(categoryModels().map(m => m.brand))];
+  state.selectedCompany = fillSelect("company-select", companies.map(name => [name, name]), state.selectedCompany);
+  populateModels();
+}
+
+function setupModelSelectors() {
+  document.getElementById("category-select").onchange = e => {
+    state.selectedCategory = e.target.value;
+    populateCompanies();
+  };
+  document.getElementById("company-select").onchange = e => {
+    state.selectedCompany = e.target.value;
+    populateModels();
+  };
+  document.getElementById("model-select").onchange = e => {
+    state.selectedModel = e.target.value;
+    updateQuota();
+  };
+}
+
+async function loadModels() {
+  try {
+    const data = await aiGet("categories");
+    if (!data?.availableModels?.length) throw new Error("Liste des modèles indisponible");
+    state.models = data.availableModels;
+    state.categorizedModels = data.categorizedModels || {};
+    for (const option of document.getElementById("category-select").options) {
+      option.disabled = !state.categorizedModels[option.value]?.length;
+    }
+    if (!categoryModels().length) {
+      state.selectedCategory = state.models[0].categories[0];
+      document.getElementById("category-select").value = state.selectedCategory;
+    }
+    populateCompanies();
+  } catch {
+    state.categorizedModels = {};
+    populateCompanies();
+    showError("Modèles indisponibles. Vérifiez vos clés dans les réglages puis actualisez.");
   }
 }
 
@@ -412,36 +240,18 @@ async function sendMessage(message) {
   `;
   chatContainer.insertAdjacentHTML("beforeend", loadingHtml);
 
-  // Scroll to bottom
-  chatContainer.scrollTop = chatContainer.scrollHeight;
+  document.querySelector(".ai-prompt-bar").scrollIntoView({ block: "end" });
 
   try {
     const category = CATEGORY_ALIASES[state.selectedCategory] || state.selectedCategory;
     
-    // Find the full model ID from the categorized models
-    const categoryModels = state.categorizedModels[state.selectedCategory] || [];
-    const selectedModelData = categoryModels.find(m => m.name === state.selectedModel);
-    const modelId = selectedModelData?.id || state.selectedModel;
-    
-    // Find the lowest consumption text generation model for title generation
-    // Exclude security/guard models and only use text generation models
-    const allModels = state.categorizedModels[state.selectedCategory] || [];
-    const textGenModels = allModels.filter(m => 
-      !m.id.includes('guard') && 
-      !m.id.includes('security') &&
-      !m.id.includes('shield')
-    );
-    const lowestConsumptionModel = textGenModels.reduce((min, m) => 
-      (m.consumptionPercentage < min.consumptionPercentage ? m : min), textGenModels[0] || allModels[0]);
-    const titleGenerationModel = lowestConsumptionModel?.id || modelId;
-
+    const modelId = state.selectedModel;
     const response = await aiPost("chat", {
       prompt: message,
       model: modelId,
       category,
       conversationId: state.conversationId || null,
       conversationName: state.conversationName || null,
-      titleGenerationModel: (!state.conversationId) ? titleGenerationModel : null,
       assistantResponse: state.lastAssistantResponse || null,
     });
 
@@ -508,6 +318,7 @@ async function sendMessage(message) {
   } finally {
     if (version === chatVersion) {
       state.loading = false;
+      updateQuota();
       document.getElementById("prompt-submit").disabled = false;
     }
   }
@@ -520,7 +331,7 @@ function displayAIMessage(content) {
   // Check if content is a base64 image
   let messageContent;
   if (content && content.startsWith('data:image/')) {
-    messageContent = `<img src="${content}" alt="Image générée" style="max-width: 100%; border-radius: 8px;">`;
+    messageContent = `<img src="${escapeHtml(content)}" alt="Image générée" style="max-width: 100%; border-radius: 8px;">`;
   } else {
     messageContent = formatMessage(content);
   }
@@ -531,7 +342,7 @@ function displayAIMessage(content) {
     </div>
   `;
   chatContainer.insertAdjacentHTML("beforeend", aiMessageHtml);
-  chatContainer.scrollTop = chatContainer.scrollHeight;
+  chatContainer.lastElementChild.scrollIntoView({ block: "start" });
 }
 
 function formatMessage(content) {
@@ -545,7 +356,7 @@ function formatMessage(content) {
 function escapeHtml(text) {
   const div = document.createElement("div");
   div.textContent = text;
-  return div.innerHTML;
+  return div.innerHTML.replaceAll('"', "&quot;");
 }
 
 function showError(message) {
@@ -558,7 +369,7 @@ function showError(message) {
     </div>
   `;
   chatContainer.insertAdjacentHTML("beforeend", errorHtml);
-  chatContainer.scrollTop = chatContainer.scrollHeight;
+  if (chatContainer.childElementCount > 1) chatContainer.lastElementChild.scrollIntoView({ block: "nearest" });
 }
 
 /* ===================== SIDEBAR BUTTONS ===================== */
@@ -849,7 +660,7 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
           // Check if content is a base64 image
           let messageContent;
           if (msg.content && msg.content.startsWith('data:image/')) {
-            messageContent = `<img src="${msg.content}" alt="Image générée" style="max-width: 100%; border-radius: 8px;">`;
+            messageContent = `<img src="${escapeHtml(msg.content)}" alt="Image générée" style="max-width: 100%; border-radius: 8px;">`;
           } else {
             messageContent = formatMessage(msg.content);
           }
@@ -876,26 +687,21 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
         // Find the last user message to get the model used
         const lastUserMessage = [...messages].reverse().find(m => m.role === "user");
         if (lastUserMessage && lastUserMessage.model) {
-          state.currentConversationModel = lastUserMessage.model;
-          const categoryModels = state.categorizedModels[state.selectedCategory] || [];
-          const modelData = categoryModels.find(m => m.id === lastUserMessage.model);
-          if (modelData) {
-            state.selectedModel = modelData.name;
-            // Update model dropdown
-            const modelSelect = document.getElementById("model-select");
-            if (modelSelect) {
-              const trigger = modelSelect.querySelector(".custom-select-trigger");
-              if (trigger) {
-                trigger.textContent = modelData.name;
-              }
-              const options = modelSelect.querySelectorAll(".custom-option");
-              options.forEach(opt => {
-                opt.classList.remove("selected");
-                if (opt.dataset.model === modelData.name) {
-                  opt.classList.add("selected");
-                }
-              });
+          const model = state.models.find(m => m.id === lastUserMessage.model);
+          if (model) {
+            if (!categoryModels().some(m => m.id === model.id)) {
+              state.selectedCategory = model.categories[0];
+              document.getElementById("category-select").value = state.selectedCategory;
             }
+            state.selectedCompany = model.brand;
+            state.selectedModel = model.id;
+            populateCompanies();
+          } else {
+            state.selectedModel = null;
+            document.getElementById("model-select").selectedIndex = -1;
+            updateQuota();
+            state.selectorVisible = true;
+            updateSelectorVisibility();
           }
         }
       }
@@ -954,15 +760,16 @@ async function deleteConversation(conversationId) {
       },
     });
 
-    if (res.ok) {
+    const result = await res.json();
+    if (res.ok && (result?.resp ?? result)?.success === true) {
       // Refresh the conversations list
       showConversations(0);
     } else {
-      showError("Échec de la suppression de la conversation");
+      showError("Suppression non confirmée. Réessayez dans quelques instants.");
     }
   } catch (error) {
     console.error("Failed to delete conversation:", error);
-    showError("Échec de la suppression de la conversation");
+    showError("Suppression non confirmée. Réessayez dans quelques instants.");
   }
 }
 
@@ -990,7 +797,7 @@ async function showLimits() {
   // Clear current chat and show loading
   chatContainer.innerHTML = `
     <div class="chat-message ai">
-      <div class="chat-bubble">Chargement des limites...</div>
+      <div class="chat-bubble">Chargement de l’utilisation…</div>
     </div>
   `;
 
@@ -1004,32 +811,19 @@ async function showLimits() {
   if (!limits) {
     chatContainer.innerHTML = `
       <div class="chat-message ai">
-        <div class="chat-bubble">Échec du chargement des limites.</div>
+        <div class="chat-bubble">Statistiques indisponibles.</div>
       </div>
     `;
     return;
   }
 
-  // Display limits
-  const unit = limits.daily?.unit || "neurones";
+  const unit = "tokens";
   const limitsHtml = `
-    <div class="bento-grid">
-      <article class="bento-block limit-item" style="grid-column: span 4;">
-        <p class="block-eyebrow">Utilisation quotidienne</p>
-        <strong class="card-value">${limits.daily?.used || 0}</strong>
-        <p class="card-desc">${unit} utilisés aujourd'hui</p>
-      </article>
-      <article class="bento-block limit-item" style="grid-column: span 4;">
-        <p class="block-eyebrow">Limite</p>
-        <strong class="card-value">${limits.daily?.limit || 10000}</strong>
-        <p class="card-desc">Limite quotidienne (${unit})</p>
-      </article>
-      <article class="bento-block limit-item" style="grid-column: span 4;">
-        <p class="block-eyebrow">Pourcentage</p>
-        <strong class="card-value" data-tone="accent">${limits.daily?.percentage || 0}%</strong>
-        <p class="card-desc">Pourcentage d'utilisation</p>
-      </article>
-    </div>
+    <article class="bento-block limit-item">
+      <p class="block-eyebrow">Utilisation quotidienne enregistrée</p>
+      <strong class="card-value">${limits.daily?.used?.toLocaleString("fr-FR") ?? "—"}</strong>
+      <p class="card-desc">Tokens enregistrés par la passerelle IA. Les quotas sont affichés à la sélection du modèle.</p>
+    </article>
     <p class="block-eyebrow" style="margin-top: 16px;">Consommation par modèle</p>
     <div class="models-info">
       ${(limits.models || []).filter(m => m.consumption > 0).map(model => `
@@ -1047,6 +841,7 @@ async function showLimits() {
 
 /* ===================== INITIALIZATION ===================== */
 async function init() {
+  setupModelSelectors();
   setupSidebarButtons();
   setupPromptBar();
   setupNavbarRefreshListener();

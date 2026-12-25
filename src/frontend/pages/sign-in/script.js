@@ -40,7 +40,7 @@ form.addEventListener("submit", async (event) => {
   submit.textContent = "Connexion…";
   try {
     const response = await fetch("https://authentication-client-worker." + username + "-cloudflare-account.workers.dev/api/login", {
-      method: "POST",
+      method: "POST", redirect: "error", cache: "no-store",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password: password.value, turnstileToken, remember }),
       signal: AbortSignal.timeout(15000),

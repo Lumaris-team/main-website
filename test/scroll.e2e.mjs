@@ -180,7 +180,7 @@ async function serveAccount(route, role) {
   const request = route.request();
   const url = new URL(request.url());
   if (url.hostname.endsWith('.workers.dev')) {
-    const headers = {'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'*'};
+    const headers = {'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,DELETE,PUT,OPTIONS','access-control-allow-headers':'*'};
     if (request.method() === 'OPTIONS') return route.fulfill({status:204, headers});
     if (url.pathname === '/api/login') {
       const payload = Buffer.from(JSON.stringify({role,exp:Date.now()/1000+3600})).toString('base64url');
@@ -262,5 +262,376 @@ test('student and parent navigation animates sign-in, account pages, tabs and si
       await landing('/sign-in');
       assert.deepEqual(failures, []);
     });
+  }
+});
+
+test('AI picker keeps provider IDs distinct, ignores stale quotas and refreshes after chat', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const models = [
+    {id:'openai:gpt-example',provider:'openai',nativeId:'gpt-example',brand:'OpenAI',name:'GPT',categories:['basic']},
+    {id:'openrouter:openai/gpt-example:free',provider:'openrouter',nativeId:'openai/gpt-example:free',brand:'OpenRouter',name:'GPT',categories:['basic'],limitSummary:'Contexte 8192 tokens'},
+  ];
+  let sent;
+  let release;
+  const paused = new Promise(resolve => { release = resolve; });
+  const headers = {'access-control-allow-origin':'*'};
+  await page.route('**/*', async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() !== 'OPTIONS' && url.hostname.endsWith('.workers.dev')) {
+      const answer = resp => route.fulfill({headers,json:{resp}});
+      if (url.pathname === '/api/ai/categories') return answer({availableModels:models,categorizedModels:{basic:models}});
+      if (url.pathname === '/api/ai/quota') {
+        if (url.searchParams.get('provider') === 'openai') {
+          await paused;
+          return answer({quotaSummary:'Autre fournisseur'});
+        }
+        assert.equal(url.searchParams.get('model'), models[1].nativeId);
+        return answer({quotaSummary:sent ? '0 / 10 restants' : '1 / 10 restants'});
+      }
+      if (url.pathname === '/api/ai/chat') {
+        sent = req.postDataJSON();
+        return answer({ok:true,response:'Message reçu'});
+      }
+    }
+    return serveAccount(route,'student');
+  });
+  await page.addInitScript(() => {
+    window.turnstile = {render(_, options) { options.callback('sample'); return 1; }};
+  });
+  await page.goto('https://lumaris.test/sign-in');
+  await page.fill('[name=username]', 'Camille');
+  await page.fill('#password','sample');
+  await page.click('#signin-form button[type=submit]');
+  await page.waitForURL('https://lumaris.test/account/Camille/');
+  await page.goto('https://lumaris.test/account/Camille/pages/ai');
+  await page.selectOption('#company-select', 'OpenRouter');
+  await page.locator('#consumption-display').filter({hasText:'1 / 10 restants'}).waitFor();
+  release();
+  assert.equal(await page.inputValue('#model-select'),models[1].id);
+  await page.fill('#prompt-input', 'Bonjour');
+  await page.click('#prompt-submit');
+  await page.locator('#consumption-display').filter({hasText:'0 / 10 restants'}).waitFor();
+  assert.equal(sent.model,models[1].id);
+  assert.match(await page.innerText('#consumption-display'),/Contexte 8192 tokens/);
+  assert.deepEqual(errors,[]);
+});
+
+test('settings explore live limits independently from Workspace and LumaQuiz sends the exact grader', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:1280,height:840},reducedMotion:'reduce'});
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  const catalogs = {
+    anthropic:[{id:'claude-a',label:'Claude A'},{id:'claude-b',label:'Claude B',limitSummary:'Sortie 4000 tokens'}],
+    gemini:[{id:'gemini-example',label:'Gemini'}]
+  };
+  let quiz;
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/*', async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() !== 'OPTIONS' && url.hostname.endsWith('.workers.dev')) {
+      const answer = resp => route.fulfill({headers:{'access-control-allow-origin':'*'},json:{resp}});
+      if (url.pathname === '/api/settings/ai-models') {
+        return answer({models:catalogs[url.searchParams.get('provider')] || []});
+      }
+      if (url.pathname === '/api/ai/quota') return answer({quotaSummary:'Limites de '+url.searchParams.get('model')});
+      if (url.pathname === '/api/quiz/create') {
+        quiz = req.postDataJSON();
+        return answer({code:'123456',fetch_key:'sample',title:'Quiz',questions_count:10});
+      }
+    }
+    return serveAccount(route,'student');
+  });
+  await page.addInitScript(() => {
+    window.turnstile = {render(_, options) { options.callback('sample'); return 1; }};
+  });
+  await page.goto('https://lumaris.test/sign-in');
+  await page.fill('[name=username]', 'Camille');
+  await page.fill('#password','sample');
+  await page.click('#signin-form button[type=submit]');
+  await page.waitForURL('https://lumaris.test/account/Camille/');
+  const base = 'https://lumaris.test/account/Camille/pages/';
+  await page.goto(base+'settings');
+  await page.selectOption('#catalogProvider','anthropic');
+  await page.fill('#catalogSearch','claude-b');
+  await page.locator('#catalogQuota').filter({hasText:'Limites de claude-b'}).waitFor();
+  assert.match(await page.innerText('#catalogQuota'),/Sortie 4000 tokens/);
+  const plan = page.locator('#aiPrefsRoot [data-ctx=lesson]');
+  await plan.locator('[data-action=add][data-provider=anthropic]').click();
+  await plan.locator('select').last().selectOption('claude-b');
+  await plan.locator('.model-quota').filter({hasText:'Limites de claude-b'}).waitFor();
+  await page.goto(base+'workspace');
+  await page.evaluate(async () => {
+    const {openLumaQuizModal} = await import('/account/Camille/pages/workspace/lumaquiz.js');
+    openLumaQuizModal({subject:{subject_id:1,subject_name:'Français'}});
+  });
+  await page.click('#lqGrader + .lum-select .lum-select-trigger');
+  await page.click('#lqGrader + .lum-select [data-value=anthropic]');
+  await page.selectOption('#lqGraderModel','claude-b');
+  await page.locator('#lqGraderWrap .model-quota').filter({hasText:'Limites de claude-b'}).waitFor();
+  await page.click('#lqCreate');
+  await page.locator('.lq-code').waitFor();
+  assert.equal(quiz.grader_provider,'anthropic');
+  assert.equal(quiz.grader_model,'claude-b');
+  assert.deepEqual(errors,[]);
+});
+
+test('JavaScript exercises run in isolation from the account',async t=>{
+  const browser = await chromium.launch();
+  t.after(()=>browser.close());
+  const page = await browser.newPage();
+  await page.route('**/*',route=>serveAccount(route,'student'));
+  await page.goto('https://lumaris.test/security');
+  const output = await page.evaluate(async()=>{
+    const {runExercise} = await import('/lib/code-runner.js');
+    return await runExercise('console.log(2+3, typeof document, typeof sessionStorage)');
+  });
+  assert.equal(output,'5 undefined undefined');
+});
+
+test('privacy controls require a confirmed preference and support cleanup and revocation', async t=>{
+  const browser = await chromium.launch();
+  t.after(()=>browser.close());
+  const page = await browser.newPage({viewport:{width:1280,height:840},reducedMotion:'reduce'});
+  page.setDefaultTimeout(5000);
+  const actions = [];
+  page.on('dialog',dialog=>dialog.accept());
+  await page.route('**/*',async route=>{
+    const req = route.request();
+    if (new URL(req.url()).pathname !== '/api/settings/privacy' || req.method()==='OPTIONS') {
+      return serveAccount(route,'student');
+    }
+    const body = req.postDataJSON();
+    actions.push([req.method(),body]);
+    const resp = req.method()==='GET' ? {homeworkAI:false} : req.method()==='PUT' ? body :
+      req.method()==='POST' ? {revoked:true} : {cleared:true};
+    return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{resp}});
+  });
+  await page.addInitScript(()=>{ window.turnstile = {render(_, options) {options.callback('sample');return 1;}}; });
+  await page.goto('https://lumaris.test/sign-in');
+  await page.fill('[name=username]', 'Camille');
+  await page.fill('#password','sample');
+  await page.click('#signin-form button[type=submit]');
+  await page.waitForURL('https://lumaris.test/account/Camille/');
+  await page.goto('https://lumaris.test/account/Camille/pages/settings');
+  await page.click('[data-target=sec-backup]');
+  assert.equal(await page.isChecked('#homeworkAI'),false);
+  await page.check('#homeworkAI');
+  await page.locator('#privacyStatus').filter({hasText:'activée'}).waitFor();
+  await page.uncheck('#homeworkAI');
+  await page.locator('#privacyStatus').filter({hasText:'désactivée'}).waitFor();
+  await page.click('#clearSnapshot');
+  await page.locator('#privacyStatus').filter({hasText:'effacée'}).waitFor();
+  await page.click('#endAllSessions');
+  await page.waitForURL('https://lumaris.test/sign-in');
+  assert.deepEqual(actions.slice(1),[['PUT',{homeworkAI:true}],['PUT',{homeworkAI:false}],
+    ['DELETE',{scope:'ed_snapshot'}],['POST',{scope:'all_sessions'}]]);
+});
+
+test('ED files keep workspace selection during slow cloud navigation and signal expired sessions',async t=>{
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({reducedMotion:'reduce'});
+  page.setDefaultTimeout(6000);
+  let expire=false;
+  await page.route('**/*',async route=>{
+    const req=route.request(), path=new URL(req.url()).pathname;
+    if(req.method()!=='GET'||!path.startsWith('/api/')) return serveAccount(route,'student');
+    const headers={'access-control-allow-origin':'*'};
+    if(path==='/api/ed/files/workspaces') return route.fulfill({headers,json:{resp:{workspaces:[{id:17,titre:'Arts <b>ED</b>',cloud:true,estMembre:true}]}}});
+    if(path==='/api/ed/files/list/E'){
+      if(expire) return route.fulfill({headers,status:409,json:{error:'ed_reconnect'}});
+      await new Promise(resolve=>setTimeout(resolve,450));
+      return route.fulfill({headers,json:{resp:{files:[],folders:[]}}});
+    }
+    if(path==='/api/ed/files/list/W:17') return route.fulfill({headers,json:{resp:{files:[{id:'doc',name:'Dessin.pdf'}],folders:[],readonly:true}}});
+    return serveAccount(route,'student');
+  });
+  await page.addInitScript(()=>{window.turnstile={render(_,options){options.callback('sample');return 1;}}});
+  await page.goto('https://lumaris.test/sign-in');
+  await page.fill('[name=username]','Camille');
+  await page.fill('#password','sample');
+  await page.click('#signin-form button[type=submit]');
+  await page.waitForURL('https://lumaris.test/account/Camille/');
+  await page.goto('https://lumaris.test/account/Camille/pages/files');
+  await page.click('[data-src=ed]');
+  await page.click('[data-edv=workspaces]');
+  await page.getByText('Arts <b>ED</b>',{exact:true}).click();
+  await page.waitForTimeout(500);
+  const file = page.getByText('Dessin.pdf',{exact:true});
+  await file.waitFor();
+  await page.setViewportSize({width:280,height:560});
+  const name = page.locator('.file-block .file-name').first();
+  const fileFits = await name.evaluate(el => {
+    el.textContent = 'Dessin_' + 'illustrations'.repeat(7) + '.pdf';
+    return el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1 &&
+      document.documentElement.scrollWidth <= innerWidth;
+  });
+  assert.equal(fileFits,true);
+  assert.equal(await page.isVisible('#upload-btn'),false);
+  expire=true;
+  await page.click('[data-edv=cloud]');
+  await page.getByText(/Reconnecte ÉcoleDirecte/).waitFor();
+});
+
+test('Workspace combines manual and ED marks once and shows cancellations from the previous sync',async t=>{
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({reducedMotion:'reduce'});
+  page.setDefaultTimeout(6000);
+  await page.route('**/*',async route=>{
+    const req=route.request(), path=new URL(req.url()).pathname;
+    if(req.method()!=='GET'||!path.startsWith('/api/ed/')) return serveAccount(route,'student');
+    const headers={'access-control-allow-origin':'*'};
+    const reply=resp=>route.fulfill({headers,json:{resp}});
+    if(path==='/api/ed/grades') return reply({trimestre1:{Arts:[{note:'7,5',noteSur:10,coefficient:2,titre:'Dessin'}]}});
+    if(path==='/api/ed/marks') return reply({marks:[
+      {source:'ed',periode:'trimestre1',matiere:'Arts',note:'7,5',note_sur:10,coefficient:2},
+      {source:'manual',mark_id:4,periode:'trimestre1',matiere:'Arts',note:'0',note_sur:20,coefficient:1}
+    ]});
+    if(path==='/api/ed/timetable') return reply({ed_session_cold:true,cached:{
+      timetable_at:new Date(Date.now()-7*86400000).toISOString(),
+      timetable:{semaineA:{lundi:[{libelle:'Ancien cours',horaireDebut:'08:00'}]},
+        semaineB:{lundi:[{libelle:'Dessin',isAnnule:true,horaireDebut:'09:15',horaireFin:'10:15'}]}}
+    }});
+    return serveAccount(route,'student');
+  });
+  await page.addInitScript(()=>{window.turnstile={render(_,options){options.callback('sample');return 1;}}});
+  await page.goto('https://lumaris.test/sign-in');
+  await page.fill('[name=username]','Camille');
+  await page.fill('#password','sample');
+  await page.click('#signin-form button[type=submit]');
+  await page.waitForURL('https://lumaris.test/account/Camille/');
+  await page.goto('https://lumaris.test/account/Camille/pages/workspace');
+  await page.click('[data-section=notes]');
+  const arts=page.locator('#notes-trimestre1 .ws-note-subject');
+  await arts.waitFor();
+  assert.match(await arts.locator('.ws-note-avg').textContent(),/10,00/);
+  assert.match(await arts.locator('.ws-note-count').textContent(),/2\/2/);
+  await page.setViewportSize({width:280,height:560});
+  assert.equal(await arts.evaluate(el => document.documentElement.scrollWidth <= innerWidth && el.scrollWidth <= el.clientWidth + 1),true);
+  await page.click('[data-section=timetable]');
+  const course=page.locator('#timetableView .ws-tt-course.is-cancelled');
+  await course.waitFor({state:'attached'});
+  assert.match(await course.textContent(),/Dessin/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.doesNotMatch(await page.locator('#timetableView').textContent(),/Ancien cours/);
+});
+
+test('all story frames leave room for the navbar, the model and the controls after resizing', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ reducedMotion:'no-preference' });
+  await page.addInitScript(() => { window.WebGL2RenderingContext = undefined; });
+  await page.route('**/*', serve);
+  await page.goto('https://lumaris.test/');
+  await page.waitForSelector('#scene.rendered');
+  for (const [width, height] of [[320,568], [568,320], [280,510], [820,540], [1920,360], [320,240], [390,844]]) {
+    await page.setViewportSize({width,height});
+    await page.evaluate(() => document.fonts.ready);
+    const results = await page.evaluate(async () => {
+      const story = document.querySelector('.story');
+      const view = story.querySelector('.story-viewport');
+      const next = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await next();
+      const slides = [...story.querySelectorAll('.slide')];
+      if (story.classList.contains('linear')) {
+        return {flow: true, visible: slides.filter(s => !s.closest('[inert]') && s.checkVisibility({visibilityProperty:true})).length};
+      }
+      const top = document.querySelector('site-navbar').getBoundingClientRect().bottom;
+      const stride = (story.offsetHeight - view.offsetHeight) / slides.length;
+      const issues = [];
+      for (const [i, slide] of slides.entries()) {
+        scrollTo(0, Math.ceil(stride * (i + .01)));
+        await next();
+        const shell = slide.closest('[data-track]');
+        const rail = shell.querySelector('.rail').getBoundingClientRect();
+        const rect = slide.getBoundingClientRect();
+        if (slide.closest('[inert]') || rect.top < top || rect.bottom > rail.top + 1 ||
+            rect.left < 0 || rect.right > innerWidth || rail.bottom > innerHeight + 1 ||
+            !slide.querySelector('.kicker').offsetHeight) issues.push(i);
+        if (getComputedStyle(story).getPropertyValue('--stack').trim() === '1' &&
+            shell.querySelector('.stage').getBoundingClientRect().bottom > rect.top + 1) issues.push('model ' + i);
+      }
+      scrollTo(0,0);
+      await next();
+      return {flow:false, issues};
+    });
+    assert.deepEqual(results, height === 240 ? {flow:true,visible:10} : {flow:false,issues:[]}, width+' × '+height);
+  }
+});
+
+test('public, student and parent pages fit narrow, short and zoomed-out viewports', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  for (const role of ['student','parent']) {
+    const page = await browser.newPage({reducedMotion:'reduce', deviceScaleFactor:.75});
+    page.setDefaultTimeout(6000);
+    await page.route('**/*', route => serveAccount(route, role));
+    await page.addInitScript(() => {
+      window.turnstile = {render(container, options) {
+        const widget = document.createElement('div');
+        widget.style.flex = '0 0 ' + (options.size === 'compact' ? 150 : 300) + 'px';
+        widget.style.height = options.size === 'compact' ? '140px' : '65px';
+        container.appendChild(widget);
+        options.callback('sample');
+        return 1;
+      }};
+      window.WebGL2RenderingContext = undefined;
+    });
+    const check = async path => {
+      await page.goto('https://lumaris.test'+path);
+      await page.waitForSelector('site-navbar:defined');
+      if (path === '/sign-in') await page.waitForSelector('.turnstile-container > div');
+      await page.evaluate(() => document.fonts.ready);
+      for (const [width,height] of [[280,580],[667,320],[1024,650],[3440,1080]]) {
+        await page.setViewportSize({width,height});
+        const problems = await page.evaluate(async () => {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const root = document.documentElement;
+          const problems = [];
+          if (root.scrollWidth > root.clientWidth + 1) problems.push('page');
+          const menu = document.querySelector('site-navbar').shadowRoot.querySelector('.center-scroll');
+          if (menu.scrollWidth > menu.clientWidth + 1) problems.push('navbar');
+          if (!document.body.classList.contains('home')) {
+            const bg = getComputedStyle(root, '::before');
+            if (bg.position !== 'fixed' || parseFloat(bg.width) < root.clientWidth ||
+                parseFloat(bg.height) < innerHeight || bg.backgroundImage === 'none') problems.push('backdrop');
+          }
+          for (const el of document.querySelectorAll('h1,h2,h3,p,.etpl-title,.etpl-desc,.ws-seg,.all-card,.turnstile-container > div')) {
+            if (!el.clientWidth || el.closest('[inert]')) continue;
+            const r = el.getBoundingClientRect();
+            if (r.left < -1 || r.right > innerWidth + 1 || el.scrollWidth > el.clientWidth + 2)
+              problems.push(el.className || el.tagName);
+          }
+          return problems;
+        });
+        assert.deepEqual(problems, [], path+' '+width+' × '+height);
+      }
+    };
+    if (role === 'student') {
+      for (const path of ['/','/security','/lumaquiz','/how-it-works','/about-us','/sign-up']) await check(path);
+    }
+    if (role === 'parent') await page.setViewportSize({width:280,height:580});
+    await check('/sign-in');
+    await page.fill('[name=username]', 'Camille');
+    await page.fill('#password','sample');
+    await page.click('#signin-form button[type=submit]');
+    await page.waitForURL('**/account/Camille/**');
+    if (role === 'parent') await check('/account/Camille/pages/parents/');
+    else {
+      await check('/account/Camille/');
+      for (const path of ['all','workspace','tools','ai','files','settings','websites','account'])
+        await check('/account/Camille/pages/'+path);
+    }
+    await page.close();
   }
 });

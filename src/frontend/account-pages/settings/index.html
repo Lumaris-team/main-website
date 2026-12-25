@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8">
     <link rel="stylesheet" href="/navigation.css">
+    <link rel="stylesheet" href="/styles/ai-quota.css">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080912">
     <title>Paramètres - Lumaris-Team Dashboard</title>
@@ -271,86 +272,67 @@
               <h2>Intelligence artificielle</h2>
             </div>
           </div>
-          <p class="settings-theme-desc">Consommation de vos neurones IA du jour et répartition des tokens par provider.</p>
+          <p class="settings-theme-desc">Tokens enregistrés aujourd’hui par AI Gateway. Les pourcentages indiquent la part de chaque fournisseur. Les quotas sont affichés sous chaque modèle.</p>
 
           <div class="settings-list bento-block">
-            <div class="set-row set-row-stat">
-              <div class="stat-cell">
-                <div class="ai-chart" aria-hidden="true">
-                  <svg viewBox="0 0 120 120" class="ai-ring">
-                    <circle class="ring-bg" cx="60" cy="60" r="54" />
-                    <circle class="ring-ai" cx="60" cy="60" r="54" id="ringAi" />
-                  </svg>
-                  <div class="ring-glass" aria-hidden="true"></div>
-                  <div class="ai-center">
-                    <span class="ai-percentage" id="aiPct">0%</span>
-                    <small class="ai-capacity" id="aiCap">sur 10000 neurones</small>
-                  </div>
-                </div>
-                <div class="stat-text">
-                  <span class="stat-title">Requêtes IA</span>
-                  <span class="legend-text" id="aiUsage">0 / 10000 neurones</span>
-                </div>
-              </div>
-              <div class="stat-cell">
-                <div class="ai-chart" aria-hidden="true">
-                  <svg viewBox="0 0 120 120" class="ai-ring">
-                    <circle class="ring-bg" cx="60" cy="60" r="54" />
-                    <circle class="ring-gemini" cx="60" cy="60" r="54" id="ringGemini" />
-                  </svg>
-                  <div class="ring-glass" aria-hidden="true"></div>
-                  <div class="ai-center">
-                    <span class="ai-percentage" id="geminiPct">0%</span>
-                    <small class="ai-capacity" id="geminiCap">0 token</small>
-                  </div>
-                </div>
-                <div class="stat-text">
-                  <span class="stat-title">Gemini</span>
-                  <span class="legend-text" id="geminiUsage">0 token aujourd'hui</span>
-                </div>
-              </div>
-              <div class="stat-cell">
-                <div class="ai-chart" aria-hidden="true">
-                  <svg viewBox="0 0 120 120" class="ai-ring">
-                    <circle class="ring-bg" cx="60" cy="60" r="54" />
-                    <circle class="ring-groq" cx="60" cy="60" r="54" id="ringGroq" />
-                  </svg>
-                  <div class="ring-glass" aria-hidden="true"></div>
-                  <div class="ai-center">
-                    <span class="ai-percentage" id="groqPct">0%</span>
-                    <small class="ai-capacity" id="groqCap">0 token</small>
-                  </div>
-                </div>
-                <div class="stat-text">
-                  <span class="stat-title">Groq</span>
-                  <span class="legend-text" id="groqUsage">0 token aujourd'hui</span>
-                </div>
+            <div class="set-row set-row-col">
+              <strong id="aiUsage">Chargement de l’utilisation…</strong>
+              <div id="aiProviderUsage" class="ai-provider-usage"></div>
+            </div>
+            <div class="set-row set-row-col">
+              <span class="set-label">Modèles et quotas</span>
+              <div class="ai-catalog">
+                <label>Fournisseur<select class="field-input" id="catalogProvider" disabled><option>Chargement…</option></select></label>
+                <label>Rechercher<input class="field-input" type="search" id="catalogSearch" placeholder="Nom ou identifiant" disabled></label>
+                <label>Modèle<select class="field-input" id="catalogModel" disabled></select></label>
+                <div id="catalogQuota" class="model-quota" role="status"></div>
               </div>
             </div>
             <div class="set-row set-row-col">
-              <span class="set-label">Tokens des providers</span>
+              <span class="set-label">Clés API des fournisseurs</span>
               <div class="cred-grid">
                 <div class="cred-field">
-                  <label class="cred-field-label" for="cred-gemini-token">Gemini API token</label>
+                  <label class="cred-field-label" for="cred-gemini-token">Clé API Gemini</label>
                   <span class="set-value">
                     <input class="field-input cred-input" type="password" id="cred-gemini-token" placeholder="Non configuré" autocomplete="new-password" data-worker="ai-client-worker" data-secret="GEMINI_API_TOKEN">
                     <span class="cred-state" id="cred-gemini-token-state"></span>
                   </span>
                 </div>
                 <div class="cred-field">
-                  <label class="cred-field-label" for="cred-groq-token">Groq API token</label>
+                  <label class="cred-field-label" for="cred-groq-token">Clé API Groq</label>
                   <span class="set-value">
                     <input class="field-input cred-input" type="password" id="cred-groq-token" placeholder="Non configuré" autocomplete="new-password" data-worker="ai-client-worker" data-secret="GROQ_API_TOKEN">
                     <span class="cred-state" id="cred-groq-token-state"></span>
                   </span>
                 </div>
+                <div class="cred-field">
+                  <label class="cred-field-label" for="cred-openrouter-token">Clé API OpenRouter</label>
+                  <span class="set-value">
+                    <input class="field-input cred-input" type="password" id="cred-openrouter-token" placeholder="Non configuré" autocomplete="new-password" data-worker="ai-client-worker" data-secret="OPENROUTER_API_TOKEN">
+                    <span class="cred-state" id="cred-openrouter-token-state"></span>
+                  </span>
+                </div>
+                <div class="cred-field">
+                  <label class="cred-field-label" for="cred-openai-token">Clé API OpenAI (GPT)</label>
+                  <span class="set-value">
+                    <input class="field-input cred-input" type="password" id="cred-openai-token" placeholder="Non configuré" autocomplete="new-password" data-worker="ai-client-worker" data-secret="OPENAI_API_TOKEN">
+                    <span class="cred-state" id="cred-openai-token-state"></span>
+                  </span>
+                </div>
+                <div class="cred-field">
+                  <label class="cred-field-label" for="cred-anthropic-token">Clé API Anthropic (Claude)</label>
+                  <span class="set-value">
+                    <input class="field-input cred-input" type="password" id="cred-anthropic-token" placeholder="Non configuré" autocomplete="new-password" data-worker="ai-client-worker" data-secret="ANTHROPIC_API_TOKEN">
+                    <span class="cred-state" id="cred-anthropic-token-state"></span>
+                  </span>
+                </div>
               </div>
             </div>
             <div class="set-row">
-              <span class="set-label"></span>
+              <span id="aiCredStatus" role="status" class="set-label"></span>
               <span class="set-value">
-                <button class="button primary" type="button" id="cred-ai-save" data-cred-action="save" data-cred-worker="ai-client-worker">Enregistrer les tokens</button>
-                <button class="button secondary" type="button" id="cred-ai-clear" data-cred-action="clear" data-cred-worker="ai-client-worker" data-cred-label="les tokens IA">Tout effacer</button>
+                <button class="button primary" type="button" id="cred-ai-save" data-cred-action="save" data-cred-worker="ai-client-worker">Enregistrer les clés</button>
+                <button class="button secondary" type="button" id="cred-ai-clear" data-cred-action="clear" data-cred-worker="ai-client-worker" data-cred-label="les clés IA">Tout effacer</button>
               </span>
             </div>
           </div>
@@ -427,7 +409,7 @@
           </div>
 
           <h3 class="ws-subhead">Intelligence artificielle — providers &amp; priorités</h3>
-          <p class="settings-theme-desc">Pour chaque type de tâche IA, ordonnez les providers (Gemini, Groq, Workers AI), choisissez le modèle, et ajustez AI Search et le blocage sur échec. Laisser un contexte sans configuration utilise la chaîne par défaut.</p>
+          <p class="settings-theme-desc">Pour chaque type de tâche IA, ordonnez les fournisseurs configurés, choisissez le modèle, et ajustez AI Search et le blocage sur échec. Laisser un contexte sans configuration utilise la chaîne par défaut.</p>
           <div id="aiPrefsRoot"><p class="state-msg">Chargement des modèles…</p></div>
 
           <h3 class="ws-subhead">Template d'évaluation basique</h3>
@@ -444,9 +426,22 @@
               <h2>Sauvegarde &amp; restauration</h2>
             </div>
           </div>
-          <p class="settings-theme-desc">Exportez toutes vos données (tâches, matières, chapitres, notes, paramètres…) dans un fichier JSON ordonné, puis réimportez-le pour restaurer ou fusionner — la réimportation est sûre : seules les données connues sont fusionnées par clé primaire, le reste est ignoré.</p>
+          <p class="settings-theme-desc">Exportez vos données structurées, y compris votre progression, dans un fichier JSON. Protégez ce fichier personnel. Les sessions, fichiers MEGA, conversations IA et données de l’annuaire central ne sont pas inclus. Un import peut remplacer des éléments existants.</p>
 
           <div class="settings-list bento-block">
+            <div class="set-row">
+              <span class="set-label">Confidentialité et droits</span>
+              <a class="button secondary" href="/security#rgpd">Consulter la notice RGPD ↗</a>
+            </div>
+            <div class="set-row set-row-col">
+              <label class="set-label"><input type="checkbox" id="homeworkAI" disabled> Analyser automatiquement les devoirs avec l’IA</label>
+              <p class="settings-theme-desc">Si vous activez cette option, les nouveaux devoirs et leurs modifications pourront être transmis avec des extraits de votre espace aux fournisseurs IA configurés. L’import scolaire fonctionne aussi sans cette analyse. Vous pouvez la désactiver à tout moment pour les prochains imports.</p>
+              <span id="privacyStatus" role="status"></span>
+            </div>
+            <div class="set-row">
+              <span class="set-label">Copie temporaire d’import ÉcoleDirecte</span>
+              <button class="button secondary" type="button" id="clearSnapshot">Effacer la copie</button>
+            </div>
             <div class="set-row">
               <span class="set-label">Exporter les données</span>
               <span class="set-value">
@@ -476,7 +471,7 @@
               <h2>Sécurité &amp; session</h2>
             </div>
           </div>
-          <p class="settings-theme-desc">Votre session de connexion actuelle. Le JWT se renouvelle automatiquement — actualisez-le manuellement si besoin.</p>
+          <p class="settings-theme-desc">Fermez toutes les sessions si vous avez perdu un appareil. Il faudra vous reconnecter sur chacun d’eux.</p>
 
           <div class="settings-list bento-block">
             <div class="set-row">
@@ -484,13 +479,14 @@
               <span class="set-value" id="sessionUser">—</span>
             </div>
             <div class="set-row">
-              <span class="set-label">Expiration JWT</span>
+              <span class="set-label">Prochain renouvellement</span>
               <span class="set-value" id="sessionExp">—</span>
             </div>
             <div class="set-row">
               <span class="set-label">Actions</span>
               <div class="set-actions">
                 <button class="button secondary" type="button" id="sessionRefresh"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.15em"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg> Actualiser la session</button>
+                <button class="button secondary" type="button" id="endAllSessions">Déconnecter tous les appareils</button>
                 <button class="button secondary" type="button" id="sessionLogout">Se déconnecter</button>
               </div>
             </div>

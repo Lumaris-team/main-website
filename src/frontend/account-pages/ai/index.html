@@ -3,10 +3,11 @@
   <head>
     <meta charset="utf-8">
     <link rel="stylesheet" href="/navigation.css">
+    <link rel="stylesheet" href="/styles/ai-quota.css">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080912">
     <title>IA - Dashboard Lumaris</title>
-    <meta name="description" content="Assistant IA : discutez avec plusieurs modèles, recherchez sur le web, faites des raisonnements complexes et générez des images. Outils IA avancés propulsés par Cloudflare Workers AI.">
+    <meta name="description" content="Assistant IA : discutez avec plusieurs modèles, recherchez sur le web, faites des raisonnements complexes et générez des images. Choisissez parmi les modèles de vos fournisseurs configurés.">
     <meta name="robots" content="noindex, nofollow">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -37,7 +38,7 @@
         <button class="ai-nav" type="button" id="conversations-btn" aria-label="Conversations">
           <span class="ai-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/chat.svg"></span>
         </button>
-        <button class="ai-nav" type="button" id="limits-btn" aria-label="Limites">
+        <button class="ai-nav" type="button" id="limits-btn" aria-label="Utilisation quotidienne">
           <span class="ai-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/statistics.svg"></span>
         </button>
         <button class="ai-nav" type="button" id="toggle-selector-btn" aria-label="Afficher/masquer le sélecteur de modèle">
@@ -47,53 +48,25 @@
 
       <main class="ai-main">
         <div class="ai-selector-bar" id="selector-bar">
-          <!-- Selector Items (Label + Dropdown grouped) -->
           <div class="selector-items">
-            <div class="selector-item">
-              <span class="selector-label">Fonction</span>
-              <div class="custom-select-wrapper">
-                <div class="custom-select" id="category-select" data-category-select>
-                  <span class="custom-select-trigger">Basique</span>
-                  <div class="custom-options">
-                    <div class="custom-option" data-value="basic">Basique</div>
-                    <div class="custom-option" data-value="search_web">Recherche web</div>
-                    <div class="custom-option" data-value="reasonning">Raisonnement</div>
-                    <div class="custom-option" data-value="pictures">Images</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="selector-item">
-              <span class="selector-label">Entreprise</span>
-              <div class="custom-select-wrapper">
-                <div class="custom-select" id="company-select" data-company-select>
-                  <span class="custom-select-trigger">Chargement...</span>
-                  <div class="custom-options">
-                    <!-- Companies will be populated by JS -->
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="selector-item">
-              <span class="selector-label">Modèle</span>
-              <div class="custom-select-wrapper">
-                <div class="custom-select" id="model-select" data-model-select>
-                  <span class="custom-select-trigger">Choisissez d'abord une entreprise</span>
-                  <div class="custom-options">
-                    <!-- Models will be populated by JS -->
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="selector-item">
-              <span class="selector-label">Consommation</span>
-              <div class="consumption-display" id="consumption-display">
-                <!-- Consumption bar will be populated by JS -->
-              </div>
-            </div>
+            <label class="selector-item"><span class="selector-label">Fonction</span>
+              <select id="category-select">
+                <option value="basic">Discussion</option>
+                <option value="search_web">Recherche web</option>
+                <option value="reasonning">Raisonnement</option>
+                <option value="pictures">Images</option>
+              </select>
+            </label>
+            <label class="selector-item"><span class="selector-label">Fournisseur</span>
+              <select id="company-select" disabled><option>Chargement…</option></select>
+            </label>
+            <label class="selector-item"><span class="selector-label">Modèle</span>
+              <select id="model-select" disabled><option>Chargement…</option></select>
+            </label>
           </div>
+          <div class="model-quota" id="consumption-display" role="status"></div>
         </div>
-        
+
         <div class="ai-chat-container" id="chat-container">
           <!-- Chat messages will appear here -->
         </div>

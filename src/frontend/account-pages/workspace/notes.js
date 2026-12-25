@@ -44,7 +44,9 @@ async function fetchAll(force = false) {
   const [grades, marks] = await Promise.all([
     apiEd("grades", { headers: { filter: "true" } })
       .then((r) => {
-        if (!r?.ed_session_cold) return r;
+        if (r?._mirror) return {...r,__stale:true};
+        if (r?.qcm_required) return {__error:"Reconnecte ÉcoleDirecte pour actualiser les notes."};
+        if (!r?.ed_session_cold) return r?.error ? {__error:r.error} : r;
         const g = gradesFromSnapshot(r.cached);
         return g
           ? { ...g, __stale: r.cached?.snapshot_at || true }
@@ -284,7 +286,13 @@ function bindNotesView(view, data) {
   // Period card → scroll to section
   view.querySelectorAll("[data-goto]").forEach((b) => {
     b.addEventListener("click", () => {
-      document.getElementById(`notes-${b.dataset.goto}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const section = document.getElementById(`notes-${b.dataset.goto}`);
+      if (!section) return;
+      const header = b.closest(".ws-notes-head");
+      const sticky = header && getComputedStyle(header).position === "sticky";
+      section.style.scrollMarginTop = sticky ? (header.offsetHeight + 14) + "px" : "0";
+      const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+      section.scrollIntoView({ behavior, block: "start" });
     });
   });
 

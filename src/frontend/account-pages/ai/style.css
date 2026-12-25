@@ -51,7 +51,7 @@ a {
 
 /* ===================== SHELL ===================== */
 .ai-shell {
-  width: min(1180px, calc(100vw - 32px));
+  width: min(1180px, calc(100% - 32px));
   margin: 0 auto;
   padding: 22px 0 48px;
   min-height: calc(100vh - var(--navbar-height));
@@ -142,119 +142,6 @@ a {
   text-align: left;
 }
 
-/* Custom Select Styles */
-.custom-select-wrapper {
-  flex: 1;
-  min-width: 200px;
-  position: relative;
-}
-
-.custom-select {
-  position: relative;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(8, 9, 18, 0.6);
-  color: var(--text);
-  font: inherit;
-  font-size: 0.9rem;
-  cursor: pointer;
-  transition: border-color 180ms ease;
-}
-
-.custom-select:hover {
-  border-color: rgba(140, 236, 255, 0.4);
-}
-
-.custom-select-trigger {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.custom-select-trigger::after {
-  content: "▼";
-  font-size: 0.7em;
-  margin-left: 8px;
-}
-
-.custom-options {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  max-height: 400px;
-  overflow-y: scroll;
-  background: rgba(8, 9, 18, 0.95);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  z-index: 4000;
-  display: none;
-  backdrop-filter: blur(10px);
-  scrollbar-width: thin;
-  scrollbar-color: var(--muted) rgba(255, 255, 255, 0.1);
-}
-
-.custom-options::-webkit-scrollbar {
-  width: 8px;
-}
-
-.custom-options::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 4px;
-}
-
-.custom-options::-webkit-scrollbar-thumb {
-  background: var(--muted);
-  border-radius: 4px;
-}
-
-.custom-options::-webkit-scrollbar-thumb:hover {
-  background: var(--text);
-}
-
-.custom-select.open .custom-options {
-  display: block;
-}
-
-.custom-select.open {
-  z-index: 4000;
-}
-
-.custom-option {
-  padding: 8px 12px;
-  cursor: pointer;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  transition: background 180ms ease;
-}
-
-.custom-option:hover {
-  background: rgba(140, 236, 255, 0.1);
-}
-
-.custom-option.selected {
-  background: rgba(140, 236, 255, 0.2);
-}
-
-.custom-option-score {
-  color: var(--muted);
-  font-size: 0.85em;
-}
-
-.custom-option-icon {
-  margin-left: 6px;
-  flex-shrink: 0;
-}
-
-.custom-option-right {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-
 /* AI Selector Bar */
 .ai-selector-bar {
   display: flex;
@@ -279,7 +166,7 @@ a {
 .selector-items {
   display: flex;
   flex-wrap: wrap;
-  gap: 32px;
+  gap: 12px;
   min-height: 0;
  align-items: flex-start;
 }
@@ -301,37 +188,28 @@ a {
   letter-spacing: 0.05em;
 }
 
-/* Consumption Display */
-.consumption-display {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 40px;
-  position: relative;
-  z-index: 1;
-}
-
-.consumption-bar-container {
-  position: relative;
+.selector-item select {
+  min-width: 0;
   width: 100%;
-  height: 8px;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 4px;
-  overflow: hidden;
+  color: inherit;
+  background: var(--surface, #151724);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  font: inherit;
+  text-overflow: ellipsis;
 }
+.selector-item select:focus-visible { outline: 2px solid var(--accent); }
+.selector-item:last-child { flex-grow: 1.6; }
+#consumption-display { max-height: 17vh; overflow-y: auto; }
 
-.consumption-bar-fill {
-  height: 100%;
-  transition: width 300ms ease;
-  border-radius: 4px;
-}
 
 /* AI Prompt Bar */
 .ai-prompt-bar {
-  position: fixed;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
+  position: sticky;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  margin: auto auto 0;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -340,12 +218,13 @@ a {
   backdrop-filter: blur(10px);
   border-radius: 24px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  width: calc(100% - 80px);
+  width: 100%;
   max-width: 800px;
   z-index: 100;
 }
 
 .ai-prompt-bar textarea {
+  min-width: 0;
   flex: 1;
   background: transparent;
   border: none;
@@ -355,7 +234,7 @@ a {
   line-height: 1.5;
   resize: none;
   min-height: 24px;
-  max-height: 200px;
+  max-height: min(200px, 30dvh);
   overflow-y: auto;
   font-family: inherit;
 }
@@ -399,10 +278,9 @@ a {
 
 /* AI Chat Container */
 .ai-chat-container {
-  flex: 1;
-  overflow-y: auto;
+  flex: auto;
   padding: 20px;
-  padding-bottom: 100px;
+  padding-bottom: 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -427,9 +305,6 @@ a {
     min-width: 140px;
   }
   
-  .chat-message {
-    max-width: 85%;
-  }
   
   .ai-chat-container {
     padding: 16px;
@@ -443,17 +318,15 @@ a {
   }
   
   .selector-item {
-    min-width: 100%;
+    min-width: 0;
     flex-basis: 100%;
   }
   
+
   .selector-label {
     font-size: 0.7rem;
   }
   
-  .chat-message {
-    max-width: 90%;
-  }
   
   .ai-chat-container {
     padding: 12px;
@@ -471,7 +344,7 @@ a {
 /* Chat Bubbles */
 .chat-message {
   display: flex;
-  max-width: 70%;
+  max-width: min(100%, 48rem);
   animation: fadeIn 0.3s ease;
 }
 
@@ -830,9 +703,7 @@ a {
   font-weight: 600;
   font-size: 0.95rem;
   color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .conversation-date {
@@ -977,7 +848,7 @@ a {
   color: var(--accent);
   font-weight: 600;
   font-size: 0.88rem;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* Responsive adjustments */
@@ -989,4 +860,16 @@ a {
   .limit-item {
     min-width: auto;
   }
+}
+
+.ai-main { min-height: calc(100dvh - var(--navbar-height) - 48px) }
+.chat-bubble { min-width: 0; max-width: 100%; overflow-wrap: anywhere }
+@media (max-width: 768px) {
+  .ai-main { min-height: calc(100dvh - var(--navbar-height) - 110px) }
+  .ai-selector-bar { margin-inline: 0 }
+  .ai-prompt-bar { padding: 8px 10px }
+}
+@media (max-height: 640px), (max-width: 480px) {
+  .ai-prompt-bar { position: static }
+  #selector-bar, #consumption-display { max-height: none }
 }

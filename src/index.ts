@@ -117,11 +117,11 @@ async function serveAccountPage(request, env, username, accountPath) {
 // main-client-worker. Cookie value: "<username>:<sessionId>".
 // =========================
 const SESSION_COOKIE = "lumaris_session";
-const SESSION_COOKIE_TTL = 30 * 24 * 3600; // seconds — sliding, renewed on use
+const SESSION_COOKIE_TTL = 30 * 24 * 3600; // absolute lifetime
 
 function sessionCookie(value: string | null, maxAge: number = SESSION_COOKIE_TTL) {
   return value === null
-    ? `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`
+    ? `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure`
     : `${SESSION_COOKIE}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax; Secure`;
 }
 
@@ -149,6 +149,7 @@ async function callAccountAuth(username: string, path: string, payload: any): Pr
   const res = await fetch(`${accountWorkerBase(username)}/api/auth/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    redirect:"error",
     body: JSON.stringify(payload || {}),
   });
   if (!res.ok) throw new Error("account_worker_unavailable");
@@ -190,7 +191,7 @@ export class QuizDirectory {
   }
 }
 
-export default {
+const site = {
   async fetch(request, env, ctx) {
     // Redirection forcée HTTP vers HTTPS pour Googlebot et bonne expérience page
     if (request.url.startsWith("http://") && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(request.url).hostname)) {
@@ -200,6 +201,15 @@ export default {
 
     const url = new URL(request.url);
     const method = request.method;
+    if (url.pathname.startsWith("/auth/")) {
+      const origin = request.headers.get("Origin");
+      const source = request.headers.get("Sec-Fetch-Site");
+      if ((origin !== null && origin !== url.origin) || (source && source !== "same-origin") ||
+          (method === "POST" && origin !== url.origin && source !== "same-origin")) {
+        return Response.json({valid:false},{status:403,headers:{"Cache-Control":"no-store"}});
+      }
+      if (Number(request.headers.get("Content-Length")) > 8192) return new Response(null,{status:413});
+    }
     const accountMatch = url.pathname.match(ACCOUNT_PATH);
     const corsHeaders = {
       "Access-Control-Allow-Origin": "*",
@@ -259,9 +269,7 @@ export default {
           headers.append("Set-Cookie", sessionCookie(null));
           return new Response(JSON.stringify({ valid: false }), { headers });
         }
-        // Sliding renewal: re-issue the cookie so its 30-day window matches
-        // the server-side session expiry.
-        headers.append("Set-Cookie", sessionCookie(`${parsed.username}:${parsed.sessionId}`));
+        // Resolution does not extend the absolute session lifetime.
         return new Response(JSON.stringify({
           valid: true,
           jwt: data.jwt,
@@ -397,5 +405,56 @@ export default {
       }));
     }
     return env.ASSETS.fetch(request);
+  }
+};
+
+// The code exercise has a separate opaque origin and no access to the
+// account, network, persistent storage, forms or parent DOM.
+function exerciseFrame() {
+  const nonce = crypto.randomUUID();
+  return new Response(`<!doctype html><meta charset="utf-8"><script nonce="${nonce}" src="/lib/runner-frame.js"></script>`, {
+    headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer",
+      "Content-Security-Policy":`sandbox allow-scripts; default-src 'none'; script-src 'nonce-${nonce}'; worker-src blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`}
+  });
+}
+
+export default {
+  async fetch(request,env,ctx) {
+    const url = new URL(request.url);
+    if (url.pathname === "/code-sandbox" && url.protocol === "https:") return exerciseFrame();
+    const response = await site.fetch(request,env,ctx);
+    const headers = new Headers(response.headers);
+    headers.set("Referrer-Policy","no-referrer");
+    headers.set("X-Content-Type-Options","nosniff");
+    headers.set("Strict-Transport-Security","max-age=31536000");
+    if (headers.get("Content-Type")?.includes("text/html")) {
+      headers.set("X-Frame-Options","DENY");
+      headers.set("Permissions-Policy","camera=(), geolocation=(), payment=(), microphone=(self)");
+      const workspace = /\/(workspace[^/]*|wsx|tools)(\/|$)/.test(url.pathname);
+      const extras = workspace ? " https://cdn.jsdelivr.net https://cdnjs.cloudflare.com 'wasm-unsafe-eval'" : "";
+      const account = url.pathname.match(ACCOUNT_PATH)?.[1];
+      const api = account ? accountWorkerBase(account) : "https://*.workers.dev";
+      headers.set("Content-Security-Policy",[
+        "default-src 'self'", "base-uri 'none'", "object-src 'none'", "frame-ancestors 'none'", "form-action 'self'",
+        "script-src 'self' https://challenges.cloudflare.com"+extras,
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
+        "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
+        "img-src 'self' data: blob: https:", "media-src 'self' blob: data: https:",
+        "worker-src 'self' blob:", "frame-src 'self' https://challenges.cloudflare.com",
+        "connect-src 'self' "+api+" https://authentication-client-worker."+(account || "invalid")+"-cloudflare-account.workers.dev https://api.ecoledirecte.com https://challenges.cloudflare.com https://shared-assets.lumaris.fr.eu.org https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://tessdata.projectnaptha.com blob: data:"
+      ].join("; "));
+    }
+    if (url.pathname === "/security" && response.ok && headers.get("Content-Type")?.includes("text/html") &&
+        typeof env.PUBLIC_PRIVACY_NOTICE === "string" && env.PUBLIC_PRIVACY_NOTICE.trim()) {
+      // Only a deliberately public, plain-text notice supplied by the operator.
+      const notice = env.PUBLIC_PRIVACY_NOTICE.trim().replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+      const html = (await response.text()).replace(/<p id="privacy-contact">.*?<\/p>/,
+        () => '<p id="privacy-contact">'+notice+'</p>');
+      headers.delete("Content-Length");
+      headers.delete("ETag");
+      headers.set("Cache-Control","no-store");
+      return new Response(html,{headers});
+    }
+    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
   }
 };

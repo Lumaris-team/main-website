@@ -95,37 +95,22 @@ async function renderAttChips(wrap) {
 async function openAttFile(chip) {
   const path = chip.dataset.attPath;
   if (!path) return;
-  // ED files: the stored id is the UNC path; download streams through the
-  // worker (auth'd) instead of MEGA's public URL.
-  if (chip.dataset.attSource === "ed") {
-    const remote = chip.dataset.attRemote || path;
-    try {
-      const res = await authedFetch(`/api/ed/files/download/${encodeURIComponent(remote)}`);
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        lumarisAlert(data?.error || `Téléchargement impossible (${res.status})`);
-        return;
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = chip.querySelector(".ws-att-name")?.textContent?.replace(/\s*ED$/, "").trim() || "fichier";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-    } catch (e) {
-      lumarisAlert(e.message || "Échec de l'ouverture du fichier");
-    }
-    return;
-  }
+  const ed = chip.dataset.attSource === "ed";
+  const remote = ed ? chip.dataset.attRemote || path : path.replace(/^files\//, "");
+  const route = ed ? "/api/ed/files/download/" : "/api/files/content/";
   try {
-    const res = await authedFetch(`/api/files/read/${encodeURIComponent(path.replace(/^files\//, ""))}`);
-    const data = await res.json().catch(() => ({}));
-    const url = data?.resp?.url || data?.url;
-    if (url) window.open(url, "_blank", "noopener");
-    else lumarisAlert("Lien de téléchargement indisponible.");
+    const res = await authedFetch(route + encodeURIComponent(remote));
+    if (res.status === 409) throw new Error("Reconnecte ÉcoleDirecte depuis l’emploi du temps.");
+    if (!res.ok || !/^attachment/i.test(res.headers.get("content-disposition") || ""))
+      throw new Error("Téléchargement impossible.");
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = remote.split(/[\\/]/).pop() || "fichier";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
   } catch (e) {
     lumarisAlert(e.message || "Échec de l'ouverture du fichier");
   }
@@ -178,6 +163,7 @@ async function openFilePicker(wrap) {
   const crumbs = root.querySelector("[data-crumbs]");
   const searchWrap = root.querySelector("[data-search-wrap]");
   let debounce = null;
+  let revision = 0;
   let tab = "storage";
   // ED browse state: trail = [{label, scope, idfolder}] ; mode wslist | cloud | ws
   let edMode = "cloud";
@@ -218,7 +204,7 @@ async function openFilePicker(wrap) {
         : `<button type="button" class="ws-btn ws-btn-ghost ws-btn-sm" data-enter>Ouvrir ›</button>`}
     </div>`;
 
-  results.addEventListener("click", (e) => {
+  results.addEventListener("click", async (e) => {
     const enter = e.target.closest("[data-enter]");
     if (enter) {
       const row = enter.closest("[data-meta]");
@@ -235,11 +221,20 @@ async function openFilePicker(wrap) {
     if (m.source === "ed") {
       // Register the ED node in the storage files table (id = UNC path).
       const remote = m.remote || m.id;
-      authedFetch("/api/storage/files/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ file: { id: remote, path: remote.replace(/\\/g, "/"), name: m.name, size: m.size || 0, source: "ed", remote_path: remote } }),
-      }).catch(() => {});
+      pick.disabled = true;
+      try {
+        const response = await authedFetch("/api/storage/files/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ file: { id: remote, path: remote.replace(/\\/g, "/"), name: m.name, size: m.size || 0, source: "ed", remote_path: remote } }),
+        });
+        if (!response.ok || (await response.json()).resp?.registered !== 1) throw new Error();
+      } catch {
+        pick.disabled = false;
+        lumarisAlert("Impossible de lier ce fichier. Réessaie dans un instant.");
+        return;
+      }
+      if (!root.isConnected) return;
       onPick(pick, { id: remote, name: m.name, size: m.size, path: remote.replace(/\\/g, "/"), source: "ed", remote });
     } else {
       onPick(pick, { id: m.id, name: m.name, size: m.size, path: m.path, source: "mega", remote: m.path });
@@ -264,6 +259,7 @@ async function openFilePicker(wrap) {
   };
 
   const loadStorage = async () => {
+    const request = ++revision;
     results.innerHTML = `<p class="ct-note">Chargement…</p>`;
     try {
       const res = await authedFetch("/api/storage/files/list", {
@@ -272,8 +268,11 @@ async function openFilePicker(wrap) {
         body: JSON.stringify({ search: search.value.trim(), limit: 200 }),
       });
       const data = await res.json().catch(() => ({}));
+      if (revision !== request) return;
+      if (!res.ok) throw new Error("Stockage indisponible.");
       renderStorage(data?.resp?.files || data?.files || []);
     } catch (e) {
+      if (revision !== request) return;
       results.innerHTML = `<p class="ct-note">Erreur : ${esc(e.message)}</p>`;
     }
   };
@@ -283,7 +282,8 @@ async function openFilePicker(wrap) {
     const seg = idfolder ? `/${encodeURIComponent(idfolder)}` : "";
     const res = await authedFetch(`/api/ed/files/list/${scope}${seg}`);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`);
+    if (res.status === 409 || data?.resp?.qcm_required || data?.resp?.ed_session_cold) throw new Error("Reconnecte ÉcoleDirecte depuis l’emploi du temps.");
+    if (!res.ok || data?.error || data?.resp?.error) throw new Error("Accès aux fichiers impossible.");
     const d = data?.resp || data || {};
     return {
       readonly: !!d.readonly,
@@ -295,7 +295,8 @@ async function openFilePicker(wrap) {
   const edWorkspacesList = async () => {
     const res = await authedFetch("/api/ed/files/workspaces");
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`);
+    if (res.status === 409 || data?.resp?.qcm_required || data?.resp?.ed_session_cold) throw new Error("Reconnecte ÉcoleDirecte depuis l’emploi du temps.");
+    if (!res.ok || data?.error || data?.resp?.error) throw new Error("Accès aux fichiers impossible.");
     return data?.resp?.workspaces || data?.workspaces || [];
   };
 
@@ -312,11 +313,14 @@ async function openFilePicker(wrap) {
   };
 
   const loadEd = async () => {
+    const request = ++revision;
     renderEdCrumbs();
     results.innerHTML = `<p class="ct-note">Chargement…</p>`;
     try {
       if (edMode === "wslist") {
-        edWorkspaces = await edWorkspacesList();
+        const spaces = await edWorkspacesList();
+        if (revision !== request) return;
+        edWorkspaces = spaces;
         if (!edWorkspaces.length) { results.innerHTML = `<p class="ct-note">Aucun espace de travail.</p>`; return; }
         results.innerHTML = edWorkspaces.map((w) => rowHTML({
           kind: "ws", id: w.id, name: w.titre || "Espace de travail",
@@ -326,6 +330,7 @@ async function openFilePicker(wrap) {
       }
       const cur = currentEntry();
       const d = await edList(cur.scope, cur.idfolder);
+      if (revision !== request) return;
       const items = [
         ...d.folders.map((f) => ({ ...f, meta: "dossier", source: "ed", remote: f.id })),
         ...d.files.map((f) => ({
@@ -336,6 +341,7 @@ async function openFilePicker(wrap) {
       if (!items.length) { results.innerHTML = `<p class="ct-note">Dossier vide${d.readonly ? " (lecture seule)" : ""}.</p>`; return; }
       results.innerHTML = items.map((m) => rowHTML(m)).join("");
     } catch (e) {
+      if (revision !== request) return;
       results.innerHTML = `<p class="ct-note">Erreur : ${esc(e.message)}</p>`;
     }
   };

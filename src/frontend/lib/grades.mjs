@@ -163,6 +163,7 @@ function computeAverages(index) {
 
 // Prefer the actual school calendar. Older ED responses spell it “trimetre”.
 export function currentPeriod(grades, date = new Date()) {
+  if (PERIOD_ORDER.includes(grades?.currentPeriod)) return grades.currentPeriod;
   const code = (grades?.trimestre ?? grades?.trimetre)?.codePeriode;
   const period = { A001: "trimestre1", A002: "trimestre2", A003: "trimestre3" }[code];
   const month = date.getMonth() + 1;

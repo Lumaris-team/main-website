@@ -148,3 +148,12 @@
 /* ===================== SQUIRCLE CORNERS ===================== */
 .ai-nav, .ws-nav, .websites-nav, .tools-nav, .files-nav, .settings-nav { corner-shape: squircle; }
 .ai-sidebar, .ws-sidebar, .websites-sidebar, .tools-sidebar, .files-sidebar, .settings-sidebar { corner-shape: squircle; }
+
+@media (max-width: 768px) {
+  :is(.ai-sidebar, .ws-sidebar, .websites-sidebar, .tools-sidebar, .files-sidebar) {
+    min-width: 0; flex-wrap: wrap; height: auto;
+  }
+}
+@media (max-height: 540px) {
+  :is(.ai-sidebar, .ws-sidebar, .websites-sidebar, .tools-sidebar, .files-sidebar) { position: relative; top: auto }
+}

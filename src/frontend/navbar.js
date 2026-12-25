@@ -120,10 +120,17 @@ var m={"https://shared-assets.lumaris.fr.eu.org/icons/play.svg":`<svg viewBox="0
   }
   @media (max-width:880px) {
     :host([site="main-website"]) .feature:nth-child(n+4) { display:none }
-    :host([site="main-website"]) .right { width:max-content; max-width:calc(100vw - 48px); max-height:calc(100dvh - 105px); overflow:auto }
+    .more + .right { width:max-content; max-width:calc(100vw - 36px); max-height:calc(100dvh - 96px); overflow:auto; overscroll-behavior:contain }
+    .right > * { flex-shrink:0; overflow-wrap:anywhere; white-space:normal }
     :host([site="main-website"]) .right .mobile-link { display:flex }
     :host([site="main-website"]) .right a[aria-current] { background:#8cecff23; color:#8cecff }
     :host([site="main-website"]) .right .cta { padding:10px 12px; font-size:15px; gap:13px }
+  }
+  @media (max-width:290px) {
+    :host { inset:6px 4px auto }
+    .inner, .feature-list { gap:2px }
+    .feature, .more { min-width:36px; padding:2px }
+    .brand-icon-wrap, .brand-icon { width:32px }
   }
   @media (max-height:540px) {
     :host([site="main-website"]) { top:4px }

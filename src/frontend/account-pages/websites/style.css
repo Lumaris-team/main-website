@@ -53,7 +53,7 @@ a {
 
 /* ===================== SHELL ===================== */
 .websites-shell {
-  width: min(1180px, calc(100vw - 32px));
+  width: min(1180px, calc(100% - 32px));
   margin: 0 auto;
   padding: 22px 0 48px;
   min-height: calc(100vh - var(--navbar-height));
@@ -164,9 +164,7 @@ a {
   font-size: 1.1rem;
   font-weight: 500;
   color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .website-actions {
@@ -262,6 +260,9 @@ a {
 
 .modal-content {
   position: relative;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   width: 90%;
   max-width: 420px;
   border: 1px solid var(--line);
@@ -334,6 +335,7 @@ a {
 /* ===================== MODAL ACTIONS ===================== */
 .modal-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   justify-content: flex-end;
   margin-top: 24px;

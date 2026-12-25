@@ -61,10 +61,10 @@ function itemRow(it, i) {
   const row = el("div", "etpl-row");
   row.innerHTML = `
     <div class="etpl-main">
-      <input type="text" class="etpl-title" data-f="title" value="" placeholder="Titre de l'étape">
+      <textarea rows="2" class="etpl-title" data-f="title" aria-label="Titre de l'étape" placeholder="Titre de l'étape"></textarea>
       <label class="etpl-offset"><span>Jour</span><input type="number" data-f="offset" step="1" value="0" title="Décalage en jours vs l'évaluation (ex. -7)"></label>
     </div>
-    <input type="text" class="etpl-desc" data-f="desc" value="" placeholder="Détails pour la tâche (optionnel)">
+    <textarea rows="2" class="etpl-desc" data-f="desc" aria-label="Détails pour la tâche (optionnel)" placeholder="Détails pour la tâche (optionnel)"></textarea>
     <div class="etpl-meta">
       <select data-f="action"><option value="">Action —</option></select>
       <select data-f="method"><option value="">Méthode —</option></select>

@@ -1,3 +1,5 @@
+import { runExercise } from "/lib/code-runner.js";
+import { calculate } from "/lib/calculator.js";
 import { authedFetch } from "/lib/auth.js";
 import { loadIcons } from '/lib/icons.js';
 import "/lib/select.js"; // Lumaris dropdowns for native <select>
@@ -242,70 +244,7 @@ class ScientificCalculator {
   calculate() {
     const originalExpression = this.expression;
     try {
-      // Convert display format to JS eval format
-      let evalExpression = this.expression
-        .replace(/×/g, '*')
-        .replace(/÷/g, '/')
-        .replace(/−/g, '-')
-        // Add implicit multiplication for number followed by π or e
-        .replace(/(\d)(π)/g, '$1*Math.PI')
-        .replace(/(\d)(e(?![x^]))/g, '$1*Math.E')
-        // Add implicit multiplication for number followed by functions
-        .replace(/(\d)(sin⁻¹\()/g, '$1*Math.asin(')
-        .replace(/(\d)(cos⁻¹\()/g, '$1*Math.acos(')
-        .replace(/(\d)(tan⁻¹\()/g, '$1*Math.atan(')
-        .replace(/(\d)(sin\()/g, '$1*Math.sin(')
-        .replace(/(\d)(cos\()/g, '$1*Math.cos(')
-        .replace(/(\d)(tan\()/g, '$1*Math.tan(')
-        .replace(/(\d)(log\()/g, '$1*Math.log10(')
-        .replace(/(\d)(ln\()/g, '$1*Math.log(')
-        .replace(/(\d)(√\()/g, '$1*Math.sqrt(')
-        .replace(/(\d)(∛\()/g, '$1*Math.cbrt(')
-        // Add implicit multiplication for number followed by parenthesis
-        .replace(/(\d)\(/g, '$1*(')
-        // Add implicit multiplication for parenthesis followed by number
-        .replace(/\)(\d)/g, ')*$1')
-        // Add implicit multiplication for parenthesis followed by π or e
-        .replace(/\)(π)/g, ')*Math.PI')
-        .replace(/\)(e(?![x^]))/g, ')*Math.E')
-        // Add implicit multiplication for parenthesis followed by functions
-        .replace(/\)(sin⁻¹\()/g, ')*Math.asin(')
-        .replace(/\)(cos⁻¹\()/g, ')*Math.acos(')
-        .replace(/\)(tan⁻¹\()/g, ')*Math.atan(')
-        .replace(/\)(sin\()/g, ')*Math.sin(')
-        .replace(/\)(cos\()/g, ')*Math.cos(')
-        .replace(/\)(tan\()/g, ')*Math.tan(')
-        .replace(/\)(log\()/g, ')*Math.log10(')
-        .replace(/\)(ln\()/g, ')*Math.log(')
-        .replace(/\)(√\()/g, ')*Math.sqrt(')
-        .replace(/\)(∛\()/g, ')*Math.cbrt(')
-        .replace(/π/g, 'Math.PI')
-        .replace(/e(?![x^])/g, 'Math.E')
-        .replace(/sin⁻¹\(/g, 'Math.asin(')
-        .replace(/cos⁻¹\(/g, 'Math.acos(')
-        .replace(/tan⁻¹\(/g, 'Math.atan(')
-        .replace(/sin\(/g, 'Math.sin(')
-        .replace(/cos\(/g, 'Math.cos(')
-        .replace(/tan\(/g, 'Math.tan(')
-        .replace(/log\(/g, 'Math.log10(')
-        .replace(/ln\(/g, 'Math.log(')
-        .replace(/√\(/g, 'Math.sqrt(')
-        .replace(/∛\(/g, 'Math.cbrt(')
-        .replace(/10\^/g, 'Math.pow(10,')
-        .replace(/e\^/g, 'Math.exp(')
-        // Replace ^ with ** for power operator
-        .replace(/\^/g, '**');
-
-      // Close any open parentheses
-      const openParens = (evalExpression.match(/\(/g) || []).length;
-      const closeParens = (evalExpression.match(/\)/g) || []).length;
-      if (openParens > closeParens) {
-        evalExpression += ')'.repeat(openParens - closeParens);
-      }
-
-      // Evaluate the expression
-      const result = eval(evalExpression);
-      
+      const result = calculate(this.expression);
       if (isNaN(result) || !isFinite(result)) {
         this.result = 'Error';
       } else {
@@ -843,33 +782,7 @@ async function runCode() {
   try {
     // Execute JavaScript directly in the browser
     if (currentLanguage === 'javascript') {
-      const logs = [];
-      const customConsole = {
-        log: (...args) => {
-          logs.push(args.map(arg => 
-            typeof arg === 'object' ? JSON.stringify(arg, null, 2) : String(arg)
-          ).join(' '));
-        },
-        error: (...args) => {
-          logs.push('ERROR: ' + args.map(arg => String(arg)).join(' '));
-        },
-        warn: (...args) => {
-          logs.push('WARN: ' + args.map(arg => String(arg)).join(' '));
-        },
-        info: (...args) => {
-          logs.push('INFO: ' + args.map(arg => String(arg)).join(' '));
-        }
-      };
-      
-      try {
-        const fn = new Function('console', code);
-        fn(customConsole);
-        
-        const output = logs.join('\n');
-        codeOutputContent.textContent = output || 'Code exécuté avec succès (aucune sortie)';
-      } catch (evalError) {
-        codeOutputContent.textContent = 'Erreur : ' + evalError.message;
-      }
+      codeOutputContent.textContent = await runExercise(code);
     } else {
       // For other languages, use backend API
       const response = await authedFetch('/api/tools/execute', {
