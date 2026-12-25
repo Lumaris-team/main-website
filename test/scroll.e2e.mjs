@@ -105,6 +105,10 @@ test('public navbar scrolls smoothly, tracks the section and keeps mobile naviga
     await page.setViewportSize({width,height:844});
     const overflow = await nav.locator('.center-scroll').evaluate(el => el.scrollWidth - el.clientWidth);
     assert.ok(overflow <= 1, 'navbar overflow at ' + width);
+    if (width <= 880) {
+      assert.notEqual(await item('how-it-works').evaluate(el => getComputedStyle(el).display), 'none');
+      assert.equal(await item('lumaquiz').evaluate(el => getComputedStyle(el).display), 'none');
+    }
   }
   await nav.locator('.more').click();
   await nav.locator('[data-mobile-route="lumaquiz"]').click();

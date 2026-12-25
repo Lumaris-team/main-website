@@ -388,14 +388,20 @@ function updateClock() {
   }
 }
 
-function setUserName() {
-  const username = window.__ACCOUNT_BASE_PATH__?.split("/")[2];
-  if (userNameEl && username) userNameEl.textContent = username;
+async function setUserName() {
+  // « Bonjour, <prénom> » — le pseudo n'est plus affiché ; sans prénom
+  // enregistré, le message garde son « vous » par défaut.
+  try {
+    const res = await authedFetch("/api/settings/account", { headers: { filter: "true" } });
+    const data = await res.json().catch(() => ({}));
+    const firstName = String((data?.resp ?? data)?.profile?.first_name || "").trim();
+    if (userNameEl && firstName) userNameEl.textContent = firstName;
+  } catch { /* profil indisponible — « vous » reste affiché */ }
 }
 
 function bootHome() {
   updateClock();
-  setUserName();
+  void setUserName();
 }
 
 let version = 0;
