@@ -24,7 +24,11 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (submit.disabled) return;
   errorBox.hidden = true;
-  const username = form.elements.username.value.trim();
+  // Le login se fait par identifiant, jamais par e-mail — mais si le champ
+  // contient une adresse (autofill password manager, habitude), on garde
+  // seulement la partie locale comme identifiant.
+  const rawUsername = form.elements.username.value.trim();
+  const username = rawUsername.includes("@") ? rawUsername.split("@")[0].trim() : rawUsername;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(username)) {
     showError("Utilisez votre identifiant Lumaris sans espace ni adresse e-mail.");
     return;

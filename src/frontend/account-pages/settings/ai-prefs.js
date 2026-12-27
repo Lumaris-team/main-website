@@ -13,7 +13,7 @@ const CONTEXTS = [
   { key: "lesson", label: "Création de leçon", hint: "Plans de cours, sections, édition, définitions" },
   { key: "revision", label: "Révision", hint: "Flashcards, sessions learn, synthèses" },
   { key: "exercise", label: "Exercices & tests", hint: "Activités, examens blancs, sessions exercice" },
-  { key: "assistant", label: "Assistant", hint: "Questions/réponses, assistant de chapitre" },
+  { key: "assistant", label: "Assistant", hint: "Questions/réponses IA des chapitres et assistant de l'espace de travail" },
 ];
 
 const PROVIDERS = Object.keys(providerNames);
@@ -26,6 +26,11 @@ const state = {
   customized: new Set(),   // contextes ayant un plan enregistré
   status: {},              // contexte → { text, error }
   busy: new Set(),         // contextes en cours de sauvegarde / réinitialisation
+  // Titres de conversations : ordre des modèles Workers AI essayés pour
+  // générer le nom d'une nouvelle conversation (workspace_prefs « ai.title »).
+  titleModels: [],
+  titleCustomized: false,
+  titleStatus: {},
 };
 
 let root = null;
@@ -128,6 +133,11 @@ async function loadPlans() {
       state.plans[ctx.key] = providers.map((e) => ({ ...e }));
       state.customized.add(ctx.key);
     }
+  }
+  const titleModels = data?.prefs?.["ai.title"]?.value?.models;
+  if (Array.isArray(titleModels) && titleModels.length) {
+    state.titleModels = titleModels.filter((m) => typeof m === "string");
+    state.titleCustomized = true;
   }
 }
 
@@ -280,7 +290,167 @@ function setStatus(ctxKey, text, error = false) {
 }
 
 function renderAll() {
-  root.replaceChildren(...CONTEXTS.map(buildCard));
+  root.replaceChildren(...CONTEXTS.map(buildCard), buildTitleCard());
+}
+
+// ---------- Carte « Titres de conversations » ----------
+// Ordre des modèles Workers AI essayés pour nommer les conversations :
+// le premier qui renvoie un titre valide gagne, sinon le suivant, et à
+// défaut le titre heuristique côté worker.
+
+const TITLE_KEY = "title";
+
+function titleModelLabel(id) {
+  const m = modelsOf("workers").find((x) => x.id === id);
+  return m?.label || id;
+}
+
+function buildTitleRow(id, index, busy) {
+  const li = el("li", "aip-row");
+  li.dataset.tindex = String(index);
+
+  li.append(el("span", "aip-pos", String(index + 1)));
+
+  const main = el("div", "aip-main");
+  main.append(el("span", "aip-name", titleModelLabel(id)));
+
+  const models = modelsOf("workers");
+  const select = el("select", "field-input aip-model");
+  select.dataset.tfield = "model";
+  select.setAttribute("aria-label", `Modèle de titrage ${index + 1}`);
+  select.disabled = busy || !models.length;
+  if (id && !models.some((m) => m.id === id)) {
+    const stale = new Option(`${id} — indisponible`, id);
+    stale.title = "Ce modèle n'est plus proposé. Choisissez-en un autre.";
+    select.append(stale);
+  }
+  for (const m of models) {
+    const opt = new Option(m.label || m.id, m.id);
+    opt.title = [m.description, m.quality ? `Qualité : ${m.quality}` : ""].filter(Boolean).join(" — ");
+    select.append(opt);
+  }
+  select.value = id;
+  main.append(select);
+
+  const tools = el("div", "aip-tools");
+  tools.append(
+    iconButton({ action: "tmove", dir: "-1", title: "Monter", icon: "chevron-up", disabled: busy || index === 0 }),
+    iconButton({ action: "tmove", dir: "1", title: "Descendre", icon: "chevron-down", disabled: busy || index === state.titleModels.length - 1 }),
+    iconButton({ action: "tremove", title: "Retirer", icon: "x", danger: true, disabled: busy }),
+  );
+
+  li.append(main, tools);
+  return li;
+}
+
+function renderTitleCard() {
+  const busy = state.busy.has(TITLE_KEY);
+  const custom = state.titleCustomized;
+
+  const card = el("article", "settings-panel bento-block aip-card");
+  card.dataset.tcard = "";
+
+  const head = el("header", "aip-card-head");
+  head.append(
+    el("h4", "aip-card-title", "Titres de conversations"),
+    el("span", `aip-badge${custom ? " is-custom" : ""}`, custom ? "Personnalisé" : "Par défaut"),
+    el("p", "aip-card-hint", "Ordre des modèles Workers AI essayés pour générer le titre d'une nouvelle conversation — le premier qui répond valide gagne. Laisser vide utilise llama-3.2-3b."),
+  );
+
+  const list = el("ol", "aip-list");
+  list.setAttribute("aria-label", "Priorité des modèles pour les titres");
+  state.titleModels.forEach((id, i) => list.append(buildTitleRow(id, i, busy)));
+  if (!state.titleModels.length) list.append(el("li", "aip-empty", "Aucun modèle — le modèle par défaut sera utilisé."));
+
+  const add = el("div", "aip-add");
+  const unused = modelsOf("workers").filter((m) => !state.titleModels.includes(m.id));
+  if (unused.length) {
+    const pick = el("select", "field-input");
+    pick.dataset.tfield = "add-model";
+    pick.setAttribute("aria-label", "Modèle à ajouter");
+    pick.disabled = busy;
+    for (const m of unused) pick.append(new Option(m.label || m.id, m.id));
+    const btn = el("button", "button secondary aip-add-btn", "+ Ajouter");
+    btn.type = "button";
+    btn.dataset.action = "tadd";
+    btn.disabled = busy;
+    btn.dataset.model = unused[0].id;
+    add.append(pick, btn);
+    pick.addEventListener("change", () => { btn.dataset.model = pick.value; });
+  }
+
+  const foot = el("div", "aip-foot");
+  const save = el("button", "button primary", busy ? "Enregistrement…" : "Enregistrer");
+  save.type = "button";
+  save.dataset.action = "tsave";
+  save.disabled = busy;
+  const reset = el("button", "button secondary", "Réinitialiser");
+  reset.type = "button";
+  reset.dataset.action = "treset";
+  reset.disabled = busy || !custom;
+  const st = state.titleStatus;
+  const status = el("span", `aip-status${st?.error ? " is-error" : ""}`, st?.text || "");
+  status.setAttribute("role", "status");
+  foot.append(save, reset, status);
+
+  card.append(head, list, add, foot);
+  return card;
+}
+
+function renderTitleCardInPlace() {
+  const current = root?.querySelector("[data-tcard]");
+  if (!current) return;
+  current.replaceWith(renderTitleCard());
+}
+
+function setTitleStatus(text, error = false) {
+  state.titleStatus = { text, error };
+  const node = root?.querySelector("[data-tcard] .aip-status");
+  if (node) {
+    node.textContent = text;
+    node.classList.toggle("is-error", error);
+  }
+}
+
+async function saveTitleModels() {
+  state.busy.add(TITLE_KEY);
+  setTitleStatus("");
+  renderTitleCardInPlace();
+  try {
+    const models = state.titleModels.filter((m) => typeof m === "string" && m);
+    await api("/api/settings/workspace", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ setting: "ai.title", value: { models } }),
+    });
+    state.titleCustomized = models.length > 0;
+    state.titleStatus = { text: "Enregistré", error: false };
+  } catch (e) {
+    state.titleStatus = { text: `Échec : ${e?.message || e}`, error: true };
+  } finally {
+    state.busy.delete(TITLE_KEY);
+    renderTitleCardInPlace();
+  }
+}
+
+async function resetTitleModels() {
+  state.busy.add(TITLE_KEY);
+  renderTitleCardInPlace();
+  try {
+    await api("/api/settings/workspace", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ setting: "ai.title" }),
+    });
+    state.titleModels = [];
+    state.titleCustomized = false;
+    state.titleStatus = { text: "Réinitialisé aux défauts", error: false };
+  } catch (e) {
+    state.titleStatus = { text: `Échec : ${e?.message || e}`, error: true };
+  } finally {
+    state.busy.delete(TITLE_KEY);
+    renderTitleCardInPlace();
+  }
 }
 
 function renderError(message) {
@@ -358,9 +528,43 @@ async function reset(ctxKey) {
   }
 }
 
+function onTitleClick(btn) {
+  if (btn.disabled) return;
+  switch (btn.dataset.action) {
+    case "tmove": {
+      const i = Number(btn.closest("[data-tindex]")?.dataset.tindex);
+      const j = i + Number(btn.dataset.dir);
+      if (i < 0 || j < 0 || j >= state.titleModels.length) return;
+      [state.titleModels[i], state.titleModels[j]] = [state.titleModels[j], state.titleModels[i]];
+      setTitleStatus("");
+      renderTitleCardInPlace();
+      break;
+    }
+    case "tremove": {
+      const i = Number(btn.closest("[data-tindex]")?.dataset.tindex);
+      state.titleModels.splice(i, 1);
+      setTitleStatus("");
+      renderTitleCardInPlace();
+      break;
+    }
+    case "tadd": {
+      const id = btn.dataset.model;
+      if (id && !state.titleModels.includes(id)) {
+        state.titleModels.push(id);
+        setTitleStatus("");
+        renderTitleCardInPlace();
+      }
+      break;
+    }
+    case "tsave": saveTitleModels(); break;
+    case "treset": resetTitleModels(); break;
+  }
+}
+
 function onClick(event) {
   const btn = event.target.closest("[data-action]");
   if (!btn || !root.contains(btn)) return;
+  if (btn.closest("[data-tcard]")) { onTitleClick(btn); return; }
   const ctxKey = btn.closest("[data-ctx]")?.dataset.ctx;
   if (!ctxKey || btn.disabled) return;
   const index = Number(btn.closest("[data-index]")?.dataset.index);
@@ -397,6 +601,15 @@ function onClick(event) {
 
 function onChange(event) {
   const input = event.target;
+  // Carte « Titres de conversations » : select de modèle dans une ligne.
+  if (input.dataset.tfield === "model") {
+    const i = Number(input.closest("[data-tindex]")?.dataset.tindex);
+    if (Number.isInteger(i) && i >= 0 && i < state.titleModels.length) {
+      state.titleModels[i] = input.value;
+      setTitleStatus("");
+    }
+    return;
+  }
   const field = input.dataset.field;
   if (!field) return;
   const ctxKey = input.closest("[data-ctx]")?.dataset.ctx;

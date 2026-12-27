@@ -276,6 +276,67 @@ a {
   stroke: #1a1a1a;
 }
 
+.ai-prompt-bar button.is-stop {
+  background: #ff5a5a;
+}
+.ai-prompt-bar button.is-stop svg {
+  stroke: none;
+  fill: #fff;
+}
+
+/* Bouton « modifier » sur les messages utilisateur */
+.chat-message.user .chat-bubble { position: relative; }
+.msg-edit {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: rgba(255, 255, 255, 0.85);
+  color: #555;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.chat-message.user:hover .msg-edit,
+.chat-message.user:focus-within .msg-edit { opacity: 1; }
+@media (hover: none) { .msg-edit { opacity: .7; } }
+
+.msg-edit-input {
+  width: 100%;
+  min-height: 60px;
+  border: none;
+  outline: none;
+  resize: vertical;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+}
+.msg-edit-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.msg-edit-actions button {
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: none;
+  font-size: .8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.msg-edit-save { background: #1a1a1a; color: #fff; }
+.msg-edit-cancel { background: rgba(0, 0, 0, 0.08); color: inherit; }
+.msg-edit-save:disabled { opacity: .5; cursor: wait; }
+
 /* AI Chat Container */
 .ai-chat-container {
   flex: auto;
@@ -872,4 +933,24 @@ a {
 @media (max-height: 640px), (max-width: 480px) {
   .ai-prompt-bar { position: static }
   #selector-bar, #consumption-display { max-height: none }
+}
+
+/* ===================== MESSAGE TIMESTAMP ===================== */
+.msg-time {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1;
+  text-align: right;
+  opacity: 0;
+  transition: opacity 150ms ease;
+  user-select: none;
+}
+.chat-message:hover .msg-time,
+.chat-message:focus-within .msg-time { opacity: 0.55; }
+.chat-message.user .msg-time { color: rgba(0, 0, 0, 0.45); }
+.chat-message.ai .msg-time { color: var(--faint, rgba(243, 251, 247, 0.4)); }
+@media (hover: none) {
+  .msg-time { opacity: 0.45; }
 }

@@ -1,6 +1,7 @@
 import { showQuota } from "/lib/ai-models.js";
 import { authedFetch } from "/lib/auth.js";
 import { lumarisConfirm } from "/lib/dialog.js";
+import { logError, errMsg } from "/lib/log.js";
 
 const AI_BASE = "/api/ai";
 
@@ -14,6 +15,7 @@ const state = {
   selectedModel: null,
   conversationId: null,
   conversationName: null,
+  abort: null,
   isNewConversation: true,
   selectorVisible: true,
   conversationsOffset: 0,
@@ -58,7 +60,7 @@ async function aiGet(sub, customName = null) {
   return data;
 }
 
-async function aiPost(sub, body, customName = null) {
+async function aiPost(sub, body, customName = null, signal = null) {
   const requestName = customName || `AI POST ${sub}`;
   const res = await authedFetch(`${AI_BASE}/${sub}`, {
     method: "POST",
@@ -68,6 +70,7 @@ async function aiPost(sub, body, customName = null) {
       "X-Request-Name": requestName,
     },
     body: JSON.stringify(body),
+    ...(signal ? { signal } : {}),
   });
   const text = await res.text();
   let json;
@@ -170,6 +173,18 @@ async function loadLimits() {
   }
 }
 
+const SEND_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+const STOP_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+
+function updateSubmitButton() {
+  const btn = document.getElementById("prompt-submit");
+  if (!btn) return;
+  btn.innerHTML = state.loading ? STOP_ICON : SEND_ICON;
+  btn.setAttribute("aria-label", state.loading ? "Arrêter la réponse" : "Envoyer");
+  btn.classList.toggle("is-stop", !!state.loading);
+  btn.disabled = false;
+}
+
 function setupPromptBar() {
   const promptInput = document.getElementById("prompt-input");
   const submitButton = document.getElementById("prompt-submit");
@@ -191,8 +206,13 @@ function setupPromptBar() {
   });
 
   submitButton.addEventListener("click", () => {
+    // Une réponse est en cours → le bouton devient « stop ».
+    if (state.loading) {
+      state.abort?.abort();
+      return;
+    }
     const message = promptInput.value.trim();
-    if (!message || state.loading) return;
+    if (!message) return;
     if (!state.selectedModel) {
       showError("Choisissez un modèle disponible avant l’envoi.");
       return;
@@ -203,13 +223,45 @@ function setupPromptBar() {
 
     sendMessage(message);
   });
+
+  // Édition / annulation déléguées (les bulles sont re-rendues en innerHTML)
+  const chatContainer = document.getElementById("chat-container");
+  chatContainer?.addEventListener("click", (e) => {
+    const editBtn = e.target.closest(".msg-edit");
+    if (editBtn) { e.preventDefault(); startMessageEdit(editBtn.closest(".chat-message")); return; }
+    const saveBtn = e.target.closest(".msg-edit-save");
+    if (saveBtn) { e.preventDefault(); saveMessageEdit(saveBtn.closest(".chat-message")); return; }
+    const cancelBtn = e.target.closest(".msg-edit-cancel");
+    if (cancelBtn) { e.preventDefault(); cancelMessageEdit(cancelBtn.closest(".chat-message")); }
+  });
+}
+
+// Heure de la réponse, révélée au survol en bas de la bulle.
+function msgTimeHtml(ts) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return "";
+  const full = d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+  const hm = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  return `<span class="msg-time" title="${escapeHtml(full)}">${hm}</span>`;
+}
+
+// Rend une bulle utilisateur avec ses métadonnées d'édition.
+function userMessageHtml(text, ts) {
+  return `
+    <div class="chat-message user" data-msg-role="user" data-msg-text="${encodeURIComponent(text)}">
+      <div class="chat-bubble">${escapeHtml(text)}${msgTimeHtml(ts)}<button type="button" class="msg-edit" title="Modifier et renvoyer" aria-label="Modifier le message">✎</button></div>
+    </div>
+  `;
 }
 
 let chatVersion = 0;
 function switchView() {
   state.loading = false;
   state.lastAssistantResponse = null;
-  document.getElementById("prompt-submit").disabled = false;
+  state.abort?.abort();
+  state.abort = null;
+  updateSubmitButton();
   return ++chatVersion;
 }
 
@@ -219,14 +271,11 @@ async function sendMessage(message) {
   if (!chatContainer) return;
 
   state.loading = true;
-  document.getElementById("prompt-submit").disabled = true;
+  state.abort = new AbortController();
+  updateSubmitButton();
   // Add user message
-  const userMessageHtml = `
-    <div class="chat-message user">
-      <div class="chat-bubble">${escapeHtml(message)}</div>
-    </div>
-  `;
-  chatContainer.insertAdjacentHTML("beforeend", userMessageHtml);
+  chatContainer.insertAdjacentHTML("beforeend", userMessageHtml(message, new Date().toISOString()));
+  const userMsgEl = chatContainer.lastElementChild;
 
   // Add loading message
   const loadingHtml = `
@@ -253,7 +302,7 @@ async function sendMessage(message) {
       conversationId: state.conversationId || null,
       conversationName: state.conversationName || null,
       assistantResponse: state.lastAssistantResponse || null,
-    });
+    }, null, state.abort?.signal);
 
     if (version !== chatVersion) return;
     // Remove loading message
@@ -279,7 +328,7 @@ async function sendMessage(message) {
     }
 
     if (result && result.response) {
-      displayAIMessage(result.response);
+      displayAIMessage(result.response, new Date().toISOString());
       
       // Store the assistant response to be saved with the next user message
       state.lastAssistantResponse = result.response;
@@ -295,36 +344,56 @@ async function sendMessage(message) {
       showError(errorMsg);
     }
   } catch (error) {
-    console.error("Failed to send message:", error);
-    
-    if (version !== chatVersion) return;
+    logError("ai.message.send_failed", { error: errMsg(error) });
+
+    const interrupted = error?.name === "AbortError" || state.abort?.signal?.aborted;
+    if (version !== chatVersion && !interrupted) return;
+
     // Remove loading message
     const loadingMessage = chatContainer.querySelector(".chat-message.loading");
     if (loadingMessage) {
       loadingMessage.remove();
     }
-    
-    // Determine error type and show appropriate message
-    let errorMsg = "Problème réseau - veuillez réessayer";
-    if (error.message && error.message.includes("fetch")) {
-      errorMsg = "Problème réseau - vérifiez votre connexion";
-    } else if (error.message && error.message.includes("timeout")) {
-      errorMsg = "Délai d'attente dépassé - veuillez réessayer";
-    } else if (error.message) {
-      errorMsg = error.message;
+
+    if (interrupted) {
+      if (version !== chatVersion) return;
+      // Stop demandé : on tronque l'échange côté serveur (le message user
+      // est déjà journalisé) puis on retire la bulle optimiste.
+      const convId = state.conversationId;
+      if (convId && userMsgEl) {
+        aiPost(`conversations/${convId}/truncate`, { role: "user", content: message })
+          .catch(() => {});
+        let n = userMsgEl;
+        while (n) { const next = n.nextElementSibling; n.remove(); n = next; }
+      }
+      const promptInput = document.getElementById("prompt-input");
+      if (promptInput) { promptInput.value = message; promptInput.style.height = "auto"; promptInput.focus(); }
+      chatContainer.insertAdjacentHTML("beforeend",
+        `<div class="chat-message ai"><div class="chat-bubble" style="opacity:.55">Interrompu.</div></div>`);
+    } else {
+      // Determine error type and show appropriate message
+      let errorMsg = "Problème réseau - veuillez réessayer";
+      if (error.message && error.message.includes("fetch")) {
+        errorMsg = "Problème réseau - vérifiez votre connexion";
+      } else if (error.message && error.message.includes("timeout")) {
+        errorMsg = "Délai d'attente dépassé - veuillez réessayer";
+      } else if (error.message) {
+        errorMsg = error.message;
+      }
+      
+      showError(errorMsg);
     }
-    
-    showError(errorMsg);
   } finally {
-    if (version === chatVersion) {
+    if (version === chatVersion || state.abort?.signal?.aborted) {
       state.loading = false;
+      state.abort = null;
+      updateSubmitButton();
       updateQuota();
-      document.getElementById("prompt-submit").disabled = false;
     }
   }
 }
 
-function displayAIMessage(content) {
+function displayAIMessage(content, ts) {
   const chatContainer = document.getElementById("chat-container");
   if (!chatContainer) return;
 
@@ -338,11 +407,63 @@ function displayAIMessage(content) {
 
   const aiMessageHtml = `
     <div class="chat-message ai">
-      <div class="chat-bubble">${messageContent}</div>
+      <div class="chat-bubble">${messageContent}${msgTimeHtml(ts)}</div>
     </div>
   `;
   chatContainer.insertAdjacentHTML("beforeend", aiMessageHtml);
   chatContainer.lastElementChild.scrollIntoView({ block: "start" });
+}
+
+/* ===================== ÉDITION DE MESSAGE ===================== */
+// Modifier un prompt renvoie le message édité après avoir tronqué la
+// conversation à partir de lui (message + tout ce qui suit supprimés).
+
+function startMessageEdit(msgEl) {
+  if (!msgEl || state.loading || msgEl.querySelector(".msg-edit-input")) return;
+  const text = decodeURIComponent(msgEl.dataset.msgText || "");
+  const bubble = msgEl.querySelector(".chat-bubble");
+  if (!bubble) return;
+  bubble.innerHTML = `
+    <textarea class="msg-edit-input" rows="3">${escapeHtml(text)}</textarea>
+    <div class="msg-edit-actions">
+      <button type="button" class="msg-edit-save">Envoyer</button>
+      <button type="button" class="msg-edit-cancel">Annuler</button>
+    </div>`;
+  const ta = bubble.querySelector(".msg-edit-input");
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+
+function cancelMessageEdit(msgEl) {
+  if (!msgEl) return;
+  const text = decodeURIComponent(msgEl.dataset.msgText || "");
+  msgEl.outerHTML = userMessageHtml(text);
+}
+
+async function saveMessageEdit(msgEl) {
+  if (!msgEl || state.loading) return;
+  const input = msgEl.querySelector(".msg-edit-input");
+  const newText = input?.value.trim();
+  if (!newText) { cancelMessageEdit(msgEl); return; }
+  const original = decodeURIComponent(msgEl.dataset.msgText || "");
+  if (newText === original) { cancelMessageEdit(msgEl); return; }
+  if (!state.conversationId) { showError("Conversation non enregistrée — impossible de modifier."); return; }
+
+  const saveBtn = msgEl.querySelector(".msg-edit-save");
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+    // Tronque côté serveur : ce prompt + toutes les réponses/prompts suivants.
+    await aiPost(`conversations/${state.conversationId}/truncate`, { role: "user", content: original });
+  } catch {
+    showError("Modification impossible — réessayez.");
+    if (saveBtn) saveBtn.disabled = false;
+    return;
+  }
+
+  // Retire ce message et tout ce qui suit dans le DOM, puis renvoie.
+  let n = msgEl;
+  while (n) { const next = n.nextElementSibling; n.remove(); n = next; }
+  sendMessage(newText);
 }
 
 function formatMessage(content) {
@@ -553,6 +674,9 @@ async function showConversations(offset = 0) {
       chatContainer.innerHTML = `
         <p class="state-msg">Aucune conversation trouvée.</p>
       `;
+    } else {
+      // Page vide au-delà de la fin : retire le bouton pour ne pas boucler.
+      document.getElementById("load-more-conversations")?.remove();
     }
     return;
   }
@@ -609,7 +733,7 @@ async function showConversations(offset = 0) {
     if (!loadMoreBtn) {
       const loadMoreHtml = `
         <button id="load-more-conversations" style="margin: 8px auto; display: block; padding: 8px 16px; background: var(--accent); border: none; border-radius: 6px; color: #1a1a1a; cursor: pointer; font-size: 0.85rem;">
-          Charger plus de conversations
+          Voir plus
         </button>
       `;
       chatContainer.insertAdjacentHTML("beforeend", loadMoreHtml);
@@ -644,18 +768,12 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
       }
 
       const messages = data.messages || [];
-      messages.forEach((msg, index) => {
+      // offset>0 = chunk plus ancien à prépendre : on accumule le HTML dans
+      // l'ordre puis on l'insère en une fois en haut (sinon l'ordre saute).
+      const olderHtml = [];
+      messages.forEach((msg) => {
         if (msg.role === "user") {
-          const userHtml = `
-            <div class="chat-message user">
-              <div class="chat-bubble">${escapeHtml(msg.content)}</div>
-            </div>
-          `;
-          if (offset === 0) {
-            chatContainer.insertAdjacentHTML("beforeend", userHtml);
-          } else {
-            chatContainer.insertAdjacentHTML("afterbegin", userHtml);
-          }
+          olderHtml.push(userMessageHtml(msg.content, msg.timestamp));
         } else if (msg.role === "assistant") {
           // Check if content is a base64 image
           let messageContent;
@@ -664,19 +782,19 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
           } else {
             messageContent = formatMessage(msg.content);
           }
-          
-          const aiHtml = `
+
+          olderHtml.push(`
             <div class="chat-message ai">
-              <div class="chat-bubble">${messageContent}</div>
+              <div class="chat-bubble">${messageContent}${msgTimeHtml(msg.timestamp)}</div>
             </div>
-          `;
-          if (offset === 0) {
-            chatContainer.insertAdjacentHTML("beforeend", aiHtml);
-          } else {
-            chatContainer.insertAdjacentHTML("afterbegin", aiHtml);
-          }
+          `);
         }
       });
+      if (offset === 0) {
+        chatContainer.insertAdjacentHTML("beforeend", olderHtml.join(""));
+      } else if (olderHtml.length) {
+        chatContainer.insertAdjacentHTML("afterbegin", olderHtml.join(""));
+      }
 
       // Hide selector when loading existing conversation
       state.selectorVisible = false;
@@ -712,7 +830,7 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
         if (!loadMoreBtn) {
           const loadMoreHtml = `
             <button id="load-more-messages" style="margin: 8px auto; display: block; padding: 8px 16px; background: var(--accent); border: none; border-radius: 6px; color: #1a1a1a; cursor: pointer; font-size: 0.85rem;">
-              Charger plus de messages
+              Voir plus
             </button>
           `;
           chatContainer.insertAdjacentHTML("afterbegin", loadMoreHtml);
@@ -768,7 +886,7 @@ async function deleteConversation(conversationId) {
       showError("Suppression non confirmée. Réessayez dans quelques instants.");
     }
   } catch (error) {
-    console.error("Failed to delete conversation:", error);
+    logError("ai.conversation.delete_failed", { error: errMsg(error) });
     showError("Suppression non confirmée. Réessayez dans quelques instants.");
   }
 }

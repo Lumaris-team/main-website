@@ -1,4 +1,5 @@
 import { authedFetch } from "/lib/auth.js";
+import { logWarn, errMsg } from "/lib/log.js";
 import "/lib/nav-indicator.js";
 
 const STORAGE_KEY = "dashboard_settings:" + (window.__ACCOUNT_BASE_PATH__ || "local");
@@ -86,7 +87,7 @@ export function loadSettings() {
     if (!raw) return DEFAULT_SETTINGS;
     return normalizeSettings(JSON.parse(raw));
   } catch (error) {
-    console.warn("Failed to parse saved settings:", error);
+    logWarn("settings.local.parse_failed", { error: errMsg(error) });
     return DEFAULT_SETTINGS;
   }
 }
@@ -100,7 +101,7 @@ export function saveSettings(settings) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
   } catch (error) {
-    console.warn("Unable to save settings locally:", error);
+    logWarn("settings.local.save_failed", { error: errMsg(error) });
   }
   applyThemeSettings(normalized);
   return normalized;
@@ -157,14 +158,14 @@ export async function fetchRemoteSettings() {
       method: "GET",
     });
     if (!response.ok) {
-      console.warn("Settings fetch failed:", response.status);
+      logWarn("settings.remote.fetch_failed", { status: response.status });
       return null;
     }
     const payload = await response.json();
     const data = payload?.resp?.settings ?? payload?.settings ?? null;
     return backendSettingsToFrontend(data);
   } catch (error) {
-    console.warn("Unable to fetch remote settings:", error);
+    logWarn("settings.remote.fetch_failed", { error: errMsg(error) });
     return null;
   }
 }
@@ -178,7 +179,7 @@ async function postSettingsMap(converted) {
     body: JSON.stringify({ settings: converted }),
   });
   if (!response.ok) {
-    console.warn("Settings save failed:", response.status);
+    logWarn("settings.remote.save_failed", { status: response.status });
     return null;
   }
   const payload = await response.json();
@@ -198,7 +199,7 @@ export async function saveRemoteSettings(settings) {
     }
     return await postSettingsMap(converted);
   } catch (error) {
-    console.warn("Unable to save remote settings:", error);
+    logWarn("settings.remote.save_failed", { error: errMsg(error) });
     return null;
   }
 }
@@ -215,7 +216,7 @@ export async function saveRawRemoteSettings(backendMap) {
     }
     return await postSettingsMap(converted);
   } catch (error) {
-    console.warn("Unable to save raw remote settings:", error);
+    logWarn("settings.remote.save_failed", { error: errMsg(error) });
     return null;
   }
 }

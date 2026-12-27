@@ -3,6 +3,7 @@ import { loadIcons } from "/lib/icons.js";
 import { authedFetch, refreshSession, getSessionInfo, logout } from "/lib/auth.js";
 import { initColorPickers } from "./color-picker.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
+import { logWarn, errMsg } from "/lib/log.js";
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -844,7 +845,8 @@ async function initSettingsPage() {
   wirePrivacy();
   wireBackup();
   wireCredentials();
-  import("./ai-prefs.js").then(m => m.initAiPrefs()).catch(e => console.warn("AI prefs", e));
+  import("./ai-prefs.js").then(m => m.initAiPrefs()).catch(e => logWarn("settings.ai_prefs.load_failed", { error: errMsg(e) }));
+  import("./security-prefs.js").then(m => m.initSecurityPrefs()).catch(e => logWarn("settings.security_prefs.load_failed", { error: errMsg(e) }));
   wireSidebar();
   loadIcons("[data-icon]").catch(() => undefined);
   renderSession();
@@ -872,10 +874,10 @@ async function initSettingsPage() {
       const { initWorkspaceAdmin } = await import("./workspace-admin.js");
       initWorkspaceAdmin(section);
       const { initExamTemplate } = await import("./exam-template.js");
-      initExamTemplate().catch((e) => console.warn("Exam template failed to load:", e));
+      initExamTemplate().catch((e) => logWarn("settings.exam_template.load_failed", { error: errMsg(e) }));
     }
   } catch (e) {
-    console.warn("Workspace admin failed to load:", e);
+    logWarn("settings.workspace_admin.load_failed", { error: errMsg(e) });
   }
 }
 

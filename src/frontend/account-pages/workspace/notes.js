@@ -1,7 +1,8 @@
-import { PERIOD_ORDER, PERIOD_LABELS, currentPeriod, truthy, gradesFromSnapshot, buildIndex, computeAverages } from "/lib/grades.mjs";
+import { PERIOD_ORDER, PERIOD_LABELS, currentPeriod, periodScheme, visiblePeriods, truthy, gradesFromSnapshot, buildIndex, computeAverages } from "/lib/grades.mjs";
 import { authedFetch } from "/lib/auth.js";
 import { apiEd } from "./timetable.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
+import { logError, errMsg } from "/lib/log.js";
 
 // ================= Notes (ÉcoleDirecte + saisie manuelle) =================
 // All grades live in two places: the live ED feed (/api/ed/grades, filtered
@@ -9,7 +10,8 @@ import { icon as uiIcon } from "/lib/ui-icons.js";
 // (/api/ed/marks, local D1 — never sent back to ÉcoleDirecte). Averages are
 // computed here, client-side, from every available field.
 
-const PERIOD_OPTIONS = PERIOD_ORDER.map((p) => `<option value="${p}">${PERIOD_LABELS[p]}</option>`).join("");
+const periodOptions = (scheme = "trimestre") =>
+  visiblePeriods(scheme).map((p) => `<option value="${p}">${PERIOD_LABELS[p]}</option>`).join("");
 
 let cache = null; // { grades, marks, ts }
 let loading = false;
@@ -203,21 +205,25 @@ export async function renderNotes(query = "") {
     const index = buildIndex(data);
     const averages = computeAverages(index);
     const q = String(query || "").trim().toLowerCase();
+    const scheme = periodScheme(data);
+    const periods = visiblePeriods(scheme);
+    const period = currentPeriod(data?.grades);
 
-    // Period summary cards
-    const cards = PERIOD_ORDER.map((p) => {
+    // Period summary cards — only the school's actual scheme (trimestres
+    // ou semestres), current period highlighted.
+    const cards = periods.map((p) => {
       const a = averages[p];
       if (!a.notes) return "";
       return `
-        <button class="ws-note-period ${a.moyenne === null ? "is-none" : ""}" type="button" data-goto="${p}">
-          <span class="ws-note-period-label">${PERIOD_LABELS[p]}</span>
+        <button class="ws-note-period ${a.moyenne === null ? "is-none" : ""}${p === period ? " is-current" : ""}" type="button" data-goto="${p}">
+          <span class="ws-note-period-label">${PERIOD_LABELS[p]}${p === period ? " · en cours" : ""}</span>
           <b class="ws-note-period-avg">${fmtAvg(a.moyenne)}</b>
           <span class="ws-note-period-meta">${a.notes} note${a.notes > 1 ? "s" : ""} · ${a.subjects} matière${a.subjects > 1 ? "s" : ""}</span>
         </button>`;
     }).join("");
 
     // Subject sections per period
-    const sections = PERIOD_ORDER.map((p) => {
+    const sections = periods.map((p) => {
       const matieres = Object.entries(index[p] || {})
         .filter(([name]) => !q || name.toLowerCase().includes(q) ||
           index[p][name].some((n) => String(n.titre || "").toLowerCase().includes(q)))
@@ -254,6 +260,8 @@ export async function renderNotes(query = "") {
 
     bindNotesView(view, data);
     refreshStatsBar();
+    // Land directly on the current period unless the user is searching.
+    if (!q) view.querySelector(`#notes-${period}`)?.scrollIntoView({ block: "start" });
   } catch (e) {
     view.innerHTML = `<div class="ws-empty"><div class="ws-empty-icon">${uiIcon("sparkles", 30)}</div><p class="ws-empty-title">Notes indisponibles</p><p class="ws-empty-sub">${esc(e.message || "Erreur de chargement")}</p><button class="ws-btn ws-btn-ghost" type="button" id="notesRetry">Réessayer</button></div>`;
     view.querySelector("#notesRetry")?.addEventListener("click", () => { cache = null; renderNotes(query); });
@@ -323,7 +331,7 @@ function bindNotesView(view, data) {
         await apiMarks({ action: "delete", mark_id: Number(b.dataset.noteDel) });
         cache = null;
         await renderNotes();
-      } catch (e) { /* surfaced via toast by caller pattern */ console.error(e); }
+      } catch (e) { logError("notes.write.failed", { error: errMsg(e) }); }
     });
   });
 }
@@ -346,6 +354,8 @@ function openMarkModal(mark, data) {
   const index = buildIndex(data || cache || { grades: null, marks: [] });
   const matieres = allSubjectNames(index);
   const m = mark || {};
+  const scheme = periodScheme(data || cache || {});
+  const defaultPeriod = visiblePeriods(scheme)[0] || "trimestre1";
 
   root.hidden = false;
   root.innerHTML = `
@@ -358,7 +368,7 @@ function openMarkModal(mark, data) {
         <div class="ws-modal-body">
           <div class="ws-dgrid">
             <label class="ws-field"><span class="ws-field-label">Période</span>
-              <select id="nm_periode">${PERIOD_OPTIONS}</select></label>
+              <select id="nm_periode">${periodOptions(scheme)}</select></label>
             <label class="ws-field"><span class="ws-field-label">Matière</span>
               <input type="text" id="nm_matiere" list="nm_matiere_list" value="${esc(m.matiere || "")}" placeholder="Ex : Mathématiques" required>
               <datalist id="nm_matiere_list">${matieres.map((s) => `<option value="${esc(s)}">`).join("")}</datalist></label>
@@ -391,7 +401,10 @@ function openMarkModal(mark, data) {
       </div>
     </div>`;
 
-  if (editing) root.querySelector("#nm_periode").value = m.periode || "trimestre1";
+  if (editing) {
+    const sel = root.querySelector("#nm_periode");
+    if (sel) sel.value = [...sel.options].some((o) => o.value === m.periode) ? m.periode : defaultPeriod;
+  }
 
   const close = () => { root.hidden = true; root.innerHTML = ""; };
   root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
@@ -422,7 +435,7 @@ function openMarkModal(mark, data) {
       close();
       await renderNotes();
     } catch (e) {
-      console.error(e);
+      logError("notes.load.failed", { error: errMsg(e) });
     }
   });
 }

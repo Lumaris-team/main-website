@@ -2,6 +2,7 @@
 // No Supabase - custom JWT system
 
 import { hideLoadingOverlay } from "/lib/loading.js";
+import { logError, errMsg } from "/lib/log.js";
 
 try { localStorage.removeItem("lumaris_ed_qcm_answers"); } catch {}
 const ACCOUNT_BASE = window.__ACCOUNT_BASE_PATH__ || "";
@@ -133,7 +134,7 @@ async function doRenewJWT() {
         }
       }
     } catch (e) {
-      console.error("JWT renewal failed:", e);
+      logError("auth.jwt_renewal.failed", { error: errMsg(e) });
     }
   }
 
@@ -193,7 +194,7 @@ export async function exchangeOneTimeToken(username, oneTimeToken) {
     }
     return null;
   } catch (e) {
-    console.error("JWT exchange failed:", e);
+    logError("auth.jwt_exchange.failed", { error: errMsg(e) });
     return null;
   }
 }
@@ -331,7 +332,7 @@ export async function showAuthOverlay() {
     await import(`/pages/sign-in/script.js?overlay=${Date.now()}`);
     authOverlayFailures = 0;
   } catch (e) {
-    console.error("Auth overlay failed to load:", e);
+    logError("auth.overlay.load_failed", { error: errMsg(e) });
     hideAuthOverlay();
     // Persistent load failure: fall back to the standalone sign-in page
     // instead of looping show/hide forever.

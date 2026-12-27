@@ -2,6 +2,7 @@ import { runExercise } from "/lib/code-runner.js";
 import { calculate } from "/lib/calculator.js";
 import { authedFetch } from "/lib/auth.js";
 import { loadIcons } from '/lib/icons.js';
+import { logWarn, logError, errMsg } from "/lib/log.js";
 import "/lib/select.js"; // Lumaris dropdowns for native <select>
 import "./focus.js";
 
@@ -305,7 +306,7 @@ async function loadCalculatorHistory() {
       renderCalculatorHistory(data.resp?.history || []);
     }
   } catch (error) {
-    console.error('Error loading calculator history:', error);
+    logWarn("tools.calc_history.load_failed", { error: errMsg(error) });
   }
 }
 
@@ -379,7 +380,7 @@ async function addCalculationToHistory(calculation, result) {
       renderCalculatorHistory(data.resp?.history || []);
     }
   } catch (error) {
-    console.error('Error adding to calculator history:', error);
+    logWarn("tools.calc_history.add_failed", { error: errMsg(error) });
   }
 }
 
@@ -394,7 +395,7 @@ async function clearCalculatorHistory() {
       renderCalculatorHistory(data.history || []);
     }
   } catch (error) {
-    console.error('Error clearing calculator history:', error);
+    logWarn("tools.calc_history.clear_failed", { error: errMsg(error) });
   }
 }
 
@@ -668,7 +669,6 @@ async function handleConversion() {
   const fromUnit = converterFromSelect.value;
   const toUnit = converterToSelect.value;
   
-  console.log(`Converting: ${value} from ${fromUnit} to ${toUnit}`);
   
   if (isNaN(value)) {
     converterToInput.value = '';
@@ -690,13 +690,6 @@ async function handleConversion() {
     
     if (response.ok) {
       const data = await response.json();
-      console.log('Conversion result:', data);
-      console.log('converterToInput:', converterToInput);
-      console.log('converterResultDisplay:', converterResultDisplay);
-      console.log('data.resp.result:', data.resp?.result);
-      console.log('value:', value);
-      console.log('fromUnit:', fromUnit);
-      console.log('toUnit:', toUnit);
       
       const result = data.resp?.result;
       if (converterToInput && result) {
@@ -707,11 +700,11 @@ async function handleConversion() {
       }
     } else {
       const errorData = await response.json();
-      console.error('Conversion failed:', errorData);
+      logWarn("tools.convert.failed", { type: currentConverterType, status: response.status, error: errMsg(errorData?.error || errorData) });
       converterResultDisplay.textContent = errorData.error || 'Échec de la conversion';
     }
   } catch (error) {
-    console.error('Conversion error:', error);
+    logError("tools.convert.error", { type: currentConverterType, error: errMsg(error) });
     converterResultDisplay.textContent = 'Erreur lors de la conversion';
   }
 }
@@ -809,7 +802,7 @@ async function runCode() {
       }
     }
   } catch (error) {
-    console.error('Code execution error:', error);
+    logError("tools.code_exec.failed", { language: currentLanguage, error: errMsg(error) });
     codeOutputContent.textContent = error.message || "Erreur lors de l'exécution du code";
   } finally {
     codeRunBtn.disabled = false;

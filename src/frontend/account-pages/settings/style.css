@@ -45,6 +45,10 @@ body {
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   gap: 28px;
   align-items: flex-start;
+  /* navigation.css hérite overflow-wrap:anywhere depuis <html> : dans les
+     petits blocs, les mots cassaient au milieu de la ligne. break-word ne
+     coupe un mot que s'il dépasse à lui seul toute la largeur dispo. */
+  overflow-wrap: break-word;
 }
 
 .settings-sidebar-title {
@@ -77,6 +81,10 @@ body {
   display: flex;
   align-items: center;
   gap: 11px;
+  /* sidebar.css partage .settings-nav avec les boutons icône 56×56 des
+     autres pages — ici ce sont des lignes pleine largeur, on réinitialise. */
+  width: auto;
+  height: auto;
   min-height: 42px;
   padding: 9px 12px;
   border: 1px solid transparent;
@@ -89,15 +97,17 @@ body {
   transition: color .16s ease, background .16s ease, border-color .16s ease;
 }
 
+/* Pas de plaque de fond : la bulle .lumaris-nav-bubble (identique à la
+   navbar) est la seule surbrillance, comme sur les autres sidebars. */
 .settings-nav:hover {
-  color: var(--settings-text);
-  background: var(--panel);
+  color: var(--accent);
+  background: transparent;
 }
 
 .settings-nav[data-active="true"] {
   color: var(--accent);
-  background: var(--accent-soft);
-  border-color: rgba(140, 236, 255, .16);
+  background: transparent;
+  border-color: transparent;
 }
 
 .settings-nav:focus-visible {
@@ -859,6 +869,10 @@ body {
 .set-value { font-size: .9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .set-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .set-actions .button { padding: 9px 16px; font-size: .82rem; }
+
+.sec-alerts { display: flex; flex-direction: column; gap: 10px; font-weight: 500; }
+.sec-alert { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; line-height: 1.45; }
+.sec-alert input[type="checkbox"] { margin-top: 3px; accent-color: var(--accent); flex: none; }
 
 .set-input {
   width: 230px;

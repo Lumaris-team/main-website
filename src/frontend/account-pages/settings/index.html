@@ -505,6 +505,14 @@
                 <button class="button secondary" type="button" id="sessionLogout">Se déconnecter</button>
               </div>
             </div>
+            <div class="set-row set-row-col">
+              <span class="set-label">Alertes de sécurité</span>
+              <div class="set-value sec-alerts">
+                <label class="sec-alert"><input type="checkbox" id="secAlertFailed" checked> Alerter en cas de tentatives de connexion échouées répétées</label>
+                <label class="sec-alert"><input type="checkbox" id="secAlertRateLimited" checked> Alerter quand des connexions sont bloquées (trop de requêtes)</label>
+                <label class="sec-alert"><input type="checkbox" id="secAlertNewIp" checked> Alerter lors d’une connexion depuis un nouvel appareil ou réseau</label>
+              </div>
+            </div>
           </div>
         </section>
       </main>

@@ -1,4 +1,5 @@
 import { authedFetch, logout } from "/lib/auth.js";
+import { loadIcons } from "/lib/icons.js";
 
 const $ = (sel) => document.querySelector(sel);
 const API = "/api/settings/account";
@@ -151,6 +152,57 @@ async function mutateNotif(fn) {
 $("#notifReadAll").addEventListener("click", () =>
   mutateNotif(() => call("/notifications/read", "POST", { all: true })));
 
+// ---------- Connexions ----------
+// Pagination par curseur : chaque page est bornée côté worker (hasMore=false
+// quand les logs sont épuisés → le bouton « Charger plus » disparaît).
+const sessionState = { cursor: null, hasMore: false, loading: false };
+const SESSION_PAGE = 20;
+
+function sessionItem(login) {
+  const li = document.createElement("li");
+  li.className = "account-notif";
+  const text = document.createElement("div");
+  text.className = "account-notif-text";
+  const title = document.createElement("strong");
+  title.textContent = login.channel === "app" ? "Application" : "Site web";
+  const date = document.createElement("time");
+  date.textContent = login.at
+    ? new Date(login.at.replace(" ", "T") + "Z").toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })
+    : "";
+  text.append(title, date);
+  li.append(text);
+  return li;
+}
+
+async function fetchSessions(append = false) {
+  if (sessionState.loading) return;
+  sessionState.loading = true;
+  const btn = $("#sessionMore");
+  const status = $("#sessionStatus");
+  btn.disabled = true;
+  try {
+    const data = await call("/logins", "POST", append
+      ? { cursor: sessionState.cursor, limit: SESSION_PAGE }
+      : { limit: SESSION_PAGE });
+    const logins = data.logins || [];
+    const list = $("#sessionList");
+    if (!append) list.textContent = "";
+    for (const login of logins) list.append(sessionItem(login));
+    $("#sessionEmpty").hidden = list.children.length > 0;
+    sessionState.cursor = data.nextCursor ?? null;
+    sessionState.hasMore = !!data.hasMore && !!sessionState.cursor;
+    btn.hidden = !sessionState.hasMore;
+    setStatus(status, "");
+  } catch (err) {
+    setStatus(status, `Historique indisponible : ${err.message}`, true);
+  } finally {
+    sessionState.loading = false;
+    btn.disabled = false;
+  }
+}
+
+$("#sessionMore").addEventListener("click", () => fetchSessions(true));
+
 // ---------- Entrée animée ----------
 // Découpe le titre mot par mot pour que chaque mot se révèle en décalé (CSS).
 function splitHeadline(el) {
@@ -169,14 +221,47 @@ function splitHeadline(el) {
 
 splitHeadline($(".account-hero h1"));
 
+// ---------- Sidebar anchors (même comportement que settings) ----------
+function wireSidebar() {
+  const links = [...document.querySelectorAll(".settings-nav[data-target]")];
+  const sections = [...document.querySelectorAll(".settings-theme")];
+  if (!links.length || !sections.length) return;
+
+  const setActive = (id) => {
+    links.forEach((link) => {
+      const active = link.dataset.target === id;
+      link.dataset.active = String(active);
+      if (active) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    });
+  };
+
+  links.forEach((link) => {
+    link.addEventListener("click", () => setActive(link.dataset.target));
+  });
+
+  const spy = new IntersectionObserver((entries) => {
+    const visible = entries
+      .filter((entry) => entry.isIntersecting)
+      .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+    if (visible[0]) setActive(visible[0].target.id);
+  }, { rootMargin: "-30% 0px -60% 0px" });
+  sections.forEach((s) => spy.observe(s));
+}
+
+wireSidebar();
+loadIcons("[data-icon]").catch(() => undefined);
+
 // ---------- Chargement ----------
 async function load() {
   try {
     const data = await call("", "GET");
     renderProfile(data.profile);
     renderNotifications(data.notifications || [], data.unread || 0);
+    fetchSessions();
   } catch (err) {
     setStatus($("#profileStatus"), `Chargement impossible : ${err.message}`, true);
+    fetchSessions();
   }
 }
 

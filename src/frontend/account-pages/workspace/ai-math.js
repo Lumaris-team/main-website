@@ -1,3 +1,5 @@
+import { logWarn } from "/lib/log.js";
+
 // KaTeX rendering for .ws-ai-math / .ws-ai-math-block elements produced by
 // renderAiMarkup. Loaded lazily from CDN; a MutationObserver picks up math
 // inserted at any time so no call-site needs to opt in. If KaTeX fails to
@@ -40,7 +42,7 @@ function ensureKatex() {
       await loadOnce(KATEX_JS);
       return window.katex || null;
     })().catch((e) => {
-      console.warn("KaTeX unavailable — formulas stay as raw LaTeX:", e?.message || e);
+      logWarn("notes.katex.unavailable", { error: String(e?.message || e) });
       return null;
     });
   }

@@ -1,3 +1,5 @@
+import { logWarn, logError, errMsg } from "./log.js";
+
 const ACCOUNT_PATH = /^\/account\/([A-Za-z0-9_-]+)(\/.*)?$/;
 const SITE_URL = "https://lumaris.fr.eu.org";
 const SITE_ROUTES = {
@@ -270,7 +272,8 @@ const site = {
         const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
         headers.append("Set-Cookie", sessionCookie(`${username}:${data.sessionId}`));
         return new Response(JSON.stringify({ ok: true }), { headers });
-      } catch {
+      } catch (e) {
+        logWarn("auth.remember.failed", { error: errMsg(e) });
         return Response.json({ ok: false }, { status: 500, headers: { "Cache-Control": "no-store" } });
       }
     }
@@ -294,7 +297,8 @@ const site = {
           username: data.username || parsed.username,
           role: data.role || "student",
         }), { headers });
-      } catch {
+      } catch (e) {
+        logWarn("auth.session.failed", { error: errMsg(e) });
         return new Response(JSON.stringify({ valid: false, reason: "session_unavailable" }), { status: 503, headers });
       }
     }
@@ -332,7 +336,8 @@ const site = {
         return await listing(code).fetch("https://directory.internal/", {
           method: "PUT", body: JSON.stringify(record),
         });
-      } catch {
+      } catch (e) {
+        logWarn("lumaquiz.register.failed", { error: errMsg(e) });
         return Response.json({ ok: false }, { status: 500, headers: { "Cache-Control": "no-store" } });
       }
     }
@@ -354,7 +359,8 @@ const site = {
           { found: true, username: record.username },
           { headers: { "Cache-Control": "no-store" } }
         );
-      } catch {
+      } catch (e) {
+        logWarn("lumaquiz.lookup.failed", { error: errMsg(e) });
         return Response.json({ found: false }, { status: 503, headers: { "Cache-Control": "no-store" } });
       }
     }
@@ -448,7 +454,13 @@ export default {
   async fetch(request,env,ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/code-sandbox" && url.protocol === "https:") return exerciseFrame();
-    const response = await site.fetch(request,env,ctx);
+    let response;
+    try {
+      response = await site.fetch(request,env,ctx);
+    } catch (e) {
+      logError("site.request.failed", { path: url.pathname, method: request.method, error: errMsg(e) });
+      throw e;
+    }
     const headers = new Headers(response.headers);
     headers.set("Referrer-Policy","no-referrer");
     headers.set("X-Content-Type-Options","nosniff");

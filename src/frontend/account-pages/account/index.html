@@ -24,64 +24,139 @@
   <body>
     <site-navbar site="client-worker" current="account"></site-navbar>
 
-    <main class="account-main">
-      <div class="account-hero bento-block">
-        <span class="block-eyebrow">Compte</span>
-        <h1>Votre compte</h1>
-        <p>Profil, mot de passe et notifications. Les réglages de l'application restent dans Paramètres.</p>
-      </div>
-
-      <section class="account-card bento-block" aria-labelledby="profileTitle">
-        <h2 id="profileTitle">Profil</h2>
-        <form id="profileForm" class="account-form" autocomplete="off">
-          <label class="account-field">
-            <span>Prénom</span>
-            <input class="account-input" id="firstName" autocomplete="given-name" name="first_name" maxlength="60" type="text">
-          </label>
-          <label class="account-field">
-            <span>Nom</span>
-            <input class="account-input" id="lastName" autocomplete="family-name" name="last_name" maxlength="60" type="text">
-          </label>
-          <div class="account-actions">
-            <button class="button primary" type="submit" id="profileSave">Enregistrer</button>
-            <span class="account-status" id="profileStatus" role="status"></span>
+    <div class="settings-shell">
+      <aside class="settings-sidebar" aria-label="Navigation du compte">
+        <span class="settings-sidebar-title">Compte</span>
+        <nav class="settings-nav-list" aria-label="Rubriques">
+          <div class="settings-nav-group">
+            <a class="settings-nav" href="#sec-profile" data-target="sec-profile" data-active="true" aria-current="location">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/user.svg"></span>
+              <span>Profil</span>
+            </a>
+            <a class="settings-nav" href="#sec-password" data-target="sec-password">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/shield.svg"></span>
+              <span>Mot de passe</span>
+            </a>
+            <a class="settings-nav" href="#sec-notifications" data-target="sec-notifications">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/chat.svg"></span>
+              <span>Notifications</span>
+            </a>
+            <a class="settings-nav" href="#sec-sessions" data-target="sec-sessions">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/clock.svg"></span>
+              <span>Connexions</span>
+            </a>
           </div>
-        </form>
-      </section>
+        </nav>
+      </aside>
 
-      <section class="account-card bento-block" aria-labelledby="passwordTitle">
-        <h2 id="passwordTitle">Mot de passe</h2>
-        <p class="account-hint">Minimum 8 caractères. Le nouveau mot de passe remplace celui utilisé pour la connexion.</p>
-        <form id="passwordForm" class="account-form" autocomplete="off">
-          <label class="account-field">
-            <span>Mot de passe actuel</span>
-            <input class="account-input" id="currentPassword" name="current" type="password" autocomplete="current-password" required>
-          </label>
-          <label class="account-field">
-            <span>Nouveau mot de passe</span>
-            <input class="account-input" id="newPassword" name="next" type="password" minlength="8" autocomplete="new-password" required>
-          </label>
-          <label class="account-field">
-            <span>Confirmer le nouveau mot de passe</span>
-            <input class="account-input" id="confirmPassword" type="password" minlength="8" autocomplete="new-password" required>
-          </label>
-          <div class="account-actions">
-            <button class="button primary" type="submit" id="passwordSave">Changer le mot de passe</button>
-            <span class="account-status" id="passwordStatus" role="status"></span>
-          </div>
-        </form>
-      </section>
-
-      <section class="account-card bento-block" aria-labelledby="notifTitle">
-        <div class="account-card-head">
-          <h2 id="notifTitle">Notifications <span class="account-badge" id="notifUnread" hidden></span></h2>
-          <button class="button secondary" type="button" id="notifReadAll">Tout marquer comme lu</button>
+      <main class="settings-main" id="settingsMain">
+        <div class="settings-hero-copy account-hero bento-block">
+          <span class="block-eyebrow">Compte</span>
+          <h1>Votre compte</h1>
+          <p>Profil, mot de passe et notifications. Les réglages de l'application restent dans Paramètres.</p>
         </div>
-        <ul class="account-notifs" id="notifList"></ul>
-        <p class="account-empty" id="notifEmpty" hidden>Aucune notification.</p>
-        <span class="account-status" id="notifStatus" role="status"></span>
-      </section>
-    </main>
+
+        <section class="settings-theme" id="sec-profile" style="--card: 1">
+          <div class="settings-theme-head">
+            <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/user.svg"></span>
+            <div>
+              <span class="block-eyebrow">Identité</span>
+              <h2>Profil</h2>
+            </div>
+          </div>
+          <p class="settings-theme-desc">Votre prénom et votre nom, affichés dans l'application.</p>
+
+          <div class="account-card bento-block">
+            <form id="profileForm" class="account-form" autocomplete="off">
+              <label class="account-field">
+                <span>Prénom</span>
+                <input class="account-input" id="firstName" autocomplete="given-name" name="first_name" maxlength="60" type="text">
+              </label>
+              <label class="account-field">
+                <span>Nom</span>
+                <input class="account-input" id="lastName" autocomplete="family-name" name="last_name" maxlength="60" type="text">
+              </label>
+              <div class="account-actions">
+                <button class="button primary" type="submit" id="profileSave">Enregistrer</button>
+                <span class="account-status" id="profileStatus" role="status"></span>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="settings-theme" id="sec-password" style="--card: 2">
+          <div class="settings-theme-head">
+            <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/shield.svg"></span>
+            <div>
+              <span class="block-eyebrow">Sécurité</span>
+              <h2>Mot de passe</h2>
+            </div>
+          </div>
+          <p class="settings-theme-desc">Minimum 8 caractères. Le nouveau mot de passe remplace celui utilisé pour la connexion.</p>
+
+          <div class="account-card bento-block">
+            <form id="passwordForm" class="account-form" autocomplete="off">
+              <label class="account-field">
+                <span>Mot de passe actuel</span>
+                <input class="account-input" id="currentPassword" name="current" type="password" autocomplete="current-password" required>
+              </label>
+              <label class="account-field">
+                <span>Nouveau mot de passe</span>
+                <input class="account-input" id="newPassword" name="next" type="password" minlength="8" autocomplete="new-password" required>
+              </label>
+              <label class="account-field">
+                <span>Confirmer le nouveau mot de passe</span>
+                <input class="account-input" id="confirmPassword" type="password" minlength="8" autocomplete="new-password" required>
+              </label>
+              <div class="account-actions">
+                <button class="button primary" type="submit" id="passwordSave">Changer le mot de passe</button>
+                <span class="account-status" id="passwordStatus" role="status"></span>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="settings-theme" id="sec-notifications" style="--card: 3">
+          <div class="settings-theme-head">
+            <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/chat.svg"></span>
+            <div>
+              <span class="block-eyebrow">Alertes</span>
+              <h2>Notifications <span class="account-badge" id="notifUnread" hidden></span></h2>
+            </div>
+          </div>
+          <p class="settings-theme-desc">Alertes de sécurité et de l'application, centralisées ici.</p>
+
+          <div class="account-card bento-block">
+            <div class="account-card-head">
+              <button class="button secondary" type="button" id="notifReadAll">Tout marquer comme lu</button>
+            </div>
+            <ul class="account-notifs" id="notifList"></ul>
+            <p class="account-empty" id="notifEmpty" hidden>Aucune notification.</p>
+            <span class="account-status" id="notifStatus" role="status"></span>
+          </div>
+        </section>
+
+        <section class="settings-theme" id="sec-sessions" style="--card: 4">
+          <div class="settings-theme-head">
+            <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/clock.svg"></span>
+            <div>
+              <span class="block-eyebrow">Sécurité</span>
+              <h2>Connexions</h2>
+            </div>
+          </div>
+          <p class="settings-theme-desc">Vos 20 dernières connexions réussies, de la plus récente à la plus ancienne.</p>
+
+          <div class="account-card bento-block">
+            <ul class="account-notifs" id="sessionList"></ul>
+            <p class="account-empty" id="sessionEmpty" hidden>Aucune connexion enregistrée.</p>
+            <div class="account-actions">
+              <button class="button secondary" type="button" id="sessionMore" hidden>Charger plus</button>
+              <span class="account-status" id="sessionStatus" role="status"></span>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
 
     <script type="module" src="/pages/account/script.js"></script>
   </body>

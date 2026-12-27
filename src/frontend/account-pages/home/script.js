@@ -1,4 +1,5 @@
 import { taskDay, taskDone } from "/lib/task-dates.mjs";
+import { PERIOD_LABELS } from "/lib/grades.mjs";
 import { landscape } from "/pages/landscape.js";
 import { authedFetch } from "/lib/auth.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
@@ -322,7 +323,7 @@ function renderMarks(d) {
       <span class="mark-note ${cls}">${esc(val)}<small>${pct20 !== null ? `≈ ${pct20.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}/20` : ""}</small></span>
       <span class="dl-body">
         <span class="dl-title">${esc(m.titre || m.matiere || "Note")}</span>
-        <span class="dl-sub">${esc([m.matiere, m.periode, m.date].filter(Boolean).join(" · "))}</span>
+        <span class="dl-sub">${esc([m.matiere, PERIOD_LABELS[m.periode] || m.periode, m.date].filter(Boolean).join(" · "))}</span>
       </span>
       <span class="dl-tag t-note">Nouveau</span>
     </li>`;

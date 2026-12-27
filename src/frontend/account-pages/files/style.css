@@ -417,6 +417,17 @@ a {
 }
 
 /* ===================== FORM ===================== */
+.upload-notice {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 196, 87, 0.25);
+  border-radius: var(--radius);
+  background: rgba(255, 196, 87, 0.08);
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
 .form-group {
   margin-bottom: 16px;
 }

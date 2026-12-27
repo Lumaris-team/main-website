@@ -1,3 +1,5 @@
+import { logError, errMsg } from "/lib/log.js";
+
 // Icon paths mapping
 const ICONS = {
   home: 'https://shared-assets.lumaris.fr.eu.org/icons/home.svg',
@@ -71,7 +73,7 @@ export async function loadIcons(selectorOrContainer = '[data-icon]', customIcons
         if (height) svg.setAttribute('height', height);
       }
     } catch (error) {
-      console.error(`Failed to load icon ${iconUrl}:`, error);
+      logError("icons.load_failed", { icon: iconUrl, error: errMsg(error) });
     }
   }
 }

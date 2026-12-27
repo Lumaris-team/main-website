@@ -7,6 +7,7 @@ import { authedFetch } from "/lib/auth.js";
 import { loadIcons } from "/lib/icons.js";
 import { lumarisAlert } from "/lib/dialog.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
+import { logWarn, logError, errMsg } from "/lib/log.js";
 
 // ---------- state ----------
 let source = "mega";            // "mega" | "ed"
@@ -479,7 +480,7 @@ async function navigateTo(path) {
     setCachedData(path, data);
   } catch (error) {
     if (visit !== navigation) return;
-    console.error('Error navigating:', error);
+    logWarn("files.navigate.failed", { error: errMsg(error) });
     lumarisAlert(`Échec du chargement du dossier : ${error.message}`);
   }
 }
@@ -631,7 +632,21 @@ const fileInput = document.getElementById('file-input');
 const folderNameInput = document.getElementById('folder-name');
 const editNameInput = document.getElementById('edit-name');
 
-function openUploadModal() { fileInput.value = ''; uploadModal.setAttribute('aria-hidden', 'false'); fileInput.focus(); }
+const uploadNotice = document.getElementById('upload-notice');
+const UPLOAD_NOTICES = {
+  mega: "Ces fichiers sont envoyés sur MEGA, un service cloud tiers — pas sur les serveurs de Lumaris. N'y déposez pas de données sensibles : pièces d'identité, mots de passe, documents médicaux ou tout contenu privé.",
+  ed: "Ces fichiers sont envoyés sur le Cloud Élève d'ÉcoleDirecte, hébergé par l'Éducation nationale — pas par Lumaris. N'y déposez pas de données sensibles : pièces d'identité, mots de passe, documents médicaux ou tout contenu privé.",
+};
+
+function openUploadModal() {
+  fileInput.value = '';
+  if (uploadNotice) {
+    uploadNotice.textContent = UPLOAD_NOTICES[source] || UPLOAD_NOTICES.mega;
+    uploadNotice.hidden = false;
+  }
+  uploadModal.setAttribute('aria-hidden', 'false');
+  fileInput.focus();
+}
 function closeUploadModal() { uploadModal.setAttribute('aria-hidden', 'true'); uploadForm.reset(); }
 function openFolderModal() { folderNameInput.value = ''; folderModal.setAttribute('aria-hidden', 'false'); folderNameInput.focus(); }
 function closeFolderModal() { folderModal.setAttribute('aria-hidden', 'true'); folderForm.reset(); }
@@ -746,7 +761,7 @@ uploadForm.addEventListener('submit', async (e) => {
       await navigateTo(currentPath);
     }
   } catch (error) {
-    console.error('Upload failed:', error);
+    logError("files.upload.failed", { error: errMsg(error) });
     lumarisAlert(`Échec de l'envoi : ${error.message}`);
     if (source !== 'ed') { files = files.filter((f) => !f.uploading); renderFiles(); openUploadModal(); }
   } finally {
@@ -782,7 +797,7 @@ async function init() {
 
   } catch (error) {
     if (visit !== navigation) return;
-    console.error('Error initializing files page:', error);
+    logError("files.init.failed", { error: errMsg(error) });
     const filesList = document.getElementById('files-list');
     if (filesList) {
       filesList.textContent = "Chargement impossible. " + error.message;

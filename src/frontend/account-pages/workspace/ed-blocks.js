@@ -354,7 +354,7 @@ export async function fetchEdItems(preset) {
     if (preset === "grades") {
       const resp = await fetchGrades();
       const items = [];
-      const TRIM = { trimestre1: "T1", trimestre2: "T2", trimestre3: "T3", examen_blanc: "EB", annee: "Année" };
+      const TRIM = { trimestre1: "T1", trimestre2: "T2", trimestre3: "T3", semestre1: "S1", semestre2: "S2", examen_blanc: "EB", annee: "Année" };
       for (const [trim, matieres] of Object.entries(resp || {})) {
         if (!matieres || typeof matieres !== "object") continue;
         for (const [matiere, notes] of Object.entries(matieres)) {

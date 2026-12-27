@@ -3,6 +3,7 @@
 import { ensureSessionToken } from "/lib/auth.js";
 import { loadIcons } from '/lib/icons.js';
 import { lumarisAlert } from "/lib/dialog.js";
+import { logInfo, logWarn, logError, errMsg } from "/lib/log.js";
 
 let websites = [];
 let editingWebsite = null;
@@ -19,10 +20,8 @@ async function getAuthToken() {
 }
 
 async function fetchWebsites() {
-  console.log('fetchWebsites called');
   try {
     const token = await getAuthToken();
-    console.log('Token obtained:', token ? 'yes' : 'no');
     const response = await fetch('/api/websites/', {
       method: 'GET',
       headers: {
@@ -31,17 +30,15 @@ async function fetchWebsites() {
       }
     });
 
-    console.log('Response status:', response.status);
     if (!response.ok) {
       const errorData = await response.json();
       throw new Error(errorData.error || 'Failed to fetch websites');
     }
 
     const data = await response.json();
-    console.log('Response data:', data);
     return data.resp?.websites || [];
   } catch (error) {
-    console.error('Error fetching websites:', error);
+    logError("websites.fetch.failed", { error: errMsg(error) });
     throw error;
   }
 }
@@ -66,7 +63,7 @@ async function addWebsite(name, url) {
     const data = await response.json();
     return data.resp?.websites || [];
   } catch (error) {
-    console.error('Error adding website:', error);
+    logError("websites.add.failed", { error: errMsg(error) });
     throw error;
   }
 }
@@ -91,7 +88,7 @@ async function updateWebsite(oldName, newName, newUrl) {
     const data = await response.json();
     return data.resp?.websites || [];
   } catch (error) {
-    console.error('Error updating website:', error);
+    logError("websites.update.failed", { error: errMsg(error) });
     throw error;
   }
 }
@@ -115,7 +112,7 @@ async function deleteWebsite(name) {
     const data = await response.json();
     return data.resp?.websites || [];
   } catch (error) {
-    console.error('Error deleting website:', error);
+    logError("websites.delete.failed", { error: errMsg(error) });
     throw error;
   }
 }
@@ -129,7 +126,7 @@ async function getWebsiteLogo(url) {
     // Use Google favicon service directly (most reliable)
     return `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
   } catch (error) {
-    console.error('Error fetching logo:', error);
+    logWarn("websites.logo.failed", { error: errMsg(error) });
     return null;
   }
 }
@@ -142,27 +139,24 @@ function getFallbackLogo(name) {
 // ===================== RENDER FUNCTIONS =====================
 
 async function renderWebsites() {
-  console.log('renderWebsites called, websites:', websites);
+  logInfo("websites.render", { count: websites.length });
   const grid = document.getElementById('websites-grid');
   
   if (!grid) {
-    console.error('websites-grid element not found');
+    logError("websites.render.no_grid");
     return;
   }
   
   if (websites.length === 0) {
-    console.log('No websites to display, showing empty state');
     grid.classList.add('empty');
     grid.innerHTML = '<div class="empty-state">Aucun site pour le moment. Cliquez sur + pour ajouter votre premier site.</div>';
     return;
   }
 
-  console.log('Rendering', websites.length, 'websites');
   grid.classList.remove('empty');
   grid.innerHTML = '';
 
   websites.forEach(website => {
-    console.log('Creating block for:', website);
     const block = createWebsiteBlock(website);
     grid.appendChild(block);
   });
@@ -170,7 +164,6 @@ async function renderWebsites() {
   // Load icons for dynamically created elements
   await loadIcons(grid).catch(() => {});
 
-  console.log('All blocks added to grid');
 }
 
 function createWebsiteBlock(website) {
@@ -281,7 +274,6 @@ function openAddModal() {
 }
 
 function openEditModal(website) {
-  console.log('Opening edit modal for website:', website);
   editingWebsite = website;
   modalTitle.textContent = 'Modifier le site';
   nameInput.value = website.name;
@@ -297,7 +289,6 @@ function closeWebsiteModal() {
 }
 
 function openDeleteModal(website) {
-  console.log('Opening delete modal for website:', website);
   deletingWebsite = website;
   deleteModal.setAttribute('aria-hidden', 'false');
 }
@@ -316,7 +307,6 @@ document.getElementById('cancel-btn').addEventListener('click', closeWebsiteModa
 document.getElementById('cancel-delete-btn').addEventListener('click', closeDeleteModal);
 
 document.getElementById('confirm-delete-btn').addEventListener('click', async () => {
-  console.log('Delete button clicked, deletingWebsite:', deletingWebsite);
   if (deletingWebsite) {
     const btn = document.getElementById('confirm-delete-btn');
     btn.disabled = true;
@@ -324,14 +314,13 @@ document.getElementById('confirm-delete-btn').addEventListener('click', async ()
     btn.style.cursor = 'not-allowed';
     
     try {
-      console.log('Deleting website with name:', deletingWebsite.name);
       await deleteWebsite(deletingWebsite.name);
       // Refresh websites from server to ensure consistency
       websites = await fetchWebsites();
       renderWebsites();
       closeDeleteModal();
     } catch (error) {
-      console.error('Error deleting website:', error);
+      logError("websites.delete.failed", { error: errMsg(error) });
       lumarisAlert(`Échec de la suppression du site : ${error.message}`);
     } finally {
       btn.disabled = false;
@@ -339,7 +328,7 @@ document.getElementById('confirm-delete-btn').addEventListener('click', async ()
       btn.style.cursor = 'pointer';
     }
   } else {
-    console.error('No deletingWebsite set');
+    logWarn("websites.delete.no_target");
   }
 });
 
@@ -349,7 +338,6 @@ websiteForm.addEventListener('submit', async (e) => {
   const name = nameInput.value.trim();
   const url = urlInput.value.trim();
 
-  console.log('Form submitted:', { name, url, editingWebsite });
 
   if (!name || !url) {
     lumarisAlert('Veuillez remplir tous les champs');
@@ -363,13 +351,11 @@ websiteForm.addEventListener('submit', async (e) => {
 
   try {
     if (editingWebsite) {
-      console.log('Updating existing website with old name:', editingWebsite.name, 'new name:', name);
       // Update existing website
       await updateWebsite(editingWebsite.name, name, url);
       // Refresh websites from server to ensure consistency
       websites = await fetchWebsites();
     } else {
-      console.log('Adding new website');
       // Add new website
       await addWebsite(name, url);
       // Refresh websites from server to ensure consistency
@@ -379,7 +365,7 @@ websiteForm.addEventListener('submit', async (e) => {
     renderWebsites();
     closeWebsiteModal();
   } catch (error) {
-    console.error('Error saving website:', error);
+    logError("websites.save.failed", { error: errMsg(error) });
     lumarisAlert(`Échec de l'enregistrement du site : ${error.message}`);
   } finally {
     submitBtn.disabled = false;
@@ -403,20 +389,12 @@ document.addEventListener('keydown', (e) => {
 // ===================== INITIALIZATION =====================
 
 async function init() {
-  console.log('Websites page initializing...');
-  console.log('DOM ready, elements:', {
-    grid: document.getElementById('websites-grid'),
-    addBtn: document.getElementById('add-website-btn'),
-    modal: document.getElementById('website-modal')
-  });
   
   try {
     websites = await fetchWebsites();
-    console.log('Websites fetched:', websites);
     renderWebsites();
-    console.log('Websites rendered');
   } catch (error) {
-    console.error('Error initializing websites page:', error);
+    logError("websites.init.failed", { error: errMsg(error) });
     // Show error message to user
     const grid = document.getElementById('websites-grid');
     if (grid) {
