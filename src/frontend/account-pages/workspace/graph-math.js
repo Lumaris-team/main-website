@@ -78,7 +78,7 @@ export function sequence(s,p) {
 
 export function pointData(text) {
   const rows=text.trim().split(/\r?\n/).filter(s=>s.trim());
-  if (rows.length>1001) throw Error("Maximum 1 000 points par série.");
+  if (rows.length>1000) throw Error("Maximum 1 000 points par série.");
   const points=[];
   rows.forEach((s,i)=>{
     const sep=s.includes(";") ? ";" : s.includes("\t") ? "\t" : /\s+/.test(s.trim().replace(/,\s+/g,",")) ? /\s+/ : ",";

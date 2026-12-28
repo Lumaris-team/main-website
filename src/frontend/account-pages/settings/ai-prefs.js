@@ -290,7 +290,7 @@ function setStatus(ctxKey, text, error = false) {
 }
 
 function renderAll() {
-  root.replaceChildren(...CONTEXTS.map(buildCard), buildTitleCard());
+  root.replaceChildren(...CONTEXTS.map(buildCard), renderTitleCard());
 }
 
 // ---------- Carte « Titres de conversations » ----------

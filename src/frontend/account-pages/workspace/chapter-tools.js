@@ -3,7 +3,9 @@
 // Wired from script.js via setChapterApi().
 
 import { lumarisDateField, refreshDatePickerLabels } from "./date-picker.js";
-import { renderAiMarkup } from "./ai-markup.js";
+import { copyAiText, renderAiMarkup } from "./ai-markup.js";
+import { showQuota } from "/lib/ai-models.js";
+import { authedFetch } from "/lib/auth.js";
 import { mountActivityComponent } from "./activity-runner.js";
 import { lumarisPrompt } from "/lib/dialog.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
@@ -1828,14 +1830,28 @@ export function openTestSimulation(chapter, resumedSession = null) {
 
 // ---------- Ask AI about the course ----------
 export function openAskAI(chapter) {
-  const log = [];
+  const preferenceKey = "lumaris.ai.chat.preferences.v1";
+  const defaultPreferences = { style: "balanced", detail: "balanced", language: "auto", presentation: "structured", customInstructions: "" };
   const modal = openModal({
     title: `Poser une question — ${chapter.lesson_name || "chapitre"}`,
     wide: true,
     body: `
       <div class="ct-ask">
+        <div class="ct-ask-controls">
+          <label><span>Modèle</span><select data-model><option value="">Plan IA configuré · Assistant</option></select></label>
+          <div class="ct-ask-quota" data-quota role="status">Sélectionne un modèle pour voir ses quotas.</div>
+          <button class="ct-ask-preferences-toggle" type="button" data-preferences-toggle aria-expanded="false">Personnaliser les réponses</button>
+        </div>
+        <section class="ct-ask-preferences" data-preferences hidden aria-label="Préférences de réponse">
+          <label><span>Approche</span><select data-pref="style"><option value="balanced">Adaptée à la question</option><option value="tutor">Pédagogique</option><option value="step_by_step">Pas à pas</option><option value="concise">Synthétique</option><option value="rigorous">Rigoureuse</option></select></label>
+          <label><span>Niveau de détail</span><select data-pref="detail"><option value="balanced">Équilibré</option><option value="short">Court</option><option value="detailed">Développé</option></select></label>
+          <label><span>Langue</span><select data-pref="language"><option value="auto">Suivre mon message</option><option value="fr">Français</option><option value="en">English</option></select></label>
+          <label><span>Présentation</span><select data-pref="presentation"><option value="structured">Structurée, format Lumaris</option><option value="simple">Épurée</option></select></label>
+          <label class="ct-ask-instructions"><span>Consignes personnelles</span><textarea data-pref="customInstructions" rows="2" maxlength="1600" placeholder="Ex. explique les notions avant les calculs."></textarea></label>
+          <span class="ct-ask-preferences-note">Enregistrées sur cet appareil avec les préférences du chat IA.</span>
+        </section>
         <div class="ct-ask-log" data-log>
-          <p class="ct-note">Posez n'importe quelle question sur le cours de ce chapitre. Les réponses utilisent un modèle rapide basé sur le contenu du cours.</p>
+          <p class="ct-note">Pose une question sur le cours. L’IA prend le chapitre comme contexte pour répondre.</p>
         </div>
         <div class="ct-ask-input">
           <input type="text" data-q placeholder="ex. Explique la différence entre mitose et méiose…" autocomplete="off">
@@ -1847,6 +1863,75 @@ export function openAskAI(chapter) {
       const logEl = m.el.querySelector("[data-log]");
       const input = m.el.querySelector("[data-q]");
       const send = m.el.querySelector("[data-send]");
+      const modelSelect = m.el.querySelector("[data-model]");
+      const quota = m.el.querySelector("[data-quota]");
+      const preferencePanel = m.el.querySelector("[data-preferences]");
+      const preferenceToggle = m.el.querySelector("[data-preferences-toggle]");
+      let availableModels = [];
+      let preferences = { ...defaultPreferences };
+      try {
+        const saved = JSON.parse(localStorage.getItem(preferenceKey) || "{}");
+        for (const key of Object.keys(defaultPreferences)) {
+          if (typeof saved?.[key] === "string") preferences[key] = saved[key];
+        }
+      } catch { /* use the defaults */ }
+      const prefFields = [...m.el.querySelectorAll("[data-pref]")];
+      for (const field of prefFields) field.value = preferences[field.dataset.pref] || defaultPreferences[field.dataset.pref];
+      const savePreferences = () => {
+        preferences = Object.fromEntries(prefFields.map((field) => [field.dataset.pref, field.value]));
+        preferences.customInstructions = preferences.customInstructions.slice(0, 1600);
+        try { localStorage.setItem(preferenceKey, JSON.stringify(preferences)); } catch { /* local storage can be disabled */ }
+      };
+      for (const field of prefFields) {
+        field.addEventListener("input", savePreferences);
+        field.addEventListener("change", savePreferences);
+      }
+      preferenceToggle?.addEventListener("click", () => {
+        const opening = preferencePanel?.hidden ?? true;
+        if (preferencePanel) preferencePanel.hidden = !opening;
+        preferenceToggle.setAttribute("aria-expanded", String(opening));
+      });
+      const updateQuota = () => {
+        const selected = availableModels.find((item) => item.id === modelSelect.value);
+        if (!selected) {
+          quota.textContent = "Le plan IA configuré pour l’assistant sera utilisé.";
+          return;
+        }
+        showQuota(quota, selected.provider, selected);
+      };
+      modelSelect.addEventListener("change", updateQuota);
+      authedFetch("/api/ai/categories", { headers: { Accept: "application/json" } }).then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        const data = payload?.resp ?? payload;
+        const categories = data?.categorizedModels && typeof data.categorizedModels === "object"
+          ? Object.entries(data.categorizedModels)
+              .filter(([category, items]) => category !== "pictures" && Array.isArray(items) && items.length)
+          : [];
+        if (!response.ok || !categories.length) throw new Error("catalogue unavailable");
+        availableModels = categories.flatMap(([, items]) => items);
+        const categoryLabels = { basic: "Standard", reasonning: "Raisonnement", reasoning: "Raisonnement", search_web: "Recherche web", "search-web": "Recherche web", notes_remarks: "Notes" };
+        for (const [category, items] of categories) {
+          const group = document.createElement("optgroup");
+          group.label = categoryLabels[category] || category;
+          for (const item of items) group.append(new Option(`${item.brand} · ${item.name}`, item.id));
+          modelSelect.append(group);
+        }
+        modelSelect.disabled = availableModels.length === 0;
+        updateQuota();
+      }).catch(() => {
+        modelSelect.disabled = true;
+        quota.textContent = "Catalogue indisponible. Le plan IA configuré sera utilisé.";
+      });
+      logEl.addEventListener("click", (event) => {
+        const button = event.target.closest?.("[data-copy-ask]");
+        if (!button) return;
+        let text = "";
+        try { text = decodeURIComponent(button.dataset.copyAsk || ""); } catch { text = ""; }
+        copyAiText(text).then((copied) => {
+          button.innerHTML = copied ? "✓ Copié" : "Copie impossible";
+          window.setTimeout(() => { if (button.isConnected) button.innerHTML = "⧉ Copier la réponse"; }, 1400);
+        });
+      });
       const ask = async () => {
         const q = input.value.trim();
         if (!q) return;
@@ -1859,9 +1944,15 @@ export function openAskAI(chapter) {
         logEl.appendChild(pending);
         logEl.scrollTop = logEl.scrollHeight;
         try {
-          const r = await api.apiLearning("ask", { lesson_id: chapter.lesson_id, question: q });
+          const r = await api.apiLearning("ask", {
+            lesson_id: chapter.lesson_id,
+            question: q,
+            model: modelSelect.value || undefined,
+            preferences,
+          });
           pending.classList.remove("ct-msg-loading");
-          pending.innerHTML = renderAiMarkup(r.answer || "Pas de réponse.");
+          const answer = String(r.answer || "Pas de réponse.");
+          pending.innerHTML = `<div class="ct-ask-answer">${renderAiMarkup(answer)}</div><button class="ct-ask-copy" type="button" data-copy-ask="${encodeURIComponent(answer)}">⧉ Copier la réponse</button>`;
         } catch (e) {
           pending.textContent = `Erreur : ${e.message}`;
         }

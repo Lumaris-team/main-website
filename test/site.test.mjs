@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import site from '../src/index.ts';
+import './resolve.mjs';
+const {default:site}=await import('../src/index.ts');
 
 const request = (path, cookie) => new Request('https://lumaris.test' + path,
   { headers: cookie ? {Cookie: 'lumaris_session=' + cookie} : {} });

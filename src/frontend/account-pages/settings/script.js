@@ -3,6 +3,7 @@ import { loadIcons } from "/lib/icons.js";
 import { authedFetch, refreshSession, getSessionInfo, logout } from "/lib/auth.js";
 import { initColorPickers } from "./color-picker.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
+import { initTranslationSettings } from "./translation-settings.js";
 import { logWarn, errMsg } from "/lib/log.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -828,6 +829,7 @@ function wireSidebar() {
 
 // ================= Init =================
 async function initSettingsPage() {
+  initTranslationSettings().catch(e => logWarn("settings.translation.load_failed", { error: errMsg(e) }));
   let settings = loadSettings();
   // Les réglages distants (table customization) priment sur le cache local.
   const remote = await fetchRemoteSettings();

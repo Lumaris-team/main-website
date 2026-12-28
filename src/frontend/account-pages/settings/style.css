@@ -1521,3 +1521,8 @@ body {
 @media (max-height: 620px), (max-width: 360px) {
   .settings-sidebar { position: sticky; top: calc(var(--navbar-height) + 4px) }
 }
+
+
+.translation-settings-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:12px; width:100%; margin:12px 0 }
+.translation-settings-grid label { display:grid; gap:7px; color:var(--settings-muted,#aeb8cc); font-size:.8rem; font-weight:650 }
+.translation-note { min-height:1.5em; margin:4px 0 12px; color:var(--settings-muted,#aeb8cc); font-size:.83rem; line-height:1.55; overflow-wrap:anywhere }

@@ -126,6 +126,15 @@ function renderBox(type, inner, specials, opts) {
   return `<div class="ws-ai-box ws-ai-box-${cls}"><div class="ws-ai-box-title">${escapeHtml(title)}</div>${renderBlocks(inner, specials, opts)}</div>`;
 }
 
+const COPY_BOX_TYPES = new Set(["copier", "copy", "acopier", "copyable"]);
+
+function renderCopyBox(inner, specials, opts) {
+  return `<section class="ws-ai-copy-block" aria-label="Bloc prêt à copier">
+    <div class="ws-ai-copy-head"><span class="ws-ai-copy-label">Bloc à copier</span><button class="ws-ai-copy-button" type="button" data-ai-copy aria-label="Copier ce bloc"><span aria-hidden="true">⧉</span> Copier</button></div>
+    <div class="ws-ai-copy-content">${renderBlocks(inner, specials, opts)}</div>
+  </section>`;
+}
+
 // Pipe table: | h | h |\n|---|---|\n| c | c |
 function tableHTML(lines) {
   const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
@@ -321,11 +330,15 @@ function extractBoxes(src, specials, opts) {
     else { end = lines.length; next = lines.length; }  // fin de document
     // Mode cours : les encadrés d'évaluation (question, exercice, corrigé…)
     // sont purement supprimés — leur contenu n'apparaît nulle part.
-    if (opts?.course && COURSE_SKIP_BOXES.has(boxClass(type))) { i = next; continue; }
+    const cls = boxClass(type);
+    if (opts?.course && COURSE_SKIP_BOXES.has(cls)) { i = next; continue; }
     const inner = lines.slice(i + 1, end);
     const idx = specials.length;
     specials.push("");
-    specials[idx] = renderBox(type, inner.join("\n").replace(/^\n+|\n+$/g, ""), specials, opts);
+    const content = inner.join("\n").replace(/^\n+|\n+$/g, "");
+    specials[idx] = COPY_BOX_TYPES.has(cls)
+      ? renderCopyBox(content, specials, opts)
+      : renderBox(type, content, specials, opts);
     out.push("", `${TOKEN_START}${idx}${TOKEN_END}`, "");
     i = next;
   }
@@ -366,4 +379,47 @@ export function renderAiMarkup(value, opts) {
 // questions, exercices et corrigés — le cours reste de la matière enseignée.
 export function renderCourseMarkup(value) {
   return renderAiMarkup(value, { course: true });
+}
+
+export async function copyAiText(value) {
+  const text = String(value ?? "");
+  if (!text) return false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* use the local fallback below */ }
+
+  const input = document.createElement("textarea");
+  input.value = text;
+  input.setAttribute("readonly", "");
+  input.style.position = "fixed";
+  input.style.opacity = "0";
+  input.style.pointerEvents = "none";
+  document.body.append(input);
+  input.select();
+  let copied = false;
+  try { copied = document.execCommand?.("copy") === true; } catch { copied = false; }
+  input.remove();
+  return copied;
+}
+
+export function bindAiCopyControls(root) {
+  if (!root || root.dataset.aiCopyBound === "true") return;
+  root.dataset.aiCopyBound = "true";
+  root.addEventListener("click", async (event) => {
+    const button = event.target.closest?.("[data-ai-copy]");
+    if (!button || !root.contains(button)) return;
+    const content = button.closest(".ws-ai-copy-block")?.querySelector(".ws-ai-copy-content");
+    const text = content?.innerText ?? content?.textContent ?? "";
+    const copied = await copyAiText(text.trim());
+    button.innerHTML = copied ? '<span aria-hidden="true">✓</span> Copié' : '<span aria-hidden="true">!</span> Échec';
+    button.setAttribute("aria-label", copied ? "Bloc copié" : "Copie impossible");
+    window.setTimeout(() => {
+      if (!button.isConnected) return;
+      button.innerHTML = '<span aria-hidden="true">⧉</span> Copier';
+      button.setAttribute("aria-label", "Copier ce bloc");
+    }, 1400);
+  });
 }

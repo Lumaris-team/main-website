@@ -43,13 +43,13 @@ export function graphDocument(g) {
     version:1, title:str(g.title,120), description:str(g.description,4000),
     xLabel:str(g.xLabel,48), yLabel:str(g.yLabel,48),
     xmin:num(g.xmin), xmax:num(g.xmax), ymin:num(g.ymin), ymax:num(g.ymax),
-    a:num(g.a), b:num(g.b), c:num(g.c), probe:num(g.probe), from:num(g.from), to:num(g.to),
+    a:num(g.a), b:num(g.b), c:num(g.c), probe:num(g.probe), probe2:num(g.probe2 === undefined ? g.probe : g.probe2), from:num(g.from), to:num(g.to),
     grid:flag(g.grid), axes:flag(g.axes), series,
     active:num(g.active,0,series.length-1)
   };
   check(Number.isInteger(g.active) && g.xmax-g.xmin >= 1e-7 && g.ymax-g.ymin >= 1e-7);
-  for (const k of ["derivative","second","primitive","area","tangent","roots","extrema","crossings","join","cobweb"])
-    result[k] = flag(g[k]);
+  for (const k of ["derivative","second","primitive","area","tangent","secant","limits","roots","extrema","inflections","variation","crossings","join","cobweb"])
+    result[k] = g[k] === undefined ? false : flag(g[k]);
   if (new TextEncoder().encode(JSON.stringify(result)).length > graphLimit)
     throw new Error("Ce graphique dépasse 96 Kio. Réduisez le nombre de points.");
   return result;

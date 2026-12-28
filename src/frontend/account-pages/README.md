@@ -356,14 +356,12 @@ async function uploadFileWithProgress(file) {
 - `style.css`: Chat page styles
 
 **Features**:
-- Real-time AI conversation
-- Multiple AI model selection
-- Conversation history
-- Context management
-- File attachment support
-- Voice input (planned)
-- Code execution (planned)
-- Image analysis (planned)
+- Live category, provider and model selection with per-model quota information
+- Conversation history and user-prompt editing
+- Response approach, detail level, language, presentation and custom instructions
+- Shared lesson-style Markdown, tables, LaTeX formulas and learning boxes
+- Copy an entire answer or a specific `:::copier … :::` block
+- Web search, reasoning and image-generation categories when available
 
 **API Endpoints Used**:
 - `GET /api/ai/categories`: Get available models
@@ -387,7 +385,14 @@ async function sendMessage(message, model, conversationId) {
       category: 'basic',
       model: model,
       prompt: message,
-      conversationId: conversationId
+      conversationId: conversationId,
+      preferences: {
+        style: 'tutor',
+        detail: 'balanced',
+        language: 'auto',
+        presentation: 'structured',
+        customInstructions: ''
+      }
     })
   });
   

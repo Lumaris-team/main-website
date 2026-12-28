@@ -1,7 +1,7 @@
 import { revealPanel } from "/lib/panel-motion.js";
 import { taskDay, taskDate, taskDone } from "/lib/task-dates.mjs";
 import { authedFetch, refreshSession, showAuthOverlay } from "/lib/auth.js";
-import { renderAiMarkup, renderCourseMarkup } from "./ai-markup.js";
+import { bindAiCopyControls, renderAiMarkup, renderCourseMarkup } from "./ai-markup.js";
 import { initAiMath } from "./ai-math.js";
 import { openImportModal, setImportTranscriber, setImportCleaner, setImportVision } from "./import-lesson.js";
 import { openActivityRunner, setLearningApi } from "./activity-runner.js";
@@ -2849,6 +2849,8 @@ function chapterDashboardHTML(chapter) {
               <div><span class="ws-dashboard-eyebrow">ASSISTANCE</span><h3>Aide & gestion</h3></div>
             </header>
             <div class="ws-resource-actions">
+              ${chapterActionHTML("graph", "diagram", "Grapheur", "Fonctions, suites, dérivées et intégrales")}
+              ${chapterActionHTML("translator", "translate", "Traducteur", "Navigateur local ou Gemini selon les réglages")}
               ${chapterActionHTML("ask", "message", "Questionner l’IA", "À propos du cours")}
               ${chapterActionHTML("editai", "sparkle", "Améliorer le cours", "Réécriture assistée")}
               ${chapterActionHTML("edit", "edit", "Modifier les données", "Matière et paramètres")}
@@ -5296,6 +5298,10 @@ async function openEvaluationModal() {
 function onChapterTool(tool, chapter) {
   const lessonId = chapter.lesson_id;
   if (tool === "course-view") return openChapterCourse(chapter);
+  if (tool === "graph") return import("./graphs.js").then(({openGraphTool}) => openGraphTool(chapter, subjectOfChapter(chapter)))
+    .catch(error => toast("Grapheur : " + (error?.message || "impossible à ouvrir")));
+  if (tool === "translator") return import("./translator.js").then(({openTranslator}) => openTranslator(chapter, subjectOfChapter(chapter)))
+    .catch(error => toast("Traducteur : " + (error?.message || "impossible à ouvrir")));
   if (tool === "quiz") {
     const activities = parseMaybeJSON(chapter.tests)?.activities;
     return Array.isArray(activities) && activities.length
@@ -6069,6 +6075,7 @@ function init() {
   const now = new Date();
   $("#todayLabel").textContent = now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
   initDatePicker();
+  bindAiCopyControls(document.body);
   initAiMath();
   bindUI();
   bindFieldInteractions();

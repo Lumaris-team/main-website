@@ -2,8 +2,18 @@ import { showQuota } from "/lib/ai-models.js";
 import { authedFetch } from "/lib/auth.js";
 import { lumarisConfirm } from "/lib/dialog.js";
 import { logError, errMsg } from "/lib/log.js";
+import { bindAiCopyControls, copyAiText, renderAiMarkup } from "../workspace/ai-markup.js";
+import { initAiMath } from "../workspace/ai-math.js";
 
 const AI_BASE = "/api/ai";
+const CHAT_PREFERENCES_KEY = "lumaris.ai.chat.preferences.v1";
+const DEFAULT_CHAT_PREFERENCES = Object.freeze({
+  style: "balanced",
+  detail: "balanced",
+  language: "auto",
+  presentation: "structured",
+  customInstructions: "",
+});
 
 const state = {
   models: [],
@@ -21,6 +31,7 @@ const state = {
   conversationsOffset: 0,
   messagesOffset: 0,
   currentConversationModel: null,
+  chatPreferences: { ...DEFAULT_CHAT_PREFERENCES },
 };
 
 // Mapping from frontend category names to backend category names
@@ -128,6 +139,62 @@ function setupModelSelectors() {
   };
 }
 
+function normalizedChatPreferences(value = {}) {
+  const allowed = {
+    style: ["balanced", "tutor", "step_by_step", "concise", "rigorous"],
+    detail: ["balanced", "short", "detailed"],
+    language: ["auto", "fr", "en"],
+    presentation: ["structured", "simple"],
+  };
+  const result = {};
+  for (const [key, values] of Object.entries(allowed)) {
+    result[key] = values.includes(value?.[key]) ? value[key] : DEFAULT_CHAT_PREFERENCES[key];
+  }
+  result.customInstructions = String(value?.customInstructions || "").slice(0, 1600);
+  return result;
+}
+
+function setupChatPreferences() {
+  const fields = {
+    style: document.getElementById("chat-style"),
+    detail: document.getElementById("chat-detail"),
+    language: document.getElementById("chat-language"),
+    presentation: document.getElementById("chat-presentation"),
+    customInstructions: document.getElementById("chat-custom-instructions"),
+  };
+  const panel = document.getElementById("chat-preferences-panel");
+  const toggle = document.getElementById("chat-preferences-toggle");
+  try {
+    state.chatPreferences = normalizedChatPreferences(JSON.parse(localStorage.getItem(CHAT_PREFERENCES_KEY) || "{}"));
+  } catch {
+    state.chatPreferences = { ...DEFAULT_CHAT_PREFERENCES };
+  }
+  const syncFields = () => {
+    for (const [key, input] of Object.entries(fields)) {
+      if (input) input.value = state.chatPreferences[key];
+    }
+  };
+  const save = () => {
+    state.chatPreferences = normalizedChatPreferences(Object.fromEntries(
+      Object.entries(fields).map(([key, input]) => [key, input?.value ?? ""]),
+    ));
+    try { localStorage.setItem(CHAT_PREFERENCES_KEY, JSON.stringify(state.chatPreferences)); } catch { /* local storage can be disabled */ }
+  };
+  syncFields();
+  for (const input of Object.values(fields)) input?.addEventListener("input", save);
+  for (const input of Object.values(fields)) input?.addEventListener("change", save);
+  toggle?.addEventListener("click", () => {
+    const opening = panel?.hidden ?? true;
+    if (panel) panel.hidden = !opening;
+    toggle.setAttribute("aria-expanded", String(opening));
+  });
+  document.getElementById("chat-preferences-reset")?.addEventListener("click", () => {
+    state.chatPreferences = { ...DEFAULT_CHAT_PREFERENCES };
+    syncFields();
+    save();
+  });
+}
+
 async function loadModels() {
   try {
     const data = await aiGet("categories");
@@ -226,7 +293,25 @@ function setupPromptBar() {
 
   // Édition / annulation déléguées (les bulles sont re-rendues en innerHTML)
   const chatContainer = document.getElementById("chat-container");
+  bindAiCopyControls(chatContainer);
   chatContainer?.addEventListener("click", (e) => {
+    const copyButton = e.target.closest?.("[data-copy-response]");
+    if (copyButton) {
+      e.preventDefault();
+      const message = copyButton.closest(".chat-message");
+      let text = "";
+      try { text = decodeURIComponent(message?.dataset.msgText || ""); } catch { text = ""; }
+      copyAiText(text).then((copied) => {
+        copyButton.innerHTML = copied ? '<span aria-hidden="true">✓</span> Copié' : '<span aria-hidden="true">!</span> Échec';
+        copyButton.setAttribute("aria-label", copied ? "Réponse copiée" : "Copie impossible");
+        window.setTimeout(() => {
+          if (!copyButton.isConnected) return;
+          copyButton.innerHTML = '<span aria-hidden="true">⧉</span> Copier la réponse';
+          copyButton.setAttribute("aria-label", "Copier la réponse");
+        }, 1400);
+      });
+      return;
+    }
     const editBtn = e.target.closest(".msg-edit");
     if (editBtn) { e.preventDefault(); startMessageEdit(editBtn.closest(".chat-message")); return; }
     const saveBtn = e.target.closest(".msg-edit-save");
@@ -302,6 +387,7 @@ async function sendMessage(message) {
       conversationId: state.conversationId || null,
       conversationName: state.conversationName || null,
       assistantResponse: state.lastAssistantResponse || null,
+      preferences: state.chatPreferences,
     }, null, state.abort?.signal);
 
     if (version !== chatVersion) return;
@@ -397,21 +483,24 @@ function displayAIMessage(content, ts) {
   const chatContainer = document.getElementById("chat-container");
   if (!chatContainer) return;
 
-  // Check if content is a base64 image
-  let messageContent;
-  if (content && content.startsWith('data:image/')) {
-    messageContent = `<img src="${escapeHtml(content)}" alt="Image générée" style="max-width: 100%; border-radius: 8px;">`;
-  } else {
-    messageContent = formatMessage(content);
-  }
-
-  const aiMessageHtml = `
-    <div class="chat-message ai">
-      <div class="chat-bubble">${messageContent}${msgTimeHtml(ts)}</div>
-    </div>
-  `;
-  chatContainer.insertAdjacentHTML("beforeend", aiMessageHtml);
+  chatContainer.insertAdjacentHTML("beforeend", assistantMessageHtml(content, ts));
   chatContainer.lastElementChild.scrollIntoView({ block: "start" });
+}
+
+function assistantMessageHtml(content, ts) {
+  const text = String(content ?? "");
+  const isImage = text.startsWith("data:image/");
+  const messageContent = isImage
+    ? `<img src="${escapeHtml(text)}" alt="Image générée" class="ai-generated-image">`
+    : formatMessage(text);
+  const copyAction = isImage ? "" : `<button type="button" class="ai-copy-response" data-copy-response aria-label="Copier la réponse"><span aria-hidden="true">⧉</span> Copier la réponse</button>`;
+  const encodedText = isImage ? "" : encodeURIComponent(text);
+  return `
+    <div class="chat-message ai" data-msg-role="assistant" data-msg-text="${encodedText}">
+      <div class="chat-bubble"><div class="ai-message-content">${messageContent}</div>
+        <div class="ai-message-footer">${copyAction}${msgTimeHtml(ts)}</div>
+      </div>
+    </div>`;
 }
 
 /* ===================== ÉDITION DE MESSAGE ===================== */
@@ -467,11 +556,7 @@ async function saveMessageEdit(msgEl) {
 }
 
 function formatMessage(content) {
-  // Basic formatting - you can extend this
-  return escapeHtml(content)
-    .replace(/\n/g, "<br>")
-    .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
-    .replace(/`([^`]+)`/g, "<code>$1</code>");
+  return renderAiMarkup(content);
 }
 
 function escapeHtml(text) {
@@ -775,19 +860,7 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
         if (msg.role === "user") {
           olderHtml.push(userMessageHtml(msg.content, msg.timestamp));
         } else if (msg.role === "assistant") {
-          // Check if content is a base64 image
-          let messageContent;
-          if (msg.content && msg.content.startsWith('data:image/')) {
-            messageContent = `<img src="${escapeHtml(msg.content)}" alt="Image générée" style="max-width: 100%; border-radius: 8px;">`;
-          } else {
-            messageContent = formatMessage(msg.content);
-          }
-
-          olderHtml.push(`
-            <div class="chat-message ai">
-              <div class="chat-bubble">${messageContent}${msgTimeHtml(msg.timestamp)}</div>
-            </div>
-          `);
+          olderHtml.push(assistantMessageHtml(msg.content, msg.timestamp));
         }
       });
       if (offset === 0) {
@@ -960,9 +1033,11 @@ async function showLimits() {
 /* ===================== INITIALIZATION ===================== */
 async function init() {
   setupModelSelectors();
+  setupChatPreferences();
   setupSidebarButtons();
   setupPromptBar();
   setupNavbarRefreshListener();
+  initAiMath();
 
   // Automatically start new conversation when page opens
   startNewConversation();

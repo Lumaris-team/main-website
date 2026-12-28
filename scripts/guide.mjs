@@ -24,6 +24,8 @@ const sections = [
     ["Brouillons et retouches", "Reprenez un import en cours, corrigez la transcription et demandez à l’IA de reformuler un passage selon vos consignes."],
     ["Lexique et langues", "Conservez les définitions et les traductions du chapitre et entraînez-vous sur le vocabulaire."],
     ["Supports visuels", "Organisez les notions en cartes mentales et en schémas animés. Retrouvez-les par matière."],
+    ["Grapheur mathématique", "Tracez des fonctions, suites, récurrences, courbes paramétrées et données manuelles. Étudiez dérivées, primitives, intégrales, racines, extrema, limites, variations et régressions. Enregistrez par matière ou exportez un fichier réouvrable."],
+    ["Traducteur de chapitre", "Traduisez un passage ou le contenu d’un chapitre dans le navigateur lorsqu’il prend en charge les langues choisies, ou avec Gemini selon vos réglages. Le résultat reste modifiable et n’est pas enregistré automatiquement."],
     ["Export de chapitre", "Choisissez le cours, les visuels, le lexique, les exercices avec ou sans corrigés et les flashcards. Sur le web, exportez en PDF, DOCX, PNG ou JPG."],
   ]],
   ["Révisions", "cards", "Une séance adaptée à vos réponses", [

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { chromium } from 'playwright';
-import site from '../src/index.ts';
+import './resolve.mjs';
+const {default:site}=await import('../src/index.ts');
 
 const root = new URL('../src/frontend/', import.meta.url);
 const mime = {
@@ -614,7 +615,7 @@ test('public, student and parent pages fit narrow, short and zoomed-out viewport
             if (!el.clientWidth || el.closest('[inert]')) continue;
             const r = el.getBoundingClientRect();
             if (r.left < -1 || r.right > innerWidth + 1 || el.scrollWidth > el.clientWidth + 2)
-              problems.push(el.className || el.tagName);
+              problems.push((el.className || el.tagName)+' <'+el.textContent.trim().slice(0,36)+'> '+el.scrollWidth+'/'+el.clientWidth);
           }
           return problems;
         });
@@ -638,4 +639,121 @@ test('public, student and parent pages fit narrow, short and zoomed-out viewport
     }
     await page.close();
   }
+});
+
+test('chapter graph and translation tools load, calculate, save, export and respect the configured Gemini path',async t=>{
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1366,height:900},reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(7500);
+  const failures=[],apiCalls=[];
+  page.on('pageerror',error=>failures.push(error.message));
+  page.on('console',message=>{if(message.type()==='error'&&!message.text().startsWith('Failed to load resource:'))failures.push(message.text());});
+  let graphs=[];
+  let translationConfig={provider:'gemini',model:'gemini-test',target:'fr'};
+  const subject={subject_id:1,subject_name:'Mathématiques',is_foreign_language:0,has_readings:0};
+  const chapter={lesson_id:2,subject_id:1,lesson_name:'Dérivation',lesson_description:'Fonctions dérivables et tangentes',body:JSON.stringify({generated:'Pour f(x)=x², calculer f′(x) et interpréter le résultat.'})};
+  await page.addInitScript(()=>{
+    window.turnstile={render(_,options){options.callback('sample');return 1;}};
+    window.LanguageDetector={async create(){return {async detect(){return [{detectedLanguage:'en',confidence:.99}]},destroy(){}};}};
+  });
+  await page.route('**/*',async route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(url.hostname.endsWith('.workers.dev')) {
+      const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,DELETE,PUT,OPTIONS','access-control-allow-headers':'*'};
+      if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
+      if(url.pathname==='/api/login') {
+        const payload=Buffer.from(JSON.stringify({role:'student',exp:Date.now()/1000+3600})).toString('base64url');
+        return route.fulfill({headers,json:{jwt:'sample.'+payload+'.test',oneTimeToken:'sample',role:'student'}});
+      }
+      let body={};try{body=request.postDataJSON()||{};}catch{}
+      apiCalls.push({path:url.pathname,method:request.method(),body});
+      if(url.pathname==='/api/subjects/list')return route.fulfill({headers,json:{resp:{tables:{tasks:[]},subjects:[subject],chapters:[chapter],trash_chapters:[]}}});
+      if(url.pathname==='/api/subjects/graphs/list')return route.fulfill({headers,json:{resp:{graphs}}});
+      if(url.pathname==='/api/subjects/graphs/save') {
+        const entry={id:body.id||'graph-1',revision:'revision-'+(graphs.length+1),updated:new Date().toISOString(),document:body.document};
+        graphs=[entry,...graphs.filter(old=>old.id!==entry.id)];
+        return route.fulfill({headers,json:{resp:{graphs,id:entry.id}}});
+      }
+      if(url.pathname==='/api/subjects/graphs/delete') {
+        graphs=graphs.filter(entry=>entry.id!==body.id);
+        return route.fulfill({headers,json:{resp:{graphs,deleted:true}}});
+      }
+      if(url.pathname==='/api/settings/workspace'&&request.method()==='GET')return route.fulfill({headers,json:{resp:{prefs:{'translation.config':{value:translationConfig}}}}});
+      if(url.pathname==='/api/settings/workspace'&&request.method()==='PUT'){if(body.setting==='translation.config')translationConfig=body.value;return route.fulfill({headers,json:{resp:{saved:[body.setting]}}});}
+      if(url.pathname==='/api/ai/translate')return route.fulfill({headers,json:{resp:{ok:true,translation:'La fonction est dérivable et sa tangente est définie.'}}});
+      if(url.pathname==='/api/settings/ai-models')return route.fulfill({headers,json:{resp:{models:[{id:'gemini:gemini-test',nativeId:'gemini-test',label:'Gemini Test'}]}}});
+      return route.fulfill({headers,json:{resp:{tables:{tasks:[]},subjects:[subject],chapters:[chapter],trash_chapters:[]}}});
+    }
+    if(url.hostname==='shared-assets.lumaris.fr.eu.org'&&url.pathname.startsWith('/icons/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>'});
+    if(url.origin!=='https://lumaris.test')return route.abort();
+    if(url.pathname.startsWith('/auth/'))return route.fulfill({json:{ok:true,valid:false}});
+    const ASSETS={async fetch(req){const path=new URL(req.url).pathname;const asset=new URL(path.slice(1)+(path.endsWith('/')?'index.html':''),root);return new Response(await readFile(asset),{headers:{'content-type':mime[extname(asset.pathname)]||'application/octet-stream'}});}};
+    const response=await site.fetch(new Request(url),{ASSETS});
+    return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+  });
+  await page.goto('https://lumaris.test/sign-in');
+  await page.fill('[name=username]','Camille');await page.fill('#password','sample');await page.click('#signin-form button[type=submit]');
+  await page.waitForURL('https://lumaris.test/account/Camille/');
+  await page.goto('https://lumaris.test/account/Camille/pages/workspace');
+  await page.waitForSelector('[data-section="subjects"]');
+  await page.click('[data-section="subjects"]');
+  await page.locator('.ws-subject-card[data-id="1"]').click();
+  await page.locator('.ws-task.ws-chapter[data-id="2"]').click();
+  await page.locator('.ws-dashboard-action[data-tool="graph"]').click();
+  await page.locator('.gg-dialog').waitFor();
+  assert.match(await page.locator('[data-status]').innerText(),/Modèle de départ/);
+  for(const [width,height] of [[390,844],[320,568],[667,320],[1366,900]]){
+    await page.setViewportSize({width,height});
+    const bounds=await page.locator('.gg-dialog').evaluate(async dialog=>{await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));const rect=dialog.getBoundingClientRect();return {left:rect.left,right:rect.right,width:rect.width,canvas:dialog.querySelector('canvas').getBoundingClientRect().width,scrollWidth:document.documentElement.scrollWidth,innerWidth};});
+    assert.ok(bounds.left>=-1&&bounds.right<=width+1&&bounds.canvas>0&&bounds.scrollWidth<=width+1,`grapheur ${width} × ${height} ${JSON.stringify(bounds)}`);
+  }
+  await page.setViewportSize({width:1366,height:900});
+  assert.ok(await page.locator('.gg-canvas-wrap canvas').evaluate(canvas=>canvas.width>0&&canvas.height>0));
+  await page.locator('[data-k="title"]').fill('Dérivée et tangente');
+  await page.locator('[data-k="description"]').fill('Étude d’une fonction composée.');
+  await page.locator('[data-s="expr"]').fill('min(x^2;3)');
+  await page.locator('[data-k="derivative"]').uncheck();
+  await page.locator('[data-k="derivative"]').check();
+  await page.locator('[data-action="save"]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-saved] option[value="graph-1"]'));
+  assert.equal(graphs[0].document.title,'Dérivée et tangente');
+  assert.equal(graphs[0].document.series[0].expr,'min(x^2;3)');
+  const downloadPromise=page.waitForEvent('download');await page.locator('[data-action="export"]').click();
+  const download=await downloadPromise;assert.match(download.suggestedFilename(),/derivee.*tangente.*lumaris-graph\.json$/i);
+  const exported=await readFile(await download.path());
+  await page.locator('[data-file]').setInputFiles({name:'etude.lumaris-graph.json',mimeType:'application/json',buffer:exported});
+  await page.waitForTimeout(100);
+  const importDebug=await page.locator('.gg-dialog').evaluate(el=>({status:el.querySelector('[data-status]')?.innerText,fileCount:el.querySelector('[data-file]')?.files.length,fileName:el.querySelector('[data-file]')?.files[0]?.name}));
+  assert.match(importDebug.status,/importé en brouillon/,JSON.stringify(importDebug));
+  await page.locator('[data-action="save"]').click();
+  await page.locator('.gg-dialog .gg-close').click();
+  await page.locator('.ws-dashboard-action[data-tool="translator"]').click();
+  await page.locator('.gt-dialog').waitFor();
+  for(const [width,height] of [[390,844],[320,568],[1366,900]]){
+    await page.setViewportSize({width,height});
+    const bounds=await page.locator('.gt-dialog').evaluate(async dialog=>{await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));const rect=dialog.getBoundingClientRect();return {left:rect.left,right:rect.right,scrollWidth:document.documentElement.scrollWidth};});
+    assert.ok(bounds.left>=-1&&bounds.right<=width+1&&bounds.scrollWidth<=width+1,`traducteur ${width} × ${height} ${JSON.stringify(bounds)}`);
+  }
+  assert.match(await page.locator('[data-input]').inputValue(),/calculer f′\(x\)/);
+  assert.equal(await page.locator('[data-source]').inputValue(),'auto');
+  await page.locator('[data-translate]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-output]')?.value.includes('fonction est dérivable'));
+  const translation=apiCalls.find(call=>call.path==='/api/ai/translate');
+  assert.ok(translation);assert.equal(translation.body.source,'en');assert.equal(translation.body.target,'fr');
+  assert.equal(translation.body.text,await page.locator('[data-input]').inputValue());
+  assert.match(await page.locator('[data-privacy]').innerText(),/transmis à Gemini/);
+  await page.locator('.gt-dialog .gg-close').click();
+  await page.goto('https://lumaris.test/account/Camille/pages/settings');
+  await page.locator('#translationPrefs [data-provider]').waitFor();
+  assert.equal(await page.locator('#translationPrefs [data-provider]').inputValue(),'gemini');
+  assert.equal(await page.locator('#translationPrefs [data-model]').inputValue(),'gemini-test');
+  await page.locator('#translationPrefs [data-provider]').selectOption('browser');
+  await page.locator('#translationPrefs [data-target]').selectOption('it');
+  await page.locator('#translationPrefs [data-save]').click();
+  await page.waitForFunction(()=>document.querySelector('#translationPrefs [data-note]')?.innerText.includes('Réglages enregistrés'));
+  assert.deepEqual(translationConfig,{provider:'browser',model:'gemini-test',target:'it'});
+  assert.ok(apiCalls.some(call=>call.path==='/api/settings/workspace'&&call.method==='PUT'&&call.body.setting==='translation.config'));
+  assert.deepEqual(failures,[]);
 });

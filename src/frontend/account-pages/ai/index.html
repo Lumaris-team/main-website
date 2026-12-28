@@ -65,6 +65,46 @@
             </label>
           </div>
           <div class="model-quota" id="consumption-display" role="status"></div>
+          <div class="ai-preferences-actions">
+            <button class="ai-preferences-toggle" id="chat-preferences-toggle" type="button" aria-expanded="false" aria-controls="chat-preferences-panel">
+              <span aria-hidden="true">☷</span> Personnaliser les réponses
+            </button>
+          </div>
+          <section class="ai-preferences-panel" id="chat-preferences-panel" aria-label="Préférences de réponse" hidden>
+            <label class="ai-preference-field"><span>Approche</span>
+              <select id="chat-style">
+                <option value="balanced">Adaptée à la question</option>
+                <option value="tutor">Pédagogique</option>
+                <option value="step_by_step">Pas à pas</option>
+                <option value="concise">Synthétique</option>
+                <option value="rigorous">Rigoureuse</option>
+              </select>
+            </label>
+            <label class="ai-preference-field"><span>Niveau de détail</span>
+              <select id="chat-detail">
+                <option value="balanced">Équilibré</option>
+                <option value="short">Court</option>
+                <option value="detailed">Développé</option>
+              </select>
+            </label>
+            <label class="ai-preference-field"><span>Langue</span>
+              <select id="chat-language">
+                <option value="auto">Suivre mon message</option>
+                <option value="fr">Français</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+            <label class="ai-preference-field"><span>Présentation</span>
+              <select id="chat-presentation">
+                <option value="structured">Structurée, avec le format Lumaris</option>
+                <option value="simple">Épurée</option>
+              </select>
+            </label>
+            <label class="ai-preference-field ai-preference-wide"><span>Consignes personnelles</span>
+              <textarea id="chat-custom-instructions" rows="2" maxlength="1600" placeholder="Ex. explique les notions avant les calculs, puis termine par une synthèse."></textarea>
+            </label>
+            <div class="ai-preference-footer"><span>Ces préférences sont enregistrées sur cet appareil.</span><button type="button" id="chat-preferences-reset">Réinitialiser</button></div>
+          </section>
         </div>
 
         <div class="ai-chat-container" id="chat-container">

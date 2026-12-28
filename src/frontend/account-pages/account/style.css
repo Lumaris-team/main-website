@@ -198,7 +198,7 @@ body {
 
 @media (max-width: 960px) {
   .settings-shell {
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     align-items: stretch;
   }
