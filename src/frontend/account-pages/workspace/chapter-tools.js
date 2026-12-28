@@ -1854,6 +1854,7 @@ export function openAskAI(chapter) {
           <label><span>Modèle</span><select data-model><option value="">Plan IA configuré · Assistant</option></select></label>
           <div class="ct-ask-quota" data-quota role="status">Sélectionne un modèle pour voir ses quotas.</div>
           <button class="ct-ask-preferences-toggle" type="button" data-preferences-toggle aria-expanded="false">Personnaliser les réponses</button>
+        <a class="ct-ask-luma-link" href="${window.__ACCOUNT_BASE_PATH__ || ""}/pages/luma">Parler à Luma <span aria-hidden="true">↗</span></a>
         </div>
         <section class="ct-ask-preferences" data-preferences hidden aria-label="Préférences de réponse">
           <label><span>Approche</span><select data-pref="style"><option value="balanced">Adaptée à la question</option><option value="tutor">Pédagogique</option><option value="step_by_step">Pas à pas</option><option value="concise">Synthétique</option><option value="rigorous">Rigoureuse</option></select></label>

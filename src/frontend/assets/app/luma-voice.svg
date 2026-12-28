@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1040" viewBox="0 0 900 1040" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="110" y1="70" x2="800" y2="980" gradientUnits="userSpaceOnUse"><stop stop-color="#191b43"/><stop offset="1" stop-color="#080b1b"/></linearGradient>
+    <linearGradient id="ribbon" x1="260" y1="370" x2="650" y2="580" gradientUnits="userSpaceOnUse"><stop stop-color="#44d8ff"/><stop offset=".48" stop-color="#a56aff"/><stop offset="1" stop-color="#71ffd4"/></linearGradient>
+    <linearGradient id="glass" x1="196" y1="138" x2="715" y2="922" gradientUnits="userSpaceOnUse"><stop stop-color="#1c2149"/><stop offset="1" stop-color="#10152c"/></linearGradient>
+    <filter id="glow" x="149" y="263" width="601" height="522" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="34"/></filter>
+    <filter id="shadow" x="99" y="55" width="704" height="956" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="30"/></filter>
+  </defs>
+  <rect width="900" height="1040" rx="60" fill="url(#bg)"/>
+  <circle cx="450" cy="495" r="360" fill="#6f5fcf" fill-opacity=".12"/>
+  <rect x="160" y="88" width="580" height="864" rx="72" fill="#02030a" fill-opacity=".7" filter="url(#shadow)"/>
+  <rect x="176" y="72" width="548" height="896" rx="66" fill="#070a14" stroke="#d7ddff" stroke-opacity=".35" stroke-width="3"/>
+  <rect x="190" y="88" width="520" height="864" rx="54" fill="url(#glass)"/>
+  <rect x="347" y="102" width="206" height="42" rx="21" fill="#03040a"/>
+  <text x="450" y="196" fill="#c7c9e8" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="700" letter-spacing="4">ASSISTANTE VOCALE · LUMARIS</text>
+  <text x="450" y="263" fill="#f5f4ff" text-anchor="middle" font-family="Arial,sans-serif" font-size="58" font-weight="700">Luma</text>
+  <circle cx="450" cy="465" r="143" fill="#8b6aff" fill-opacity=".3" filter="url(#glow)"/>
+  <g stroke="url(#ribbon)" stroke-linecap="round">
+    <path d="M294 489c53-154 117-204 187-136 79 76 77 219 125 218 30 0 51-34 74-88" stroke-width="14"/>
+    <path d="M293 520c55 130 119 165 186 91 77-86 78-217 127-213 29 2 51 35 73 87" stroke-width="10" opacity=".8"/>
+    <path d="M300 458c37-103 91-176 151-173 82 5 109 137 145 171 33 32 53 5 81-48" stroke-width="5" opacity=".72"/>
+    <path d="M300 550c40 101 92 164 152 160 80-5 107-139 145-172 35-30 55-4 80 46" stroke-width="4" opacity=".58"/>
+  </g>
+  <circle cx="450" cy="494" r="9" fill="#f7efff"/>
+  <text x="450" y="677" fill="#aab1d1" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="700" letter-spacing="3">JE T’ÉCOUTE</text>
+  <text x="450" y="725" fill="#f5f4ff" text-anchor="middle" font-family="Arial,sans-serif" font-size="23" font-weight="600">Je regarde ton planning.</text>
+  <rect x="258" y="806" width="384" height="66" rx="33" fill="#6558cf"/>
+  <circle cx="300" cy="839" r="20" fill="#ffffff" fill-opacity=".17" stroke="#ffffff" stroke-opacity=".6"/>
+  <path d="M300 827v24m-10-13a10 10 0 0 0 20 0m-10 14v7m-7 0h14" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+  <text x="450" y="848" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif" font-size="19" font-weight="700">Parler à Luma</text>
+  <text x="450" y="910" fill="#898eab" text-anchor="middle" font-family="Arial,sans-serif" font-size="14">Aperçu illustratif · iPhone</text>
+</svg>

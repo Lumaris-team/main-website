@@ -2146,6 +2146,8 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 /* Ask AI */
 .ct-ask { display: flex; flex-direction: column; gap: 10px; }
 .ct-ask-controls { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(160px, 1fr) auto; align-items: end; gap: 8px 12px; padding: 10px; border: 1px solid var(--ws-border, rgba(255,255,255,.1)); border-radius: 12px; background: rgba(255,255,255,.025); }
+.ct-ask-luma-link { justify-self: end; align-self: center; display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid rgba(148,130,255,.3); border-radius: 9px; color: #d3cbff; background: rgba(133,113,255,.1); font-size: .74rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.ct-ask-luma-link:hover, .ct-ask-luma-link:focus-visible { color: #fff; border-color: rgba(170,153,255,.68); background: rgba(133,113,255,.2); }
 .ct-ask-controls > label, .ct-ask-preferences > label { display: flex; flex-direction: column; min-width: 0; gap: 5px; color: var(--muted); font-size: .73rem; font-weight: 650; }
 .ct-ask-controls select, .ct-ask-preferences select, .ct-ask-preferences textarea { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--ws-border, rgba(255,255,255,.12)); border-radius: 8px; color: inherit; background: rgba(0,0,0,.18); font: inherit; font-size: .78rem; }
 .ct-ask-quota { min-height: 18px; color: var(--muted); font-size: .7rem; }

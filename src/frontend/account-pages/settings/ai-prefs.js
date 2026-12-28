@@ -14,6 +14,8 @@ const CONTEXTS = [
   { key: "revision", label: "Révision", hint: "Flashcards, sessions learn, synthèses" },
   { key: "exercise", label: "Exercices & tests", hint: "Activités, examens blancs, sessions exercice" },
   { key: "assistant", label: "Assistant", hint: "Questions/réponses IA des chapitres et assistant de l'espace de travail" },
+  { key: "luma", label: "Luma · assistant vocal", hint: "Ordre des modèles et recherche IA pour la conversation vocale" },
+  { key: "luma_guard", label: "Luma · vérification des actions", hint: "Modèle indépendant qui contrôle chaque modification avant confirmation" },
 ];
 
 const PROVIDERS = Object.keys(providerNames);
@@ -55,14 +57,17 @@ async function api(path, options = {}) {
 }
 
 // Les nouvelles clés ne sont utilisées dans les plans que sur ajout explicite.
-function defaultProviders() {
-  return ["gemini", "groq", "workers"]
+function defaultProviders(context = "") {
+  const order = context === "luma_guard" ? ["workers"] : ["gemini", "groq", "workers"];
+  return order
     .filter((p) => modelsOf(p).length)
-    .map((p) => ({ provider: p, model: modelsOf(p)[0].id, use_search: p === "gemini", halt_on_error: false, enabled: true }));
+    .map((p) => ({ provider: p, model: context === "luma_guard"
+      ? (modelsOf(p).find(model => model.id === "@cf/meta/llama-3.3-70b-instruct-fp8-fast") || modelsOf(p)[0]).id
+      : modelsOf(p)[0].id, use_search: context !== "luma_guard" && p === "gemini", halt_on_error: false, enabled: true }));
 }
 
 function planOf(ctxKey) {
-  state.plans[ctxKey] ??= defaultProviders();
+  state.plans[ctxKey] ??= defaultProviders(ctxKey);
   return state.plans[ctxKey];
 }
 
