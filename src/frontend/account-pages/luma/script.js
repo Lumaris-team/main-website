@@ -105,6 +105,7 @@ async function send(raw, fromVoice = false) {
   appendMessage("user", text);
   $("#luma-reply").textContent = text; $("#chat-input").value = ""; state.busy = true;
   setPhase("thinking", "LUMA RÉFLÉCHIT"); $("#talk-button").disabled = true;
+  if (state.mode === "voice") speak("Je réfléchis.");
   try {
     const result = await api("/api/luma/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
     const events = Array.isArray(result.events) ? result.events : [];
