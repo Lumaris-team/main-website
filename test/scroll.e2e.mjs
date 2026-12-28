@@ -497,11 +497,14 @@ test('ED files use the local session for cloud and workspace access',async t=>{
   await page.getByText(/session ÉcoleDirecte a expiré/).waitFor();
 });
 
-test('Workspace combines manual and ED marks once and shows cancellations from the previous sync',async t=>{
+test('Workspace combines marks and shows cancellations across the next three months',async t=>{
   const browser=await chromium.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({reducedMotion:'reduce'});
   page.setDefaultTimeout(6000);
+  const future = new Date();
+  future.setDate(future.getDate() + 30);
+  const futureDate = `${future.getFullYear()}-${String(future.getMonth()+1).padStart(2,'0')}-${String(future.getDate()).padStart(2,'0')}`;
   await page.route('**/*',async route=>{
     const req=route.request(), path=new URL(req.url()).pathname;
     if(req.method()!=='GET'||!path.startsWith('/api/ed/')) return serveAccount(route,'student');
@@ -514,7 +517,9 @@ test('Workspace combines manual and ED marks once and shows cancellations from t
     ]});
     if(path==='/api/ed/timetable') return reply({_mirror:true,semaineA:{lundi:[
       {libelle:'Dessin',isAnnule:true,horaireDebut:'09:15',horaireFin:'10:15'}
-    ]},semaineB:{lundi:[]},timetable_at:new Date().toISOString()});
+    ]},semaineB:{lundi:[]},cancelledNext3Months:[{
+      date:futureDate,horaireDebut:'13:10',horaireFin:'14:05',subject:'Physique',salle:'B204',isAnnule:true
+    }],timetable_at:new Date().toISOString()});
     return serveAccount(route,'student');
   });
   await page.addInitScript(()=>{window.turnstile={render(_,options){options.callback('sample');return 1;}}});
@@ -535,6 +540,10 @@ test('Workspace combines manual and ED marks once and shows cancellations from t
   const course=page.locator('#timetableView .ws-tt-course.is-cancelled');
   await course.waitFor({state:'attached'});
   assert.match(await course.textContent(),/Dessin/);
+  const futureCancellation=page.locator('#timetableView .ws-tt-cancellations');
+  await futureCancellation.waitFor();
+  assert.match(await futureCancellation.textContent(),/Physique/);
+  assert.match(await futureCancellation.textContent(),/13:10–14:05/);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.doesNotMatch(await page.locator('#timetableView').textContent(),/Ancien cours/);
 });

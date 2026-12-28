@@ -74,6 +74,31 @@ function courseCard(c) {
     </div>`;
 }
 
+function cancellationDateLabel(value) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(String(value || ""))) return "Date à confirmer";
+  const date = new Date(`${value}T12:00:00`);
+  return new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" }).format(date);
+}
+
+function cancelledCoursesSection(data) {
+  if (!Array.isArray(data?.cancelledNext3Months)) return "";
+  const courses = data.cancelledNext3Months;
+  const content = courses.length
+    ? `<ul class="ws-tt-cancellations-list">${courses.map((course) => {
+        const time = [course.horaireDebut, course.horaireFin].filter(Boolean).map(esc).join("–");
+        return `<li class="ws-tt-cancellation">
+          <div class="ws-tt-cancellation-date"><span>${esc(cancellationDateLabel(course.date))}</span>${time ? `<time>${time}</time>` : ""}</div>
+          <div class="ws-tt-cancellation-info"><strong>${esc(course.subject || "Cours")}</strong>${course.salle ? `<span>${esc(course.salle)}</span>` : ""}</div>
+          <span class="ws-tt-cancellation-badge">Annulé</span>
+        </li>`;
+      }).join("")}</ul>`
+    : `<p class="ws-tt-cancellations-empty">Aucun cours annulé sur les trois prochains mois.</p>`;
+  return `<section class="ws-tt-cancellations" aria-labelledby="ttCancellationsTitle">
+    <div class="ws-tt-cancellations-heading"><div><p class="ws-tt-cancellations-kicker">ÉcoleDirecte · 3 prochains mois</p><h3 id="ttCancellationsTitle">Cours annulés</h3></div><span class="ws-tt-cancellations-count">${courses.length}</span></div>
+    ${content}
+  </section>`;
+}
+
 // ================= Tâches & événements posés sur la grille =================
 // Les lignes tasks/events/repeat_* portent une colonne `slot` :
 //   "HH:MM-HH:MM" créneau précis · "HH:MM" début seul · "morning" |
@@ -438,6 +463,7 @@ export async function renderTimetable() {
           <h3 class="ws-tt-week-title">Semaine suivante</h3>
           ${weekGrid(data.semaineB, false, 1, new Date(monday.getTime() + 7 * 86400000), dayItems)}
         </section>
+        ${cancelledCoursesSection(data)}
       </div>`;
     bindDayHandlers(view);
     view.querySelectorAll("[data-ed-reconnect]").forEach((b) => b.addEventListener("click", () => openEdReconnect()));

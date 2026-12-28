@@ -4,6 +4,7 @@
 
 import { icon as uiIcon } from "/lib/ui-icons.js";
 import { saveEdDirectSession, syncEdImport } from "./ed-direct.js";
+import { homeworkDatesMissingDetails, mergeHomeworkDayDetails, nextThreeMonthRange } from "./ed-import-data.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -187,7 +188,6 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
 
   onStatus?.("Récupération des données…");
   const now = new Date();
-  const yr = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
   let latestToken = token;
   const get = async (u, body) => {
     const result = await edPost(u, {
@@ -198,10 +198,22 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
     return result.json;
   };
   const payloads = {};
+  const timetableRange = nextThreeMonthRange(now);
   payloads.timetable = await get(`${ED_API}/eleves/${eleveId}/emploidutemps.awp?verbe=get&v=${ED_VER}`,
-    JSON.stringify({ dateDebut: `${yr}-09-01`, dateFin: `${yr + 1}-08-31`, avecTrous: true }));
+    JSON.stringify({ dateDebut: timetableRange.start, dateFin: timetableRange.end, avecTrous: true }));
   payloads.homeworks = await get(`${ED_API}/Eleves/${eleveId}/cahierdetexte.awp?verbe=get&v=${ED_VER}`,
     JSON.stringify({ anneeScolaire: "" }));
+  const homeworkDates = homeworkDatesMissingDetails(payloads.homeworks);
+  for (let index = 0; index < homeworkDates.length; index++) {
+    const date = homeworkDates[index];
+    onStatus?.(`Récupération des consignes ED (${index + 1}/${homeworkDates.length})…`);
+    try {
+      const detail = await get(`${ED_API}/Eleves/${eleveId}/cahierdetexte/${date}.awp?verbe=get&v=${ED_VER}`, "{}");
+      if (Number(detail?.code ?? 200) === 200) {
+        payloads.homeworks = mergeHomeworkDayDetails(payloads.homeworks, date, detail);
+      }
+    } catch { /* conserve le devoir de la liste même si son détail échoue */ }
+  }
   payloads.grades = {
     notes: await get(`${ED_API}/eleves/${eleveId}/notes.awp?verbe=get&v=${ED_VER}`, '{"anneeScolaire":""}'),
   };

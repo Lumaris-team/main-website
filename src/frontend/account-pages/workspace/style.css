@@ -2296,6 +2296,35 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
   background: rgba(255, 200, 90, .10); border: 1px solid rgba(255, 200, 90, .28);
   color: #ffd98a; font-size: .8rem;
 }
+.ws-tt-cancellations {
+  margin-top: -6px; padding: clamp(16px, 2.5vw, 24px);
+  border: 1px solid rgba(255, 125, 156, .2); border-radius: 20px;
+  background: linear-gradient(145deg, rgba(255, 125, 156, .055), rgba(255, 255, 255, .018));
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .12);
+}
+.ws-tt-cancellations-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.ws-tt-cancellations-kicker { margin: 0 0 4px; color: #ff9aab; font-size: .68rem; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
+.ws-tt-cancellations-heading h3 { margin: 0; color: var(--text); font-size: clamp(1.05rem, 2vw, 1.28rem); letter-spacing: -.025em; }
+.ws-tt-cancellations-count {
+  display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border-radius: 14px;
+  background: rgba(255, 125, 156, .14); color: #ff9aab; font-size: .95rem; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.ws-tt-cancellations-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ws-tt-cancellation {
+  display: grid; grid-template-columns: minmax(150px, .75fr) minmax(0, 1.5fr) auto; align-items: center; gap: 12px;
+  padding: 12px 14px; border: 1px solid rgba(255, 125, 156, .12); border-radius: 14px; background: rgba(255, 255, 255, .025);
+}
+.ws-tt-cancellation-date, .ws-tt-cancellation-info { display: grid; gap: 3px; min-width: 0; }
+.ws-tt-cancellation-date span { color: var(--text); font-size: .86rem; font-weight: 700; text-transform: capitalize; }
+.ws-tt-cancellation-date time, .ws-tt-cancellation-info span { color: var(--muted); font-size: .76rem; font-variant-numeric: tabular-nums; }
+.ws-tt-cancellation-info strong { overflow: hidden; color: var(--text); font-size: .88rem; text-overflow: ellipsis; white-space: nowrap; }
+.ws-tt-cancellation-badge { padding: 5px 9px; border-radius: 999px; background: rgba(255, 125, 156, .11); color: #ff9aab; font-size: .68rem; font-weight: 750; white-space: nowrap; }
+.ws-tt-cancellations-empty { margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 13px; background: rgba(255, 255, 255, .02); color: var(--muted); font-size: .88rem; }
+@media (max-width: 620px) {
+  .ws-tt-cancellation { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .ws-tt-cancellation-date, .ws-tt-cancellation-info { grid-column: 1; }
+  .ws-tt-cancellation-badge { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+}
 @media (max-width: 1100px) { .ws-tt-grid { grid-template-columns: repeat(4, 1fr); } }
 @media (max-width: 720px) { .ws-tt-grid { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 460px) { .ws-tt-grid { grid-template-columns: 1fr; } }

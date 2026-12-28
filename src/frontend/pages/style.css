@@ -159,6 +159,8 @@ html:has(dialog[open]) { overflow:hidden }
 .demo-hero { padding-block:62px 18px }
 .demo-hero h1 { max-width:860px }
 .demo-hero p { margin-top:18px; max-width:62ch }
+.demo-iphone-jump { margin-top:24px }
+.demo-ios-showcase { margin-top:8px; border-top:var(--border) }
 .app-showcase { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); align-items:center; gap:clamp(34px,6vw,92px); padding-block:90px 108px }
 .app-showcase-copy h2 { font-size:clamp(36px,4.2vw,58px) }
 .app-showcase-copy p { margin-block:20px 24px; max-width:32em }

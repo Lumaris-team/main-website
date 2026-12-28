@@ -3,7 +3,7 @@ import { authedFetch } from "/lib/auth.js";
 const ED_API = "https://api.ecoledirecte.com/v3";
 const ED_VERSION = "6.15.1";
 const SESSION_KEY = `lumaris_ed_local_${location.origin}`;
-const PRIVATE_KEY = /(?:token|cookie|password|motdepasse|authorization|^gtk$|^fa$|^cn$|^cv$|^login$|username|email|^mail$|telephone|phone|adresse|address|^eleve$|^etudiant$|^student$|^account$|^accounts$|^compte$|^personne$|^utilisateur$|^user$|enseignant|professeur|^prof$|teacher|formateur|personnel|intervenant|responsable|auteur|author|created[_-]?by|id[_-]?(?:auteur|author|prof|teacher|enseignant|intervenant|eleve|etudiant|student|utilisateur|account|compte|personne)|(?:nom|prenom|name|firstname|lastname)[_-]?(?:eleve|etudiant|student|personne|utilisateur|user|account|compte|prof|professeur|enseignant|teacher|intervenant))/i;
+const PRIVATE_KEY = /(?:token|cookie|password|motdepasse|authorization|^gtk$|^fa$|^cn$|^cv$|^login$|username|email|^mail$|telephone|phone|adresse|address|^commentaires$|^comments?$|^eleve$|^etudiant$|^student$|^account$|^accounts$|^compte$|^personne$|^utilisateur$|^user$|enseignant|professeur|^prof$|teacher|formateur|personnel|intervenant|responsable|auteur|author|created[_-]?by|id[_-]?(?:auteur|author|prof|teacher|enseignant|intervenant|eleve|etudiant|student|utilisateur|account|compte|personne)|(?:nom|prenom|name|firstname|lastname)[_-]?(?:eleve|etudiant|student|personne|utilisateur|user|account|compte|prof|professeur|enseignant|teacher|intervenant))/i;
 const PEDAGOGICAL_NAME_CONTEXT = new Set(["matiere", "subject", "discipline", "module", "classe"]);
 
 function safeError(res, json) {
