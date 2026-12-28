@@ -64,9 +64,10 @@ var x={"https://shared-assets.lumaris.fr.eu.org/icons/play.svg":`<svg viewBox="0
   <text x="50%" y="52%" text-anchor="middle" dominant-baseline="middle" fill="currentColor" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700">/20</text>
 </svg> 
 `,"https://shared-assets.lumaris.fr.eu.org/icons/luma.svg":`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M12 3.2c4.8 0 8.6 3.9 8.6 8.8s-3.8 8.8-8.6 8.8-8.6-3.9-8.6-8.8S7.2 3.2 12 3.2Z" opacity=".55"/>
-  <path d="M4.6 8.1c4.9-3.8 10.1 3.5 14.8 7.8M4.6 15.9c4.7 4.1 9.9-3.3 14.8-7.8"/>
-  <circle cx="12" cy="12" r="1.35" fill="currentColor" stroke="none"/>
+  <circle cx="12" cy="12" r="10" opacity=".3"/>
+  <rect x="9.35" y="4.7" width="5.3" height="9.1" rx="2.65"/>
+  <path d="M7 10.8v.8a5 5 0 0 0 10 0v-.8M12 16.7v3.1M9.2 19.8h5.6"/>
+  <circle cx="19" cy="5.4" r="1" fill="currentColor" stroke="none"/>
 </svg>
 `};const h={play:"https://shared-assets.lumaris.fr.eu.org/icons/play.svg",home:"https://shared-assets.lumaris.fr.eu.org/icons/home.svg",grid:"https://shared-assets.lumaris.fr.eu.org/icons/grid.svg",sparkles:"https://shared-assets.lumaris.fr.eu.org/icons/sparkles.svg",all:"https://shared-assets.lumaris.fr.eu.org/icons/all.svg",web:"https://shared-assets.lumaris.fr.eu.org/icons/web.svg",files:"https://shared-assets.lumaris.fr.eu.org/icons/database.svg",tools:"https://shared-assets.lumaris.fr.eu.org/icons/wrench.svg",settings:"https://shared-assets.lumaris.fr.eu.org/icons/settings.svg",refresh:"https://shared-assets.lumaris.fr.eu.org/icons/refresh.svg",logout:"https://shared-assets.lumaris.fr.eu.org/icons/logout.svg",more:"https://shared-assets.lumaris.fr.eu.org/icons/more.svg",route:"https://shared-assets.lumaris.fr.eu.org/icons/route.svg",team:"https://shared-assets.lumaris.fr.eu.org/icons/team.svg",shield:"https://shared-assets.lumaris.fr.eu.org/icons/shield.svg",user:"https://shared-assets.lumaris.fr.eu.org/icons/user.svg",notes:"https://shared-assets.lumaris.fr.eu.org/icons/notes.svg",luma:"https://shared-assets.lumaris.fr.eu.org/icons/luma.svg"},w=`
   :host { position: fixed; inset: 10px 14px auto; z-index: 1200; display: block; box-sizing: border-box; color: #edf5f2; pointer-events: none; }
@@ -102,6 +103,8 @@ var x={"https://shared-assets.lumaris.fr.eu.org/icons/play.svg":`<svg viewBox="0
     :host { inset: 8px 10px auto; }
     .bar { padding: 6px; border-radius: 20px; overflow: visible; background: rgba(10,14,32,.88); }
     .feature-label { display: none; }
+    .feature[data-route="luma"] { gap: 5px; padding-right: 7px; padding-left: 7px; }
+    .feature[data-route="luma"] .feature-label { display: inline; font-size: .72rem; }
     .feature, .quick { padding: 5px; justify-content: center; min-width: 42px; min-height: 42px; box-sizing: border-box; }
     .feature-list { gap: 4px; }
     .brand-icon-wrap { width: 42px; height: 34px; }
@@ -143,14 +146,13 @@ var x={"https://shared-assets.lumaris.fr.eu.org/icons/play.svg":`<svg viewBox="0
     :host([site="main-website"]) .brand { padding:0 }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-`;function b(){return window.__ACCOUNT_BASE_PATH__||""}function u(s){return`${b()}${s}`}function k(s){return s==="client-worker"?{items:[["home","Accueil",u("/pages/home"),"home"],["workspace","Workspace",u("/pages/workspace"),"grid"],["all","Tout",u("/pages/all"),"all"]],action:"app"}:s==="parents"?{items:[["tasks","T\xE2ches","#tasks","grid"],["notes","Notes","#notes","notes"]],action:"parents"}:s==="main-website"?{items:[["home","Accueil","/","home"],["demo","D\xE9mo","/demo","play"],["guide","Guide","/how-it-works","grid"],["luma","Luma","/how-it-works#luma","luma"],["lumaquiz","LumaQuiz","/lumaquiz","sparkles"],["about-us","\xC0 propos","/about-us","team"],["security","S\xE9curit\xE9","/security","shield"]],action:"site"}:{items:[["top","Accueil","#top","home"],["platform","Plateforme","#platform","grid"],["intelligence","Intelligence","#intelligence","sparkles"],["workspace","Workspace","#workspace","files"],["focus","Focus","#focus","tools"]],action:"landing"}}function y(s){const o=s.items.map(([i,d,l,e])=>`
+`;function b(){return window.__ACCOUNT_BASE_PATH__||""}function u(s){return`${b()}${s}`}function k(s){return s==="client-worker"?{items:[["home","Accueil",u("/pages/home"),"home"],["workspace","Workspace",u("/pages/workspace"),"grid"],["all","Tout",u("/pages/all"),"all"],["luma","Luma",u("/pages/luma"),"luma"]],action:"app"}:s==="parents"?{items:[["tasks","T\xE2ches","#tasks","grid"],["notes","Notes","#notes","notes"]],action:"parents"}:s==="main-website"?{items:[["home","Accueil","/","home"],["demo","D\xE9mo","/demo","play"],["guide","Guide","/how-it-works","grid"],["luma","Luma","/how-it-works#luma","luma"],["lumaquiz","LumaQuiz","/lumaquiz","sparkles"],["about-us","\xC0 propos","/about-us","team"],["security","S\xE9curit\xE9","/security","shield"]],action:"site"}:{items:[["top","Accueil","#top","home"],["platform","Plateforme","#platform","grid"],["intelligence","Intelligence","#intelligence","sparkles"],["workspace","Workspace","#workspace","files"],["focus","Focus","#focus","tools"]],action:"landing"}}function y(s){const o=s.items.map(([i,d,l,e])=>`
     <a class="feature" data-route="${i}" title="${d}" aria-label="${d}" href="${l}">
       <span class="feature-icon" data-icon="${h[e]}"></span><span class="feature-label">${d}</span>
     </a>`).join(""),t=s.action==="site"?s.items.slice(3).map(([i,d,l,e])=>`
     <a class="quick mobile-link" data-mobile-route="${i}" aria-label="${d}" href="${l}">
       <span class="action-icon" data-icon="${h[e]}"></span>
     </a>`).join(""):"",r=s.action==="app"?`<button class="quick" data-action="refresh" aria-label="Actualiser la page"><span class="action-icon" data-icon="${h.refresh}"></span></button>
-       <a class="quick" href="${u("/pages/luma")}" data-route="luma" aria-label="Luma"><span class="action-icon" data-icon="${h.luma}"></span></a>
        <a class="quick" href="${u("/pages/account")}" data-route="account" aria-label="Ouvrir le compte"><span class="action-icon" data-icon="${h.user}"></span></a>
        <a class="quick" href="${u("/pages/settings")}" data-route="settings" aria-label="Ouvrir les param\xE8tres"><span class="action-icon" data-icon="${h.settings}"></span></a>
        <button class="quick" data-action="logout" aria-label="Se d\xE9connecter"><span class="action-icon" data-icon="${h.logout}"></span></button>`:s.action==="parents"?`<button class="quick" data-action="refresh" aria-label="Actualiser la page"><span class="action-icon" data-icon="${h.refresh}"></span></button>

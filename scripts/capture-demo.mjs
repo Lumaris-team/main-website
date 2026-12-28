@@ -1,9 +1,24 @@
 // Capture the real student UI offline. No credentials, account or remote requests.
 import {chromium} from 'playwright';
-import {readFile} from 'node:fs/promises';
-import {extname} from 'node:path';
-import {fileURLToPath} from 'node:url';
-import worker from '../src/index.ts';
+import {readFile, unlink} from 'node:fs/promises';
+import {extname, resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {build} from 'esbuild';
+
+// Node does not remap TypeScript's Worker imports ending in `.js` to `.ts`.
+// Bundle the small entry point first so this offline capture uses the same
+// Worker source without a TypeScript loader or a running remote service.
+const bundlePath = resolve(tmpdir(), `lumaris-demo-worker-${process.pid}.mjs`);
+await build({
+  entryPoints: [fileURLToPath(new URL('../src/index.ts', import.meta.url))],
+  outfile: bundlePath,
+  bundle: true,
+  format: 'esm',
+  platform: 'neutral',
+  target: 'es2022'
+});
+const {default: worker} = await import(pathToFileURL(bundlePath).href);
 
 const root = fileURLToPath(new URL('../src/frontend', import.meta.url));
 const shared = fileURLToPath(new URL('../../shared-assets/src/assets', import.meta.url));
@@ -80,6 +95,7 @@ const semaineA = Object.fromEntries(['lundi','mardi','mercredi','jeudi','vendred
   }))
 ]));
 const examples = {
+  '/api/settings/account':{profile:{first_name:'Camille',last_name:'Martin'}},
   '/api/learning/session-start':{session:{activity_type:'guided',status:'active',question_count:5,
     current_question:{question:'Que devient la production de dioxygène si on place la plante dans le noir ? Explique le résultat.',
       learn:'Expérience • Le rôle de la lumière'}}},
@@ -163,7 +179,11 @@ async function capture(browser, mobile) {
     console.log(size,name);
   }
   await go('home/');
-  await page.getByText('Camille',{exact:false}).first().waitFor();
+  try { await page.getByText('Camille',{exact:false}).first().waitFor(); }
+  catch (error) {
+    console.error('Home preview did not hydrate:', page.url(), (await page.locator('body').innerText().catch(()=>'' )).slice(0,1000));
+    throw error;
+  }
   await snap('home');
   if(mobile)await page.setViewportSize({width:390,height:1596});
   await go('all/');
@@ -264,4 +284,5 @@ try {
   await Promise.all([capture(browser,false),capture(browser,true)]);
 } finally {
   await browser.close();
+  await unlink(bundlePath).catch(()=>{});
 }
