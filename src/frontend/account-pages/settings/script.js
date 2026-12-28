@@ -845,6 +845,7 @@ async function initSettingsPage() {
   wirePrivacy();
   wireBackup();
   wireCredentials();
+  import("./ed-settings.js").then(m => m.initEdSettings()).catch(e => logWarn("settings.ed.load_failed", { error: errMsg(e) }));
   import("./ai-prefs.js").then(m => m.initAiPrefs()).catch(e => logWarn("settings.ai_prefs.load_failed", { error: errMsg(e) }));
   import("./security-prefs.js").then(m => m.initSecurityPrefs()).catch(e => logWarn("settings.security_prefs.load_failed", { error: errMsg(e) }));
   wireSidebar();

@@ -406,6 +406,41 @@
             </div>
           </div>
 
+          <h3 class="ws-subhead">Requêtes ÉcoleDirecte</h3>
+          <p class="settings-theme-desc">Mets en pause les appels de ce compte vers ÉcoleDirecte. Les données déjà synchronisées dans les D1 restent consultables. La pause s’applique aussi aux connexions et aux fichiers lancés depuis Lumaris.</p>
+          <article class="settings-panel bento-block ed-settings-card" id="edRequestSettings">
+            <div class="ed-settings-row">
+              <div><strong>État des requêtes</strong><p id="edRequestStatus" role="status">Chargement…</p></div>
+              <div class="ed-settings-actions">
+                <select id="edPauseDuration" aria-label="Durée de la pause ÉcoleDirecte">
+                  <option value="3600000">1 heure</option>
+                  <option value="21600000">6 heures</option>
+                  <option value="86400000">24 heures</option>
+                  <option value="604800000">7 jours</option>
+                  <option value="manual">Jusqu’à réactivation manuelle</option>
+                </select>
+                <button class="button secondary" type="button" id="edPauseButton">Mettre en pause</button>
+                <button class="button primary" type="button" id="edResumeButton" hidden>Réactiver</button>
+              </div>
+            </div>
+            <p class="ed-settings-feedback" id="edRequestFeedback" role="status"></p>
+          </article>
+
+          <h3 class="ws-subhead">Écarter les tâches récurrentes pendant les congés ED</h3>
+          <p class="settings-theme-desc">Lumaris repère les périodes indiquées comme vacances ou congés dans le planning ÉcoleDirecte synchronisé. Choisis les tâches récurrentes concernées, celles qui appartiennent à certains dossiers, puis les exceptions.</p>
+          <article class="settings-panel bento-block ed-settings-card" id="edBreakSettings">
+            <p class="state-msg" id="edBreakLoadState">Chargement des tâches récurrentes…</p>
+            <div id="edBreakControls" hidden>
+              <label class="ed-settings-enable"><input type="checkbox" id="edBreaksEnabled"> Ne pas générer d’occurrence pendant les périodes de congés détectées</label>
+              <div class="ed-settings-choice-grid">
+                <fieldset><legend>Tâches récurrentes précises</legend><div id="edBreakTasks" class="ed-settings-check-list"></div></fieldset>
+                <fieldset><legend>Dossiers de tâches récurrentes</legend><div id="edBreakFolders" class="ed-settings-check-list"></div></fieldset>
+                <fieldset class="ed-settings-exclusions"><legend>Exceptions — garder ces tâches</legend><div id="edBreakExclusions" class="ed-settings-check-list"></div></fieldset>
+              </div>
+              <div class="ed-settings-save-row"><span id="edBreakFeedback" role="status"></span><button class="button primary" type="button" id="edBreakSave">Enregistrer</button></div>
+            </div>
+          </article>
+
           <h3 class="ws-subhead">Traducteur des chapitres</h3>
           <article class="settings-panel bento-block" id="translationPrefs"><p class="state-msg">Chargement des réglages du traducteur…</p></article>
 

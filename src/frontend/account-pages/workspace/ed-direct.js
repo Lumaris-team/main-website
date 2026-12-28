@@ -1,4 +1,5 @@
 import { authedFetch } from "/lib/auth.js";
+import { assertEdRequestsAllowed } from "./ed-policy.js";
 
 const ED_API = "https://api.ecoledirecte.com/v3";
 const ED_VERSION = "6.15.1";
@@ -67,6 +68,7 @@ function directURL(path, params = {}) {
 }
 
 async function directRequest(path, { data = {}, params = {}, formData = null, rawBody = null, response = "json" } = {}) {
+  await assertEdRequestsAllowed();
   const session = getEdDirectSession();
   if (!session) throw new Error("Reconnecte ÉcoleDirecte pour accéder aux fichiers.");
   const url = directURL(path, params);

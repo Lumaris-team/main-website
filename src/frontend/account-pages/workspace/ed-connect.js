@@ -5,6 +5,7 @@
 import { icon as uiIcon } from "/lib/ui-icons.js";
 import { saveEdDirectSession, syncEdImport } from "./ed-direct.js";
 import { homeworkDatesMissingDetails, mergeHomeworkDayDetails, nextThreeMonthRange } from "./ed-import-data.js";
+import { assertEdRequestsAllowed } from "./ed-policy.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -16,6 +17,7 @@ const ED_VER = "4.101.4";
 const ED_UA = "Lumaris-Dashboard/1.0";
 
 export function edExtensionReady() {
+  hydrateExtensionInfo();
   return !!window.__LUMARIS_ED_CONNECT;
 }
 
@@ -23,14 +25,40 @@ export function edExtensionReady() {
 // webRequest). Faux sur Safari — le frontend doit alors rester sur les
 // méthodes manuelles même si l'extension est détectée.
 export function edExtensionGtkAuto() {
+  hydrateExtensionInfo();
   const ext = window.__LUMARIS_ED_CONNECT;
   return !!ext && ext.gtkAuto !== false;
 }
+
+function parseBridgeDetail(detail) {
+  if (typeof detail !== "string") return detail && typeof detail === "object" ? detail : null;
+  try { return JSON.parse(detail); } catch { return null; }
+}
+
+function hydrateExtensionInfo() {
+  try {
+    const raw = document.documentElement?.dataset?.lumarisEdConnect;
+    if (raw && !window.__LUMARIS_ED_CONNECT) window.__LUMARIS_ED_CONNECT = JSON.parse(raw);
+    const gtk = document.documentElement?.dataset?.lumarisEdGtk;
+    if (gtk && !window.__LUMARIS_ED_GTK) window.__LUMARIS_ED_GTK = gtk;
+  } catch { /* malformed extension marker */ }
+}
+
+window.addEventListener("lumaris-ed-connect-ready", (event) => {
+  const info = parseBridgeDetail(event.detail);
+  if (info && typeof info.gtkAuto === "boolean") window.__LUMARIS_ED_CONNECT = info;
+});
+window.addEventListener("lumaris-ed-gtk", (event) => {
+  const data = parseBridgeDetail(event.detail);
+  if (typeof data?.gtk === "string" && data.gtk) window.__LUMARIS_ED_GTK = data.gtk;
+});
+hydrateExtensionInfo();
 
 // Miroir de edPost côté worker : renvoie { json, xToken } où xToken est le
 // header de réponse « x-token » (exposé par l'extension via
 // Access-Control-Expose-Headers) — comme tokenFromHeader dans edLogin.
 async function edPost(url, { token, twoFaToken, body }) {
+  await assertEdRequestsAllowed();
   const headers = {
     "Content-Type": "application/x-www-form-urlencoded",
     "User-Agent": ED_UA,
@@ -53,6 +81,7 @@ function waitEdGtk(timeoutMs = 10000) {
   return new Promise((resolve) => {
     const start = Date.now();
     const tick = () => {
+      hydrateExtensionInfo();
       if (window.__LUMARIS_ED_GTK) return resolve(window.__LUMARIS_ED_GTK);
       if (Date.now() - start > timeoutMs) return resolve(null);
       setTimeout(tick, 200);
@@ -66,8 +95,9 @@ function waitEdGtk(timeoutMs = 10000) {
 // en X-GTK/Cookie sur les POST ; la page récupère gtk + cookies via
 // window.__LUMARIS_ED_*.
 async function edFetchGtk() {
+  await assertEdRequestsAllowed();
   window.__LUMARIS_ED_GTK = null;
-  window.__LUMARIS_ED_COOKIES = null;
+  document.documentElement?.removeAttribute("data-lumaris-ed-gtk");
   try {
     await fetch(`${ED_API}/login.awp?gtk=1&v=${ED_VER}`, {
       headers: { "User-Agent": ED_UA, "Accept": "application/json, text/plain, */*" },
@@ -75,7 +105,7 @@ async function edFetchGtk() {
   } catch { /* l'extension observe quand même la réponse */ }
   const gtk = await waitEdGtk();
   if (!gtk) return null;
-  return { gtk, cookies: window.__LUMARIS_ED_COOKIES || [] };
+  return { gtk, cookies: [] };
 }
 
 // POST login.awp with login data held only in this page flow. The extension
@@ -96,7 +126,7 @@ async function edLogin(user, pass, { gtk, isRelogin = false, fa = null, cn = nul
     token: xToken || json.token || dataToken,
     twoFaToken,
     gtk,
-    cookies: window.__LUMARIS_ED_COOKIES || [],
+    cookies: [],
   };
 }
 

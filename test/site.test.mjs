@@ -98,7 +98,7 @@ test('a live game code stays with the creator, can expire and never returns a se
 test('home keeps the 3D story and the separate demo serves all responsive captures', async () => {
   const home = await (await site.fetch(request('/'), { ASSETS })).text();
   const tracks = home.split('<section data-track').slice(1);
-  assert.deepEqual(tracks.map(track => track.match(/class="slide"/g).length), [4, 6]);
+  assert.deepEqual(tracks.map(track => track.match(/class="slide"/g).length), [4, 7]);
   assert.match(tracks[0], /id="scene"/);
   assert.match(tracks[1], /id="long-tube-scene"/);
   assert.doesNotMatch(home, /<section class="tour wrap" id="demo"/);

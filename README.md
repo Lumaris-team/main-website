@@ -50,3 +50,18 @@ Le registre global `QuizDirectory` associe un code au compte créateur. Chaque i
 1. Remplacer l’ancienne valeur publique par un nouveau secret aléatoire commun. Utiliser `npx wrangler secret put LUMAQUIZ_DIRECTORY_KEY` sur le site et sur le `main-client-worker` de chaque compte, dans leur environnement de déploiement. L’outil de mise à jour conserve ce secret lors des prochaines versions et ignore l’ancienne variable en clair. En local, utiliser un secret de test identique dans les fichiers `.dev.vars` ignorés par Git.
 2. Appliquer la migration Wrangler de `QuizDirectory` sur ce site et celle de `QuizStore` sur chaque `main-client-worker`, puis mettre à jour `lumaquiz-client-worker`. Le worker LumaQuiz doit conserver sa liaison locale `MAIN_CLIENT`.
 3. Vérifier une création et une participation dans deux navigateurs distincts. Seul l’hôte doit pouvoir démarrer la partie. Recharger la page du joueur doit conserver sa place.
+
+## Réglages ÉcoleDirecte
+
+Dans les réglages du compte, l’utilisateur peut suspendre les connexions et
+requêtes directes à ÉcoleDirecte pour une durée ou jusqu’à réactivation. Le site
+et l’app iOS lisent ce réglage partagé dans `workspace_prefs`; les miroirs déjà
+enregistrés restent consultables. L’onglet « Copie D1 » des devoirs affiche
+uniquement le miroir assaini, sans ouvrir de session ÉcoleDirecte.
+
+Les mêmes réglages permettent de sélectionner des tâches récurrentes et des
+dossiers à exclure des périodes explicitement marquées vacances, congés, jours
+fériés ou fermeture dans le planning ED synchronisé. Les exceptions par tâche
+ont priorité sur les dossiers. Ces options réutilisent `workspace_prefs` et
+`school_data.ed_timetable`; elles ne nécessitent aucune nouvelle table ni
+migration Wrangler.

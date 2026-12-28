@@ -693,6 +693,7 @@ function isFrenchHoliday(y, m, d) {
 function recurrenceExcluded(rec, d) {
   const skip = rec?.skip;
   if (!skip || typeof skip !== "object") return false;
+  if (Array.isArray(skip.ed_break_dates) && skip.ed_break_dates.map(String).includes(dayKeyOf(d))) return true;
   const wd = d.getDay();
   if (skip.weekend && (wd === 0 || wd === 6)) return true;
   if (skip.holidays && isFrenchHoliday(d.getFullYear(), d.getMonth() + 1, d.getDate())) return true;
@@ -4018,6 +4019,7 @@ async function openHomeworkSuggestions() {
         <div class="ws-suggest-tabs">
           <button class="ws-suggest-tab is-active" type="button" data-tab="suggest">Suggestions ÉcoleDirecte</button>
           <button class="ws-suggest-tab" type="button" data-tab="pending">À valider <span class="ws-suggest-count" data-pending-count hidden></span></button>
+          <button class="ws-suggest-tab" type="button" data-tab="d1">Copie D1</button>
         </div>
         <div class="ws-modal-body"><div class="ws-suggest-empty">Chargement…</div></div>
         <div class="ws-modal-foot" data-foot-suggest><label class="ws-edhw-sync"><input type="checkbox" data-suggest-edsync> Synchroniser les devoirs sur ÉcoleDirecte</label></div>
@@ -4036,7 +4038,8 @@ async function openHomeworkSuggestions() {
     root.querySelectorAll(".ws-suggest-tab").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === t));
     foot.hidden = t !== "suggest";
     if (t === "suggest") renderSuggestions();
-    else renderPending();
+    else if (t === "pending") renderPending();
+    else renderD1Copy();
   };
   root.querySelectorAll(".ws-suggest-tab").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
 
@@ -4151,6 +4154,44 @@ async function openHomeworkSuggestions() {
         } catch (e) { toast(e?.message || "Erreur"); }
       });
     });
+  }
+
+  // This tab reads only the sanitized homework mirror returned from D1. It
+  // never starts a browser-to-ÉcoleDirecte request or changes the live feed.
+  async function renderD1Copy() {
+    body.innerHTML = `<div class="ws-suggest-empty">Lecture de la copie D1…</div>`;
+    try {
+      const resp = await apiEd("homeworks", { headers: { filter: "true" } });
+      if (resp?.ok === false || resp?.error) {
+        body.innerHTML = `<div class="ws-suggest-empty">Aucun devoir ÉcoleDirecte n’est encore enregistré dans la D1 de ce compte.</div>`;
+        return;
+      }
+      const byDate = resp?.data && typeof resp.data === "object" ? resp.data : {};
+      const items = [];
+      for (const [date, list] of Object.entries(byDate)) {
+        if (!Array.isArray(list)) continue;
+        for (const devoir of list) items.push({ date, devoir, ...hwFields(devoir) });
+      }
+      items.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title, "fr"));
+      if (!items.length) {
+        body.innerHTML = `<div class="ws-suggest-empty">La D1 ne contient aucun devoir synchronisé.</div>`;
+        return;
+      }
+      const stamp = resp?._synced_at
+        ? `<p class="edc-note">Miroir D1 mis à jour le ${esc(new Date(resp._synced_at).toLocaleString("fr-FR"))}. Aucune requête directe à ÉcoleDirecte n’est faite depuis cet onglet.</p>`
+        : `<p class="edc-note">Lecture du miroir D1 uniquement — aucune requête directe à ÉcoleDirecte.</p>`;
+      body.innerHTML = `${stamp}<div class="ws-ed-d1-homeworks">${items.map((item, index) => {
+        const content = typeof item.devoir?.contenu === "string" ? item.devoir.contenu : "";
+        const pieces = [item.subject || "Matière non précisée", item.done ? "Fait" : "À faire", item.date].filter(Boolean);
+        return `<article class="ws-ed-d1-homework">
+          <div class="ws-ed-d1-head"><div><strong>${esc(item.title)}</strong><span>${esc(pieces.join(" · "))}</span></div><span class="ws-ed-d1-state${item.done ? " is-done" : ""}">${item.done ? "Fait" : "À faire"}</span></div>
+          ${content ? `<p class="ws-ed-d1-content">${esc(content)}</p>` : ""}
+          <details><summary>Données ÉcoleDirecte conservées dans la D1</summary><pre>${esc(JSON.stringify(item.devoir, null, 2))}</pre></details>
+        </article>`;
+      }).join("")}</div>`;
+    } catch (error) {
+      body.innerHTML = `<div class="ws-suggest-empty">Lecture de la D1 impossible (${esc(error?.message || "Erreur")}).</div>`;
+    }
   }
 
   renderSuggestions();

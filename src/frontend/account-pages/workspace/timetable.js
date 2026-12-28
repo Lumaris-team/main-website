@@ -188,6 +188,7 @@ function isFrenchHoliday(y, m, d) {
 function recurrenceExcluded(rec, d) {
   const skip = rec?.skip;
   if (!skip || typeof skip !== "object") return false;
+  if (Array.isArray(skip.ed_break_dates) && skip.ed_break_dates.map(String).includes(dayKeyOf(d))) return true;
   const wd = d.getDay();
   if (skip.weekend && (wd === 0 || wd === 6)) return true;
   if (skip.holidays && isFrenchHoliday(d.getFullYear(), d.getMonth() + 1, d.getDate())) return true;

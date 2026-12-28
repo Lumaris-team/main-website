@@ -4253,3 +4253,15 @@ span.ws-subject-icon-lg {
   .gt-columns { grid-template-columns:repeat(2,minmax(0,1fr)) }
 }
 @media (prefers-reduced-motion:reduce) { .gg-button { transition:none } }
+.ws-ed-d1-homeworks { display: grid; gap: 10px; }
+.ws-ed-d1-homework { min-width: 0; padding: 13px; border: 1px solid var(--line, rgba(255,255,255,.1)); border-radius: 14px; background: var(--panel, rgba(255,255,255,.035)); }
+.ws-ed-d1-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ws-ed-d1-head > div { min-width: 0; display: grid; gap: 4px; }
+.ws-ed-d1-head strong { overflow-wrap: anywhere; }
+.ws-ed-d1-head span { color: var(--muted); font-size: .78rem; }
+.ws-ed-d1-state { flex: none; padding: 4px 8px; border-radius: 999px; background: rgba(251,191,36,.12); color: #fbbf24 !important; font-size: .72rem !important; font-weight: 650; }
+.ws-ed-d1-state.is-done { background: rgba(52,211,153,.12); color: #34d399 !important; }
+.ws-ed-d1-content { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: .88rem; line-height: 1.55; }
+.ws-ed-d1-homework details { margin-top: 10px; border-top: 1px solid var(--line, rgba(255,255,255,.1)); padding-top: 9px; }
+.ws-ed-d1-homework summary { cursor: pointer; color: var(--muted); font-size: .78rem; }
+.ws-ed-d1-homework pre { max-height: 380px; overflow: auto; margin: 9px 0 0; padding: 10px; border-radius: 9px; background: rgba(0,0,0,.2); white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
