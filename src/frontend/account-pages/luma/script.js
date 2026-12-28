@@ -6,7 +6,7 @@ const app = $("#luma-app"), canvas = $("#luma-galaxy"), messages = $("#luma-mess
 const galaxy = createLumaGalaxy(canvas);
 const paletteKeys = ["aurora", "ocean", "rose", "solar", "nebula"];
 const paletteLabels = { aurora: "Aurore", ocean: "Océan", rose: "Rose", solar: "Solaire", nebula: "Nébuleuse" };
-const state = { palette: "aurora", mode: "voice", recognition: null, recorder: null, stream: null, chunks: [], ignoreEnd: false, pending: null, busy: false };
+const state = { palette: "aurora", mode: "voice", recognition: null, recorder: null, stream: null, chunks: [], ignoreEnd: false, pending: null, busy: false, historyLoaded: false };
 
 async function api(path, options = {}) {
   const response = await authedFetch(path, options);
@@ -101,7 +101,7 @@ async function toggleVoice() {
   }
 }
 async function send(raw, fromVoice = false) {
-  const text = String(raw || "").trim(); if (!text || state.busy) return;
+  const text = String(raw || "").trim(); if (!text || state.busy || !state.historyLoaded) return;
   appendMessage("user", text);
   $("#luma-reply").textContent = text; $("#chat-input").value = ""; state.busy = true;
   setPhase("thinking", "LUMA RÉFLÉCHIT"); $("#talk-button").disabled = true;
@@ -135,6 +135,7 @@ async function loadHistory() {
     for (const message of history.messages || []) if (["user", "assistant"].includes(message.role)) appendMessage(message.role, message.text || "");
     if (history.messages?.length) $("#luma-reply").textContent = history.messages.at(-1)?.text || $("#luma-reply").textContent;
   } catch (error) { showError(error); }
+  finally { state.historyLoaded = true; $("#talk-button").disabled = false; $("#chat-input").disabled = false; }
 }
 async function savePalette(key) {
   state.palette = key; galaxy.setPalette(key); document.documentElement.style.setProperty("--luma-glow", paletteColors(key)[0]);
@@ -162,6 +163,8 @@ async function loadSettings() {
 }
 
 $("#talk-button").addEventListener("click", toggleVoice);
+$("#talk-button").disabled = true;
+$("#chat-input").disabled = true;
 $("#mode-toggle").addEventListener("click", () => setMode(state.mode === "voice" ? "chat" : "voice"));
 $("#chat-form").addEventListener("submit", event => { event.preventDefault(); send($("#chat-input").value); });
 $("#settings-open").addEventListener("click", () => $("#luma-settings").showModal());
