@@ -1,28 +1,17 @@
-// ÉcoleDirecte reconnect flow — ÉcoleDirecte bloque les workers (IP relais +
-// CORS). The only working path is the "Lumaris ED Connect" browser extension:
-// it rewrites Origin/Referer, injects Access-Control-Allow-Origin, captures
-// the GTK cookie and auto-injects X-GTK + Cookie on every POST. The whole
-// login (identifiant + mot de passe + QCM 2FA) then runs in the page from the
-// user's residential IP, and the result is POSTed to /api/ed/session/full.
+// ÉcoleDirecte login flow. The browser extension supports direct browser
+// requests; login and 2FA stay in this page, and only filtered feeds go to
+// Lumaris for synchronization.
 
-import { authedFetch } from "/lib/auth.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
+import { saveEdDirectSession, syncEdImport } from "./ed-direct.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-/** True when an apiEd response means "the ED session is cold". */
-export function isEdCold(data) {
-  if (!data || typeof data !== "object") return false;
-  if (data.ed_session_cold === true) return true;
-  const msg = String(data.error || "");
-  return /GTK|relais|Accès par relais/i.test(msg);
-}
 
 const ED_API = "https://api.ecoledirecte.com/v3";
 // Version de l'app mobile ED — doit être récente : doubleauth refuse les
 // tokens émis sous une version trop ancienne (code 520).
 const ED_VER = "4.101.4";
-// Même User-Agent que le worker ED (edUserAgent() dans informations.ts).
+// User-Agent used for direct browser requests to ÉcoleDirecte.
 const ED_UA = "Lumaris-Dashboard/1.0";
 
 export function edExtensionReady() {
@@ -71,7 +60,7 @@ function waitEdGtk(timeoutMs = 10000) {
   });
 }
 
-// Miroir de fetchGtk() dans informations.ts : GET login.awp?gtk=1 — les
+// GET login.awp?gtk=1 — les
 // cookies Set-Cookie sont capturés par l'extension (webRequest) et injectés
 // en X-GTK/Cookie sur les POST ; la page récupère gtk + cookies via
 // window.__LUMARIS_ED_*.
@@ -88,9 +77,8 @@ async function edFetchGtk() {
   return { gtk, cookies: window.__LUMARIS_ED_COOKIES || [] };
 }
 
-// Miroir de edLogin() : POST login.awp avec data={identifiant,motdepasse,
-// isRelogin,uuid[,fa]} — X-Gtk/Cookie injectés par l'extension, X-Token lu
-// depuis le header de réponse (fallback json.token comme le worker).
+// POST login.awp with login data held only in this page flow. The extension
+// injects X-Gtk/Cookie; the token is read from the response header or ED JSON.
 async function edLogin(user, pass, { gtk, isRelogin = false, fa = null, cn = null, cv = null }) {
   const payload = { identifiant: user, motdepasse: pass, isReLogin: isRelogin, uuid: "" };
   // cn/cv au niveau racine EN PLUS de fa[] — comme le client web ED.
@@ -113,9 +101,10 @@ async function edLogin(user, pass, { gtk, isRelogin = false, fa = null, cn = nul
 
 const b64e = (s) => btoa(unescape(encodeURIComponent(s)));
 
-// Miroir exact du script de login du worker ED (informations.ts) :
+// Complete direct login on the user's device:
 // fetchGtk → edLogin → (250) doubleauth?verbe=get → onQcm → verbe=post →
-// getGtk → edLogin isRelogin:false + fa → session {json, gtk, cookies, token}.
+// getGtk → edLogin isRelogin:false + fa. Credentials and the full login
+// response stay in this device-side flow; only sanitized feeds are synced.
 // onQcm(props, question) doit résoudre avec la proposition choisie (déjà
 // décodée) ou null pour annuler.
 async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
@@ -178,7 +167,7 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
       throw new Error(`Échec QCM: ${JSON.stringify(qcmJson)}`);
     }
 
-    // getGtk côté worker : gtk=1 frais, sinon GTK précédent (cached).
+    // Request a fresh GTK before repeating the login after 2FA.
     const gtk2 = await edFetchGtk();
     if (gtk2) { gtk = gtk2.gtk; cookies = gtk2.cookies; }
     session = await edLogin(user, pass, {
@@ -199,10 +188,15 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
   onStatus?.("Récupération des données…");
   const now = new Date();
   const yr = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
-  const get = async (u, body) => (await edPost(u, {
-    token,
-    body: new URLSearchParams({ data: body || "{}" }).toString(),
-  })).json;
+  let latestToken = token;
+  const get = async (u, body) => {
+    const result = await edPost(u, {
+      token: latestToken,
+      body: new URLSearchParams({ data: body || "{}" }).toString(),
+    });
+    if (result.xToken) latestToken = result.xToken;
+    return result.json;
+  };
   const payloads = {};
   payloads.timetable = await get(`${ED_API}/eleves/${eleveId}/emploidutemps.awp?verbe=get&v=${ED_VER}`,
     JSON.stringify({ dateDebut: `${yr}-09-01`, dateFin: `${yr + 1}-08-31`, avecTrous: true }));
@@ -210,9 +204,8 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
     JSON.stringify({ anneeScolaire: "" }));
   payloads.grades = {
     notes: await get(`${ED_API}/eleves/${eleveId}/notes.awp?verbe=get&v=${ED_VER}`, '{"anneeScolaire":""}'),
-    timeline: await get(`${ED_API}/eleves/${eleveId}/timeline.awp?verbe=get&v=${ED_VER}`, "{}"),
   };
-  return { token, gtk, cookies, eleveId, json: session.json, informations: session.json, payloads };
+  return { token: latestToken, eleveId, payloads };
 }
 
 // ---------- Install guide ----------
@@ -294,7 +287,7 @@ function installGuideHTML(browser) {
       <div class="edc-browser-grid">${others.map((b) => browserCardHTML(b, false)).join("")}</div>
       <div class="edc-browser edc-browser-safari">
         <div class="edc-browser-head"><strong>Safari</strong></div>
-        <p class="edc-note" style="margin:0">Safari ne peut pas installer d’extension hors App Store. Le plus simple : connecte-toi depuis Chrome, Edge, Firefox ou Opera — la session est enregistrée côté serveur et Safari en profitera aussi. Sur iPhone/iPad : ouvre l’app Lumaris → Emploi du temps → « Reconnecter ÉcoleDirecte », connexion native sans extension.</p>
+        <p class="edc-note" style="margin:0">Safari ne peut pas installer l’extension de connexion du site. Utilise Chrome, Edge, Firefox ou Opera pour synchroniser le site. Sur iPhone/iPad, ouvre l’app Lumaris → Emploi du temps → « Reconnecter ÉcoleDirecte » : la connexion est faite directement par l’appareil.</p>
       </div>
       <button class="ws-btn ws-btn-ghost" type="button" data-recheck>Vérifier l’installation</button>
       <p class="edc-note">Une fois l’extension installée et activée sur ce site, entre tes identifiants ci-dessous et tout se fait en un clic.</p>
@@ -355,12 +348,9 @@ export function openEdConnectModal({ onDone, onCancel, toast } = {}) {
   render();
 }
 
-// ---------- Manual credential refresh ----------
-// « Actualiser » buttons (Notes, Planning): the client asks for the stored
-// D1 data first (the views already render `cached` snapshots), then this
-// modal collects the ÉcoleDirecte identifiant + mot de passe and POSTs them
-// to /api/ed/session/login — the worker logs in server-side, caches the
-// session and kicks the D1 refresh jobs. The 2FA QCM is relayed inline.
+// ---------- Client-side credential refresh ----------
+// Credentials and the ED session stay in this browser. The import endpoint
+// receives only the filtered school feeds after the direct ED requests.
 export function openEdRefreshModal({ onDone, toast } = {}) {
   let root = document.getElementById("edRefreshModalRoot");
   if (!root) {
@@ -378,7 +368,7 @@ export function openEdRefreshModal({ onDone, toast } = {}) {
         <div class="ws-modal-head"><h2>Actualiser ÉcoleDirecte</h2><button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button></div>
         <div class="ws-modal-body">
           <div class="edc-native">
-            <p class="edc-lead">La mise à jour automatique a échoué — connecte-toi avec ton identifiant ÉcoleDirecte pour relancer la synchronisation (notes, devoirs, emploi du temps).</p>
+            <p class="edc-lead">Connecte-toi à ÉcoleDirecte dans ce navigateur pour relancer la synchronisation des notes, devoirs et de l’emploi du temps. L’extension Lumaris ED Connect doit être activée.</p>
             <label>Identifiant ÉcoleDirecte <input class="edc-input" data-rf-user autocomplete="username" placeholder="prenom.nom"></label>
             <label>Mot de passe ÉcoleDirecte <input class="edc-input" data-rf-pass type="password" autocomplete="current-password"></label>
             <button class="ws-btn ws-btn-primary" type="button" data-rf-go>Actualiser</button>
@@ -411,108 +401,20 @@ function wireRefresh(root, close, toast) {
   const statusEl = root.querySelector("[data-rf-status]");
   const qcmEl = root.querySelector("[data-rf-qcm]");
   const errorEl = root.querySelector("[data-rf-error]");
-
   const setStatus = (msg) => { statusEl.hidden = !msg; statusEl.textContent = msg || ""; };
   const setError = (msg) => { errorEl.hidden = !msg; errorEl.textContent = msg || ""; };
-
-  const post = async (path, payload) => {
-    const res = await authedFetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
-    return { ok: res.ok, data };
-  };
-
-  const askQcm = (question, propositions) => new Promise((resolve) => {
-    qcmEl.hidden = false;
-    qcmEl.innerHTML = `
-      <div class="edc-qcm">
-        ${question ? `<p class="edc-note"><strong>Question :</strong> ${esc(question)}</p>` : ""}
-        <p class="edc-note">Vérification 2FA ÉcoleDirecte — choisis la bonne proposition :</p>
-        ${propositions.map((p, i) => `<button class="ws-btn ws-btn-ghost edc-qcm-choice" type="button" data-i="${i}">${i + 1}. ${esc(p)}</button>`).join("")}
-        <button class="ws-btn ws-btn-ghost" type="button" data-qcm-cancel>Annuler</button>
-      </div>`;
-    qcmEl.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => {
-      qcmEl.hidden = true; qcmEl.innerHTML = "";
-      resolve(Number(b.dataset.i));
-    }));
-    qcmEl.querySelector("[data-qcm-cancel]").addEventListener("click", () => {
-      qcmEl.hidden = true; qcmEl.innerHTML = "";
-      resolve(null);
-    });
-  });
-
-  goBtn.addEventListener("click", async () => {
-    const username = userInput.value.trim();
-    const password = passInput.value;
-    if (!username || !password) { setError("Identifiant et mot de passe requis."); return; }
-    setError(null);
-    goBtn.disabled = true;
-    const label = goBtn.textContent;
-    try {
-      setStatus("Connexion à ÉcoleDirecte…");
-      let { ok, data } = await post("/api/ed/session/login", { username, password });
-      while (data?.qcm_required) {
-        const q = data.question;
-        const props = data.propositions || [];
-        const choice = await askQcm(q, props);
-        if (choice === null || choice < 0) throw new Error("Vérification 2FA annulée.");
-        setStatus("Validation 2FA…");
-        ({ ok, data } = await post("/api/ed/qcm", { choice }));
-      }
-      if (!ok || data?.error) {
-        throw new Error(data?.error || `HTTP ${ok ? "?" : "err"}`);
-      }
-      // Success shapes: { ok:true } from session/login, or the raw session
-      // object { json, token } returned by /qcm.
-      if (!(data?.ok || data?.token || data?.json)) {
-        throw new Error(data?.error || "Réponse ÉcoleDirecte invalide");
-      }
-      toast?.("ÉcoleDirecte actualisé — synchronisation lancée.");
-      close(true);
-    } catch (err) {
-      setStatus(null);
-      setError(err.message || "Actualisation impossible");
-      goBtn.disabled = false;
-      goBtn.textContent = label;
-    }
-  });
-}
-
-// Wires the automatic in-page ED flow (requires the Lumaris ED Connect
-// extension): credentials → gtk=1 → login → optional 2FA picker → data
-// fetches → POST /api/ed/session/full.
-function wireNativeFlow(root, close, toast) {
-  const userInput = root.querySelector("[data-native-user]");
-  const passInput = root.querySelector("[data-native-pass]");
-  const goBtn = root.querySelector("[data-native-go]");
-  const statusEl = root.querySelector("[data-native-status]");
-  const qcmEl = root.querySelector("[data-native-qcm]");
-  const errorEl = root.querySelector("[data-native-error]");
-
-  const setStatus = (msg) => { statusEl.hidden = !msg; statusEl.textContent = msg || ""; };
-  const setError = (msg) => { errorEl.hidden = !msg; errorEl.textContent = msg || ""; };
-
   const askQcm = (props, question) => new Promise((resolve) => {
     qcmEl.hidden = false;
-    qcmEl.innerHTML = `
-      <div class="edc-qcm">
-        ${question ? `<p class="edc-note"><strong>Question :</strong> ${esc(question)}</p>` : ""}
-        <p class="edc-note">Choisis la bonne proposition :</p>
-        ${props.map((p, i) => `<button class="ws-btn ws-btn-ghost edc-qcm-choice" type="button" data-i="${i}">${i + 1}. ${esc(p)}</button>`).join("")}
-        <button class="ws-btn ws-btn-ghost" type="button" data-qcm-cancel>Annuler</button>
-      </div>`;
-    qcmEl.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => {
-      qcmEl.hidden = true;
-      qcmEl.innerHTML = "";
-      resolve(props[Number(b.dataset.i)]);
+    qcmEl.innerHTML = `<div class="edc-qcm">
+      ${question ? `<p class="edc-note"><strong>Question :</strong> ${esc(question)}</p>` : ""}
+      <p class="edc-note">Vérification 2FA ÉcoleDirecte — choisis la bonne proposition :</p>
+      ${props.map((p, i) => `<button class="ws-btn ws-btn-ghost edc-qcm-choice" type="button" data-i="${i}">${i + 1}. ${esc(p)}</button>`).join("")}
+      <button class="ws-btn ws-btn-ghost" type="button" data-qcm-cancel>Annuler</button></div>`;
+    qcmEl.querySelectorAll("[data-i]").forEach((button) => button.addEventListener("click", () => {
+      qcmEl.hidden = true; qcmEl.innerHTML = ""; resolve(Number(button.dataset.i));
     }));
     qcmEl.querySelector("[data-qcm-cancel]").addEventListener("click", () => {
-      qcmEl.hidden = true;
-      qcmEl.innerHTML = "";
-      resolve(null);
+      qcmEl.hidden = true; qcmEl.innerHTML = ""; resolve(null);
     });
   });
 
@@ -520,34 +422,67 @@ function wireNativeFlow(root, close, toast) {
     const user = userInput.value.trim();
     const pass = passInput.value;
     if (!user || !pass) { setError("Identifiant et mot de passe requis."); return; }
-    setError(null);
-    goBtn.disabled = true;
+    if (!edExtensionGtkAuto()) { setError("Active l’extension Lumaris ED Connect pour actualiser ÉcoleDirecte dans ce navigateur."); return; }
+    setError(null); goBtn.disabled = true;
     const label = goBtn.textContent;
     try {
       const session = await runEdNativeFlow({ user, pass, onStatus: setStatus, onQcm: askQcm });
-      setStatus("Envoi à Lumaris…");
-      const res = await authedFetch("/api/ed/session/full", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          token: session.token,
-          cookies: session.cookies,
-          gtk: session.gtk || window.__LUMARIS_ED_GTK || "",
-          eleveId: session.eleveId,
-          json: session.json,
-          informations: session.informations,
-          payloads: session.payloads,
-        }),
-      });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok || out?.error) throw new Error(out?.error || `HTTP ${res.status}`);
-      toast?.("ÉcoleDirecte connecté — données synchronisées.");
+      saveEdDirectSession({ token: session.token, eleveId: session.eleveId });
+      setStatus("Synchronisation des données utiles…");
+      await syncEdImport(session.payloads);
+      passInput.value = "";
+      toast?.("ÉcoleDirecte actualisé — les données utiles sont synchronisées.");
       close(true);
     } catch (err) {
-      setStatus(null);
-      setError(err.message || "Connexion impossible");
-      goBtn.disabled = false;
-      goBtn.textContent = label;
+      setStatus(null); setError(err.message || "Actualisation impossible");
+      goBtn.disabled = false; goBtn.textContent = label;
+    }
+  });
+}
+
+// Login and data fetch stay in the browser. The Lumaris API receives only
+// sanitized grades, homework and timetable feeds.
+function wireNativeFlow(root, close, toast) {
+  const userInput = root.querySelector("[data-native-user]");
+  const passInput = root.querySelector("[data-native-pass]");
+  const goBtn = root.querySelector("[data-native-go]");
+  const statusEl = root.querySelector("[data-native-status]");
+  const qcmEl = root.querySelector("[data-native-qcm]");
+  const errorEl = root.querySelector("[data-native-error]");
+  const setStatus = (msg) => { statusEl.hidden = !msg; statusEl.textContent = msg || ""; };
+  const setError = (msg) => { errorEl.hidden = !msg; errorEl.textContent = msg || ""; };
+  const askQcm = (props, question) => new Promise((resolve) => {
+    qcmEl.hidden = false;
+    qcmEl.innerHTML = `<div class="edc-qcm">
+      ${question ? `<p class="edc-note"><strong>Question :</strong> ${esc(question)}</p>` : ""}
+      <p class="edc-note">Choisis la bonne proposition :</p>
+      ${props.map((p, i) => `<button class="ws-btn ws-btn-ghost edc-qcm-choice" type="button" data-i="${i}">${i + 1}. ${esc(p)}</button>`).join("")}
+      <button class="ws-btn ws-btn-ghost" type="button" data-qcm-cancel>Annuler</button></div>`;
+    qcmEl.querySelectorAll("[data-i]").forEach((button) => button.addEventListener("click", () => {
+      qcmEl.hidden = true; qcmEl.innerHTML = ""; resolve(props[Number(button.dataset.i)]);
+    }));
+    qcmEl.querySelector("[data-qcm-cancel]").addEventListener("click", () => {
+      qcmEl.hidden = true; qcmEl.innerHTML = ""; resolve(null);
+    });
+  });
+
+  goBtn.addEventListener("click", async () => {
+    const user = userInput.value.trim();
+    const pass = passInput.value;
+    if (!user || !pass) { setError("Identifiant et mot de passe requis."); return; }
+    setError(null); goBtn.disabled = true;
+    const label = goBtn.textContent;
+    try {
+      const session = await runEdNativeFlow({ user, pass, onStatus: setStatus, onQcm: askQcm });
+      saveEdDirectSession({ token: session.token, eleveId: session.eleveId });
+      setStatus("Synchronisation des données utiles…");
+      await syncEdImport(session.payloads);
+      passInput.value = "";
+      toast?.("ÉcoleDirecte connecté — les données utiles sont synchronisées.");
+      close(true);
+    } catch (err) {
+      setStatus(null); setError(err.message || "Connexion impossible");
+      goBtn.disabled = false; goBtn.textContent = label;
     }
   });
   setTimeout(() => userInput.focus(), 50);

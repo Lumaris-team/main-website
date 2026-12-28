@@ -1,11 +1,11 @@
-import { PERIOD_ORDER, PERIOD_LABELS, currentPeriod, periodScheme, visiblePeriods, truthy, gradesFromSnapshot, buildIndex, computeAverages } from "/lib/grades.mjs";
+import { PERIOD_ORDER, PERIOD_LABELS, currentPeriod, periodScheme, visiblePeriods, truthy, buildIndex, computeAverages } from "/lib/grades.mjs";
 import { authedFetch } from "/lib/auth.js";
 import { apiEd } from "./timetable.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
 import { logError, errMsg } from "/lib/log.js";
 
 // ================= Notes (ÉcoleDirecte + saisie manuelle) =================
-// All grades live in two places: the live ED feed (/api/ed/grades, filtered
+// All grades live in two places: the synchronized ED feed (/api/ed/grades, filtered
 // periode → matiere → notes[]) and manual entries in school_data.ed_marks
 // (/api/ed/marks, local D1 — never sent back to ÉcoleDirecte). Averages are
 // computed here, client-side, from every available field.
@@ -47,12 +47,8 @@ async function fetchAll(force = false) {
     apiEd("grades", { headers: { filter: "true" } })
       .then((r) => {
         if (r?._mirror) return {...r,__stale:true};
-        if (r?.qcm_required) return {__error:"Reconnecte ÉcoleDirecte pour actualiser les notes."};
-        if (!r?.ed_session_cold) return r?.error ? {__error:r.error} : r;
-        const g = gradesFromSnapshot(r.cached);
-        return g
-          ? { ...g, __stale: r.cached?.snapshot_at || true }
-          : { __error: "Session ÉcoleDirecte expirée — aucune note synchronisée en base." };
+        if (r?.error || r?.ok === false) return {__error:r.error || "Notes ÉcoleDirecte indisponibles."};
+        return r;
       })
       .catch((e) => ({ __error: e.message })),
     listMarks().catch((e) => ({ __error: e.message })),

@@ -1,13 +1,14 @@
 import { revealPanel } from "/lib/panel-motion.js";
 // ===================== FILES PAGE JAVASCRIPT =====================
-// Two sources: MEGA (read/write, existing /api/files/*) and ÉcoleDirecte
-// (Cloud élève = read/write, Espaces de travail = read-only) via /api/ed/files/*.
+// MEGA uses Lumaris storage routes. ÉcoleDirecte files stay on the device and
+// are opened through direct requests; only their useful metadata is registered.
 
 import { authedFetch } from "/lib/auth.js";
 import { loadIcons } from "/lib/icons.js";
 import { lumarisAlert } from "/lib/dialog.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
 import { logWarn, logError, errMsg } from "/lib/log.js";
+import { edDirectDelete, edDirectDownload, edDirectList, edDirectMkdir, edDirectRename, edDirectUpload, edDirectWorkspaces } from "../workspace/ed-direct.js";
 
 // ---------- state ----------
 let source = "mega";            // "mega" | "ed"
@@ -118,29 +119,13 @@ let navigation = 0;
 const escapeText = value => String(value ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;")
   .replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
 
-async function checkedEd(res) {
-  const data = await res.json().catch(() => null);
-  const payload = data?.resp ?? data;
-  if (res.status === 409 || payload?.ed_session_cold || payload?.qcm_required)
-    throw new Error("Reconnecte ÉcoleDirecte depuis l’emploi du temps pour accéder aux fichiers.");
-  if (!res.ok || !payload || payload.error || payload.ok === false)
-    throw new Error("ÉcoleDirecte n’a pas pu terminer cette opération. Réessaie dans un instant.");
-  return payload;
-}
-
 async function edWorkspacesList() {
-  const res = await authedFetch('/api/ed/files/workspaces', { method: 'GET' });
-  const data = await checkedEd(res);
-  if (!Array.isArray(data.workspaces)) throw new Error("Espaces indisponibles.");
-  return data.workspaces;
+  return edDirectWorkspaces();
 }
 
 // scope: "E" | "W:{id}" ; idfolder: UNC path ("" = root)
 async function edList(scope, idfolder = "") {
-  const seg = idfolder ? `/${enc(idfolder)}` : "";
-  const res = await authedFetch(`/api/ed/files/list/${scope}${seg}`, { method: 'GET' });
-  const data = await checkedEd(res);
-  const d = data;
+  const d = await edDirectList(scope, idfolder);
   if (!Array.isArray(d.files) || !Array.isArray(d.folders)) throw new Error("Dossier inaccessible.");
   return {
     folders: (d.folders || []).map(normalizeEdNode),
@@ -167,42 +152,26 @@ function normalizeEdNode(n) {
 }
 
 async function edMkdir(parent, name) {
-  const res = await authedFetch('/api/ed/files/mkdir', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ parent, name })
-  });
-  await checkedEd(res);
+  await edDirectMkdir(parent, name);
 }
 
 async function edRename(node, newLibelle) {
-  const res = await authedFetch('/api/ed/files/rename', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ node: node.node || { id: node.id, libelle: node.name, type: node.folder ? "folder" : "file" }, newLibelle })
-  });
-  await checkedEd(res);
+  await edDirectRename(node.node || { id: node.id, libelle: node.name, type: node.folder ? "folder" : "file", readonly: node.readonly }, newLibelle);
 }
 
 async function edDelete(nodes) {
-  const res = await authedFetch('/api/ed/files/delete', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nodes: nodes.map((n) => n.node || { id: n.id, libelle: n.name, type: n.folder ? "folder" : "file" }) })
-  });
-  await checkedEd(res);
+  await edDirectDelete(nodes.map((n) => n.node || { id: n.id, libelle: n.name, type: n.folder ? "folder" : "file", readonly: n.readonly }));
 }
 
 async function edUpload(file, parent) {
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('parent', parent || "");
-  const res = await authedFetch('/api/ed/files/upload', { method: 'POST', body: formData });
-  await checkedEd(res);
+  await edDirectUpload(file, parent || "");
 }
 
 // Download → blob → object URL (the endpoint needs the Bearer token).
 async function downloadDocument(item, mega = false) {
-  const path = mega ? "/api/files/content/"+enc(item.path) : "/api/ed/files/download/"+enc(item.id);
-  const res = await authedFetch(path, { method: 'GET' });
-  if (res.status === 409) throw new Error("Reconnecte ÉcoleDirecte depuis l’emploi du temps.");
+  const res = mega
+    ? await authedFetch("/api/files/content/"+enc(item.path), { method: 'GET' })
+    : await edDirectDownload(item.id);
   if (!res.ok || !/^attachment/i.test(res.headers.get("content-disposition") || "")) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data?.error || `Téléchargement impossible (${res.status})`);

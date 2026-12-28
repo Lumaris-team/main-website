@@ -265,8 +265,43 @@ if (document.querySelector('#guide')) {
   const search = document.querySelector('#search');
   const filters = document.querySelectorAll('[data-filter]');
   const groups = document.querySelectorAll('#guide details');
+  const detailDialog = document.querySelector('.guide-dialog');
+  const detailTitle = detailDialog?.querySelector('.guide-dialog-head h3');
+  const detailBody = detailDialog?.querySelector('.guide-dialog-body');
+  let activeGroup = null;
   const normalize = s => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
   let active = 'all';
+  function openGroup(group) {
+    if (!group || group.hidden) return;
+    if (!detailDialog?.showModal || !detailTitle || !detailBody) {
+      group.open = true;
+      return;
+    }
+    activeGroup = group;
+    detailTitle.textContent = group.querySelector('summary').textContent.trim();
+    const list = group.querySelector('dl')?.cloneNode(true);
+    list?.querySelectorAll('[hidden]').forEach(row => row.remove());
+    detailBody.replaceChildren(...(list ? [list] : []));
+    detailDialog.showModal();
+    detailDialog.querySelector('.guide-dialog-close').focus({preventScroll:true});
+  }
+  for (const group of groups) {
+    const summary = group.querySelector('summary');
+    summary.setAttribute('aria-haspopup', 'dialog');
+    summary.addEventListener('click', event => {
+      if (!detailDialog?.showModal) return;
+      event.preventDefault();
+      openGroup(group);
+    });
+  }
+  detailDialog?.querySelector('.guide-dialog-close')?.addEventListener('click', () => detailDialog.close());
+  detailDialog?.addEventListener('click', event => {
+    if (event.target === detailDialog) detailDialog.close();
+  });
+  detailDialog?.addEventListener('close', () => {
+    if (!activeGroup?.hidden) activeGroup?.querySelector('summary')?.focus({preventScroll:true});
+    activeGroup = null;
+  });
   function update() {
     const query = normalize(search.value.trim());
     let count = 0;
@@ -279,7 +314,7 @@ if (document.querySelector('#guide')) {
         if (!row.hidden) hits++;
       }
       group.hidden = !enabled || !hits;
-      group.open = !group.hidden && !!query;
+      group.open = false;
       if (!group.hidden) count += hits;
     }
     document.querySelector('#results').textContent = !count ? 'Aucun résultat. Essayez un autre mot ou sélectionnez « Tout ».'
@@ -296,7 +331,7 @@ if (document.querySelector('#guide')) {
     const methods = hash === '#methodes';
     document.querySelector(methods ? '[data-filter=methods]' : '[data-filter=all]').click();
     const group = document.getElementById(methods ? 'fonctionnalites' : hash.slice(1));
-    if (group?.matches('#guide details')) group.open = true;
+    if (group?.matches('#guide details')) openGroup(group);
     return group;
   };
   update();
@@ -306,11 +341,15 @@ if (document.querySelector('#guide')) {
 // document height cannot trigger a second jump after smooth scrolling.
 function destination() {
   const hash = location.hash;
+  if (story && hash.startsWith('#demo')) {
+    location.replace('/demo' + hash);
+    return;
+  }
   if (story && hash === '#fonctionnalites') {
     location.replace('/how-it-works#fonctionnalites');
     return;
   }
-  if (story && hash.startsWith('#demo')) return showDemo(hash);
+  if (showDemo && hash.startsWith('#demo')) return showDemo(hash);
   if (showGuide && hash) return showGuide(hash);
   return document.getElementById(hash.slice(1));
 }
@@ -347,8 +386,8 @@ window.addEventListener('hashchange', () => {
 const navbar = document.querySelector('site-navbar');
 const section = document.querySelector('#demo, #guide')?.closest('section');
 if (section) {
-  const sectionName = story ? 'demo' : 'guide';
-  const pageName = story ? 'home' : 'how-it-works';
+  const sectionName = story || location.pathname === '/demo' ? 'demo' : 'guide';
+  const pageName = story ? 'home' : location.pathname === '/demo' ? 'demo' : 'how-it-works';
   let start, end;
   function markSection() {
     const key = scrollY >= start && scrollY < end ? sectionName : pageName;

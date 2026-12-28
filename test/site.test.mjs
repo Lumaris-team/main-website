@@ -18,7 +18,7 @@ const ASSETS = {
 };
 
 test('public pages are readable without JavaScript or an account', async () => {
-  for (const path of ['/', '/how-it-works', '/security', '/about-us', '/sign-up', '/sign-in', '/lumaquiz', '/sign-in-card']) {
+  for (const path of ['/', '/demo', '/how-it-works', '/security', '/about-us', '/sign-up', '/sign-in', '/lumaquiz', '/sign-in-card']) {
     const response = await site.fetch(request(path), { ASSETS });
     assert.equal(response.status, 200);
     const html = await response.text();
@@ -95,25 +95,31 @@ test('a live game code stays with the creator, can expire and never returns a se
   assert.equal((await register('other')).status,200);
 });
 
-test('the public tour serves both scroll tracks, the original models and responsive captures', async () => {
-  const html = await (await site.fetch(request('/'), { ASSETS })).text();
-  const tracks = html.split('<section data-track').slice(1);
+test('home keeps the 3D story and the separate demo serves all responsive captures', async () => {
+  const home = await (await site.fetch(request('/'), { ASSETS })).text();
+  const tracks = home.split('<section data-track').slice(1);
   assert.deepEqual(tracks.map(track => track.match(/class="slide"/g).length), [4, 6]);
   assert.match(tracks[0], /id="scene"/);
   assert.match(tracks[1], /id="long-tube-scene"/);
+  assert.doesNotMatch(home, /<section class="tour wrap" id="demo"/);
+  assert.match(home, /class="app-showcase/);
+  const demo = await (await site.fetch(request('/demo'), { ASSETS })).text();
+  assert.match(demo, /<section class="tour wrap" id="demo"/);
+  assert.match(demo, /class="demo-hero/);
+  assert.doesNotMatch(demo, /data-track/);
   const asset = path => readFile(new URL('../src/frontend' + path, import.meta.url));
   for (const model of ['homepage', 'long-tube', '3d']) {
     const file = await asset('/assets/models/' + model + '.glb');
     assert.equal(file.toString('ascii', 0, 4), 'glTF');
     assert.equal(file.readUInt32LE(8), file.length);
   }
-  const screens = [...html.matchAll(/href="#demo-([a-z-]+)" data-caption="[^"]+"/g)].map(m => m[1]);
+  const screens = [...demo.matchAll(/href="#demo-([a-z-]+)" data-caption="[^"]+"/g)].map(m => m[1]);
   assert.equal(new Set(screens).size, screens.length);
   for (const key of ['home','all','devoirs','subjects','subject','chapter','course','definitions',
                      'import','export','methods','flashcards-review','lumaquiz','timetable','tout']) {
     assert.ok(screens.includes(key), key);
   }
-  assert.doesNotMatch(html, /#demo-(ai|tools|notes)\b/);
+  assert.doesNotMatch(demo, /#demo-(ai|tools|notes)\b/);
   for (const key of screens) {
     for (const [size, width, height] of [['desktop',2320,1680],['mobile',1170,key==='tout'?4788:2532]]) {
       const file = await asset('/assets/preview/' + key + '-' + size + '.png');
@@ -133,6 +139,19 @@ test('each tour link resolves to a public page and an existing section', async (
       assert.ok(html.includes('href="#' + id + '" data-caption='), id);
     } else assert.ok(html.includes('id="' + id + '"'), path + '#' + id);
   }
+});
+
+test('about is centered on the team, guide navigation is unique and the cookie notice is concise', async () => {
+  const about = await (await site.fetch(request('/about-us'), { ASSETS })).text();
+  assert.match(about, /L’équipe Lumaris/);
+  assert.doesNotMatch(about, /<canvas|data-track|about-us\/script/);
+  const home = await (await site.fetch(request('/'), { ASSETS })).text();
+  const navbar = home.match(/<site-navbar[\s\S]*?<\/site-navbar>/)?.[0] || '';
+  assert.equal((navbar.match(/href="\/how-it-works"/g) || []).length, 1);
+  const notice = await readFile(new URL('../src/frontend/pages/privacy-notice.js', import.meta.url), 'utf8');
+  assert.match(notice, /Cookies indispensables/);
+  assert.match(notice, /Compris/);
+  assert.doesNotMatch(notice, /Tout accepter|Refuser/);
 });
 
 test('private session changes require same-origin requests, with no sliding expiry',async t=>{

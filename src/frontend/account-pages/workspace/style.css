@@ -3056,9 +3056,13 @@ a.ws-linkchip:hover {
 .ws-ai-math, .ws-ai-math-block { font-family: "Cambria Math", "STIX Two Math", serif; }
 .ws-ai-math { white-space: normal; }
 .ws-ai-math-block { display: block; overflow-x: auto; padding: 8px 12px; text-align: center; }
-.ws-ai-math.katex-rendered, .ws-ai-math-block.katex-rendered { font-family: inherit; padding: 0; overflow: visible; }
+.ws-ai-math.katex-rendered { font-family: inherit; padding: 0; overflow: visible; }
+.ws-ai-math-block.katex-rendered { max-width: 100%; padding: 8px 0; overflow-x: auto; overflow-y: visible; }
+.ws-ai-math-block.katex-rendered > .katex-display { margin: .25em 0; }
 
-/* Pipe tables */
+/* Pipe tables stay readable on narrow chapter and AI panels. */
+.ws-ai-table-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; border-radius: 10px; scrollbar-width: thin; }
+.ws-ai-table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .ws-ai-table { border-collapse: collapse; margin: 12px 0; font-size: .92em; width: auto; max-width: 100%; }
 .ws-ai-table th, .ws-ai-table td { border: 1px solid var(--line); padding: 7px 12px; text-align: left; vertical-align: top; }
 .ws-ai-table th { background: rgba(255, 255, 255, .045); color: var(--accent); font-weight: 650; white-space: nowrap; }

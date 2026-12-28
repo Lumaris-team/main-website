@@ -5,7 +5,7 @@
   <link rel="stylesheet" href="/navigation.css">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>À propos — Lumaris</title>
-  <meta name="description" content="Un devoir commence parfois dans le cahier de textes, continue sur une photo du cours et se termine sur une fiche. Lumaris rassemble ces étapes.">
+  <meta name="description" content="Découvrez les personnes, le code et les choix qui font avancer Lumaris.">
   <meta name="theme-color" content="#080b1b">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://lumaris.fr.eu.org/about-us">
@@ -13,25 +13,26 @@
   <link rel="manifest" href="/site.webmanifest">
   <meta property="og:url" content="https://lumaris.fr.eu.org/about-us">
   <meta property="og:title" content="À propos — Lumaris">
-  <meta property="og:description" content="Un devoir commence parfois dans le cahier de textes, continue sur une photo du cours et se termine sur une fiche. Lumaris rassemble ces étapes.">
+  <meta property="og:description" content="Découvrez les personnes, le code et les choix qui font avancer Lumaris.">
   <meta property="og:image" content="https://lumaris.fr.eu.org/assets/logo/lumaris.png">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
   <link rel="preload" href="/assets/orbit/manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/pages/style.css?v=public1">
+  <link rel="stylesheet" href="/pages/style.css?v=public3">
+  <link rel="stylesheet" href="/pages/about-us/style.css">
 
   <script type="module" blocking="render" src="/navbar.js"></script>
-  <script type="module" src="/pages/script.js?v=public1"></script>
+  <script type="module" src="/pages/script.js?v=public3"></script>
 
+  <script type="module" src="/pages/privacy-notice.js"></script>
 </head>
 <body class="about-us">
 <a href="#main" class="skip">Aller au contenu</a>
 <site-navbar site="main-website">
   <nav aria-label="Navigation principale">
     <a href="/">Accueil</a>
-    <a href="/#demo">Démo</a>
-    <a href="/how-it-works#fonctionnalites">Fonctionnalités</a>
-    <a href="/how-it-works">Comment ça marche</a>
+    <a href="/demo">Démo</a>
+    <a href="/how-it-works">Guide</a>
     <a href="/lumaquiz">LumaQuiz</a>
     <a aria-current="page" href="/about-us">À propos</a>
     <a href="/security">Sécurité</a>
@@ -39,46 +40,41 @@
   </nav>
 </site-navbar>
 <main id="main">
-  <section class="page-hero wrap">
-    <div><div class="kicker">À propos</div>
-      <h1>L’école est bruyante.<br><em>Nous construisons le calme.</em></h1>
-      <p>Un devoir commence dans le cahier de textes, continue sur une photo du cours et se termine sur une fiche. Lumaris rassemble ces étapes dans un seul espace.</p>
-      <a class="primary" href="#principles">Nos principes <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
+  <section class="team-hero wrap">
+    <div class="team-intro">
+      <div class="kicker">L’équipe Lumaris</div>
+      <h1>Un projet ouvert,<br><em>construit pour apprendre.</em></h1>
+      <p>Lumaris réunit un espace de travail scolaire, des outils de révision et des applications qui suivent les habitudes des élèves. Le projet se construit dans le code, l’interface et les usages du quotidien.</p>
+      <div class="team-actions">
+        <a class="primary" href="https://github.com/Lumaris-team">Voir le projet sur GitHub <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
+        <a class="text-link" href="/demo">Explorer la démo <span>↗</span></a>
+      </div>
     </div>
-    <div class="about-orbit" aria-hidden="true">
-      <div class="art"><canvas id="about-scene"></canvas></div>
+    <aside class="team-project-card" aria-label="Le projet Lumaris">
+      <img src="/assets/logo/lumaris.png" width="72" height="72" alt="">
+      <span class="team-card-label">PROJET OPEN SOURCE</span>
+      <strong>Du web à l’iPhone.</strong>
+      <p>Un même espace, des outils reliés et des choix de conception visibles dans les dépôts publics.</p>
+      <a href="https://github.com/Lumaris-team">Lumaris-team <span aria-hidden="true">↗</span></a>
+    </aside>
+  </section>
+  <section class="team-work wrap" id="team">
+    <div class="kicker">Ce qui se construit ensemble</div>
+    <h2>Trois chantiers,<br><em>un même espace.</em></h2>
+    <div class="team-grid">
+      <article><span>01</span><h3>Produit et apprentissage</h3><p>Organiser les matières, créer des cours lisibles et transformer les révisions en étapes que l’on peut reprendre.</p></article>
+      <article><span>02</span><h3>Services et données</h3><p>Relier le site, les workers et les bases de chaque compte avec des accès limités aux besoins de l’espace.</p></article>
+      <article><span>03</span><h3>Applications Apple</h3><p>Prolonger Lumaris sur iPhone, Mac, Apple Watch, dans les widgets, les raccourcis et l’app Fichiers.</p></article>
     </div>
   </section>
-  <section id="pillars" class="band wrap">
-    <div class="kicker">Notre approche</div><h2>Quatre moments <em>pour apprendre.</em></h2>
-    <div class="timeline">
-      <article><small>01</small><h3>Organiser</h3><p>Prévoir les devoirs et les évaluations en tenant compte des cours et des jours déjà chargés.</p></article>
-      <article><small>02</small><h3>Comprendre</h3><p>Partir des mots du professeur, réunir les documents et demander une explication à l’assistant.</p></article>
-      <article><small>03</small><h3>Mémoriser</h3><p>Retrouver une réponse de mémoire, la vérifier et revoir plus souvent les notions difficiles.</p></article>
-      <article><small>04</small><h3>Progresser</h3><p>Lire le corrigé, repérer une lacune et orienter la prochaine séance en fonction des résultats.</p></article>
-    </div>
+  <section class="team-values wrap">
+    <div><div class="kicker">Notre façon de travailler</div><h2>Des outils qu’on peut <em>comprendre et améliorer.</em></h2></div>
+    <div class="team-values-copy"><p>Le code public permet de suivre l’évolution du projet et de proposer des améliorations. Les fonctions sont pensées autour des tâches réelles : retrouver un cours, préparer un contrôle, consulter son planning ou reprendre une séance.</p><p>Les pages publiques montrent le produit sans connexion. Les espaces de compte gardent leurs données dans les services associés à chaque compte.</p></div>
   </section>
-  <section id="principles" class="band wrap">
-    <div class="kicker">Nos principes</div><h2>Chacun <em>à sa place.</em></h2>
-    <div class="tiles">
-      <article><small>01</small><h3>L’élève garde la main</h3><p>Vous pouvez relire et modifier les contenus générés, ajouter une note manuelle et choisir vos méthodes de révision.</p></article>
-      <article><small>02</small><h3>Une place pour la famille</h3><p>L’espace parent permet de suivre le travail et les résultats en lecture seule. <a href="/security#controls">Comprendre les droits</a></p></article>
-      <article><small>03</small><h3>Le choix des services</h3><p>Vous choisissez les comptes associés, les modèles IA et les options de personnalisation de votre espace.</p></article>
-    </div>
-  </section>
-  <section id="apps" class="band wrap">
-    <div class="kicker">Les applications</div><h2>Du bureau <em>au poignet.</em></h2>
-    <div class="tiles">
-      <article><small>01</small><h3>iPhone</h3><p>Consultez les cours chargés hors ligne, ajoutez des widgets, préparez un réveil et synchronisez votre calendrier Apple.</p></article>
-      <article><small>02</small><h3>Mac</h3><p>Passez des tâches aux leçons avec la barre latérale. Retrouvez vos raccourcis et les widgets du bureau.</p></article>
-      <article><small>03</small><h3>Apple Watch</h3><p>Consultez vos listes et les informations du jour avec les widgets et complications de la montre.</p></article>
-    </div>
-  </section>
-  <section class="band wrap split" id="team"><div><div class="kicker">Équipe et technologie</div><h2>Le projet <em>Lumaris.</em></h2></div>
-  <p><a href="https://github.com/Lumaris-team">Lumaris-team ↗</a> développe le site, les services Cloudflare Workers et les applications Apple en Swift. Chaque compte dispose de ses propres services pour les cours, les fichiers et les quiz.</p></section>  <section class="cta wrap" ><h2>Découvrir <em>le produit.</em></h2><a class="primary" href="/#demo">Voir la démo <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a></section>
+  <section class="cta wrap"><h2>Voir Lumaris <em>en action.</em></h2><a class="primary" href="/demo">Ouvrir la démo <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a></section>
 </main>
 <footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
-  <nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/how-it-works#fonctionnalites">Fonctionnalités</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/security#rgpd">Confidentialité · RGPD</a><a href="/about-us">À propos</a><a href="/sign-up">Accès</a></nav>
+  <nav aria-label="Pied de page"><a href="/demo">Démo</a><a href="/how-it-works">Guide</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/security#rgpd">Confidentialité · RGPD</a><a href="/about-us">À propos</a><a href="/sign-up">Accès</a></nav>
 </footer>
 </body>
 </html>

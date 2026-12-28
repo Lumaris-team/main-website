@@ -759,7 +759,7 @@ async function saveCredentials(worker, btn) {
 }
 
 async function clearCredentials(worker, btn, label = null) {
-  const name = label || (worker === "mega-client-worker" ? "MEGA" : worker === "ed-client-worker" ? "ÉcoleDirecte" : worker);
+  const name = label || (worker === "mega-client-worker" ? "MEGA" : worker);
   if (!window.confirm(`Effacer les identifiants ${name} ? Les fonctions liées seront désactivées jusqu'à nouvelle saisie.`)) return;
   btn.disabled = true;
   try {
@@ -784,8 +784,6 @@ function wireCredentials() {
   if (!CRED_INPUTS.length) return;
   $("#cred-mega-save")?.addEventListener("click", (e) => saveCredentials("mega-client-worker", e.currentTarget));
   $("#cred-mega-clear")?.addEventListener("click", (e) => clearCredentials("mega-client-worker", e.currentTarget));
-  $("#cred-ed-save")?.addEventListener("click", (e) => saveCredentials("ed-client-worker", e.currentTarget));
-  $("#cred-ed-clear")?.addEventListener("click", (e) => clearCredentials("ed-client-worker", e.currentTarget));
   // Generic credential buttons (data-cred-action / data-cred-worker)
   document.querySelectorAll("button[data-cred-action]").forEach((btn) => {
     const worker = btn.dataset.credWorker;

@@ -8,6 +8,7 @@
 import { authedFetch } from "/lib/auth.js";
 import { lumarisAlert } from "/lib/dialog.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
+import { edDirectDownload, edDirectList, edDirectWorkspaces } from "./ed-direct.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -97,10 +98,10 @@ async function openAttFile(chip) {
   if (!path) return;
   const ed = chip.dataset.attSource === "ed";
   const remote = ed ? chip.dataset.attRemote || path : path.replace(/^files\//, "");
-  const route = ed ? "/api/ed/files/download/" : "/api/files/content/";
   try {
-    const res = await authedFetch(route + encodeURIComponent(remote));
-    if (res.status === 409) throw new Error("Reconnecte ÉcoleDirecte depuis l’emploi du temps.");
+    const res = ed
+      ? await edDirectDownload(remote)
+      : await authedFetch("/api/files/content/" + encodeURIComponent(remote));
     if (!res.ok || !/^attachment/i.test(res.headers.get("content-disposition") || ""))
       throw new Error("Téléchargement impossible.");
     const url = URL.createObjectURL(await res.blob());
@@ -226,7 +227,7 @@ async function openFilePicker(wrap) {
         const response = await authedFetch("/api/storage/files/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ file: { id: remote, path: remote.replace(/\\/g, "/"), name: m.name, size: m.size || 0, source: "ed", remote_path: remote } }),
+        body: JSON.stringify({ file: { id: remote, path: remote.replace(/\\/g, "/"), name: m.name, size: m.size || 0, last_modified: m.modified || null, source: "ed", remote_path: remote } }),
         });
         if (!response.ok || (await response.json()).resp?.registered !== 1) throw new Error();
       } catch {
@@ -279,12 +280,7 @@ async function openFilePicker(wrap) {
 
   // ---------- ED tabs ----------
   const edList = async (scope, idfolder = "") => {
-    const seg = idfolder ? `/${encodeURIComponent(idfolder)}` : "";
-    const res = await authedFetch(`/api/ed/files/list/${scope}${seg}`);
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 409 || data?.resp?.qcm_required || data?.resp?.ed_session_cold) throw new Error("Reconnecte ÉcoleDirecte depuis l’emploi du temps.");
-    if (!res.ok || data?.error || data?.resp?.error) throw new Error("Accès aux fichiers impossible.");
-    const d = data?.resp || data || {};
+    const d = await edDirectList(scope, idfolder);
     return {
       readonly: !!d.readonly,
       folders: (d.folders || []).map((n) => ({ kind: "folder", id: n.id, name: n.name || n.id, readonly: !!n.readonly })),
@@ -293,11 +289,7 @@ async function openFilePicker(wrap) {
   };
 
   const edWorkspacesList = async () => {
-    const res = await authedFetch("/api/ed/files/workspaces");
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 409 || data?.resp?.qcm_required || data?.resp?.ed_session_cold) throw new Error("Reconnecte ÉcoleDirecte depuis l’emploi du temps.");
-    if (!res.ok || data?.error || data?.resp?.error) throw new Error("Accès aux fichiers impossible.");
-    return data?.resp?.workspaces || data?.workspaces || [];
+    return edDirectWorkspaces();
   };
 
   const renderEdCrumbs = () => {
@@ -334,7 +326,7 @@ async function openFilePicker(wrap) {
       const items = [
         ...d.folders.map((f) => ({ ...f, meta: "dossier", source: "ed", remote: f.id })),
         ...d.files.map((f) => ({
-          ...f, source: "ed", remote: f.id,
+          ...f, source: "ed", remote: f.id, modified: f.date || "",
           meta: `${d.readonly || f.readonly ? "lecture seule · " : ""}${cur.label}`,
         })),
       ];

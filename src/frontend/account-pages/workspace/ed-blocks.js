@@ -2,6 +2,7 @@ import { apiEd } from "./timetable.js";
 import { authedFetch } from "/lib/auth.js";
 import { lumarisAlert } from "/lib/dialog.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
+import { edDirectSetHomeworkDone } from "./ed-direct.js";
 
 // ================= Interactions ÉcoleDirecte =================
 // A task can embed titled "ED blocks": each block picks a preset (what to
@@ -9,8 +10,8 @@ import { icon as uiIcon } from "/lib/ui-icons.js";
 // (per-item checkbox). Blocks are stored as JSON inside the task's
 // additional_data.ed_blocks — no dedicated D1 column needed.
 //
-// Check mode on homework presets performs a REAL ÉcoleDirecte action
-// (POST /homeworks { id, done }); on timetable/grades presets the check is
+// Check mode on homework presets performs a REAL on-device ED action;
+// on timetable/grades presets the check is
 // local state persisted with the task.
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -146,16 +147,6 @@ function ymd(d) {
 }
 function addDays(d, n) { const c = new Date(d); c.setDate(c.getDate() + n); return c; }
 
-// Cold-session error carrying the server-side reason + the D1 snapshot
-// timestamp so callers can show stale data instead of a bare failure.
-function coldError(resp, fallback) {
-  const reason = resp?.error ? ` — ${resp.error}` : "";
-  const when = resp?.cached?.snapshot_at
-    ? new Date(resp.cached.snapshot_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })
-    : null;
-  return new Error(`${fallback}${reason}${when ? ` (données du ${when})` : ""}`);
-}
-
 // Per-preset fetch cache — blocks on the same preset share one ED call.
 const presetCache = new Map();
 const CACHE_TTL = 60_000;
@@ -166,8 +157,7 @@ async function fetchTimedetable() {
   if (hit && Date.now() - hit.ts < CACHE_TTL) return hit.promise;
   const promise = apiEd("timetable", { headers: { filter: "true" } })
     .then((resp) => {
-      if (resp?.qcm_required) throw new Error(`Vérification ED requise : « ${resp.question || "?"} »`);
-      if (resp?.ed_session_cold) throw coldError(resp, "Session ÉcoleDirecte froide — reconnecte-toi.");
+      if (resp?.error || resp?.ok === false) throw new Error(resp.error || "Emploi du temps indisponible.");
       return resp;
     })
     .catch((e) => { presetCache.delete(key); throw e; });
@@ -180,7 +170,7 @@ async function fetchHomeworks() {
   const hit = presetCache.get(key);
   if (hit && Date.now() - hit.ts < CACHE_TTL) return hit.promise;
   const promise = apiEd("homeworks", { headers: { filter: "true" } })
-    .then((resp) => { if (resp?.qcm_required || resp?.ed_session_cold) throw coldError(resp, "Session ÉcoleDirecte froide — reconnecte-toi."); return resp; })
+    .then((resp) => { if (resp?.error || resp?.ok === false) throw new Error(resp.error || "Devoirs indisponibles."); return resp; })
     .catch((e) => { presetCache.delete(key); throw e; });
   presetCache.set(key, { ts: Date.now(), promise });
   return promise;
@@ -191,7 +181,7 @@ async function fetchGrades() {
   const hit = presetCache.get(key);
   if (hit && Date.now() - hit.ts < CACHE_TTL) return hit.promise;
   const promise = apiEd("grades", { headers: { filter: "true" } })
-    .then((resp) => { if (resp?.qcm_required || resp?.ed_session_cold) throw coldError(resp, "Session ÉcoleDirecte froide — reconnecte-toi."); return resp; })
+    .then((resp) => { if (resp?.error || resp?.ok === false) throw new Error(resp.error || "Notes indisponibles."); return resp; })
     .catch((e) => { presetCache.delete(key); throw e; });
   presetCache.set(key, { ts: Date.now(), promise });
   return promise;
@@ -205,8 +195,7 @@ export async function prefetchHomeworks() {
 
 // ---------- Devoir picker data ----------
 // Normalized devoir options for task forms: { value: idDevoir, label, done }.
-// Prefers the school_data.homeworks D1 mirror (readable without a live ED
-// session), falls back to the live/cached ED feed.
+// Prefers the server mirror and falls back to the already-synchronized ED feed.
 export async function edHomeworkOptions() {
   try {
     const res = await authedFetch("/api/tasks/ed-homeworks", {
@@ -435,9 +424,7 @@ export async function hydrateEdBlocks(root) {
           cb.disabled = true;
           try {
             if (interactive && it?.remoteId && block.preset.startsWith("hw_")) {
-              const saved = await apiEd("homeworks", { method:"POST", body:{ id:String(it.remoteId), done:checked } });
-              if (!saved?.ok || saved.qcm_required || saved.ed_session_cold)
-                throw new Error("Devoir non enregistré. Vérifie la connexion ÉcoleDirecte.");
+              await edDirectSetHomeworkDone(it.remoteId, checked);
               presetCache.clear();
             }
             // Persist local state into the hidden JSON

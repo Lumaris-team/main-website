@@ -23,15 +23,15 @@
   <script type="module" blocking="render" src="/navbar.js"></script>
   <script type="module" src="/pages/script.js?v=public2"></script>
 
+  <script type="module" src="/pages/privacy-notice.js"></script>
 </head>
 <body class="how-it-works">
 <a href="#main" class="skip">Aller au contenu</a>
 <site-navbar site="main-website">
   <nav aria-label="Navigation principale">
     <a href="/">Accueil</a>
-    <a href="/#demo">Démo</a>
-    <a href="/how-it-works#fonctionnalites">Fonctionnalités</a>
-    <a aria-current="page" href="/how-it-works">Comment ça marche</a>
+    <a href="/demo">Démo</a>
+    <a aria-current="page" href="/how-it-works">Guide</a>
     <a href="/lumaquiz">LumaQuiz</a>
     <a href="/about-us">À propos</a>
     <a href="/security">Sécurité</a>
@@ -45,7 +45,7 @@
       <p>Du premier cours à la dernière révision, voici comment préparer une évaluation dans Lumaris, avec ou sans ÉcoleDirecte.</p>
       <a class="primary" href="#fonctionnalites">Toutes les fonctionnalités <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
     </div>
-    <a class="sample" href="/#demo-all"><picture>
+    <a class="sample" href="/demo#demo-all"><picture>
           <source media="(max-width: 620px)" srcset="/assets/preview/all-mobile.png" width="1170" height="2532">
           <img src="/assets/preview/all-desktop.png" width="2320" height="1680" alt="Voir la liste de tâches de Camille">
         </picture></a>
@@ -246,6 +246,10 @@
 <!-- end guide -->
     </div>
   </section>
+  <dialog class="guide-dialog" aria-labelledby="guide-dialog-title">
+    <div class="guide-dialog-head"><h3 id="guide-dialog-title">Fonctionnalité</h3><button class="guide-dialog-close" type="button" aria-label="Fermer">×</button></div>
+    <div class="guide-dialog-body"></div>
+  </dialog>
   <section id="pipeline" class="band wrap">
     <div class="kicker">Sous le capot</div><h2>Le chemin <em>de vos demandes.</em></h2>
     <div class="tiles">
@@ -255,13 +259,13 @@
     </div>
   </section>
   <section class="band wrap" id="faq"><div class="kicker">Questions fréquentes</div><h2>Pour <em>commencer.</em></h2>
-    <details><summary>Que faire sans compte ?</summary><p>Parcourez la <a href="/#demo">démo</a>, consultez le guide ou rejoignez un quiz avec un code et un pseudo. La création d’une partie nécessite un compte.</p></details>
+    <details><summary>Que faire sans compte ?</summary><p>Parcourez la <a href="/demo">démo</a>, consultez le guide ou rejoignez un quiz avec un code et un pseudo. La création d’une partie nécessite un compte.</p></details>
     <details><summary>Faut-il relier ÉcoleDirecte ?</summary><p>Vous pouvez saisir vos tâches, vos cours et vos notes vous-même. Une connexion à ÉcoleDirecte sert à récupérer les informations de votre établissement.</p></details>
     <details><summary>Que puis-je consulter hors ligne ?</summary><p>Sur iPhone, le guide est intégré à l’app. Après synchronisation, les dernières tâches, matières et leçons chargées sont consultables hors ligne.</p></details>
   </section>  <section class="cta wrap" ><h2>Votre prochaine <em>révision.</em></h2><a class="primary" href="/sign-in">Se connecter <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a></section>
 </main>
 <footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
-  <nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/how-it-works#fonctionnalites">Fonctionnalités</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/security#rgpd">Confidentialité · RGPD</a><a href="/about-us">À propos</a><a href="/sign-up">Accès</a></nav>
+  <nav aria-label="Pied de page"><a href="/demo">Démo</a><a href="/how-it-works">Guide</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/security#rgpd">Confidentialité · RGPD</a><a href="/about-us">À propos</a><a href="/sign-up">Accès</a></nav>
 </footer>
 </body>
 </html>

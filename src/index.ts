@@ -3,6 +3,7 @@ import { logWarn, logError, errMsg } from "./log.js";
 const ACCOUNT_PATH = /^\/account\/([A-Za-z0-9_-]+)(\/.*)?$/;
 const SITE_URL = "https://lumaris.fr.eu.org";
 const SITE_ROUTES = {
+  "/demo": "/pages/demo/",
   "/how-it-works": "/pages/how-it-works/",
   "/about-us": "/pages/about-us/",
   "/security": "/pages/security/",
@@ -14,6 +15,7 @@ const SITE_ROUTES = {
 // Public, indexable pages only (sign-in/sign-up are noindex — excluded).
 const SITEMAP_URLS = [
   { loc: "/", priority: "1.0" },
+  { loc: "/demo", priority: "0.9" },
   { loc: "/how-it-works", priority: "0.8" },
   { loc: "/about-us", priority: "0.7" },
   { loc: "/security", priority: "0.7" },

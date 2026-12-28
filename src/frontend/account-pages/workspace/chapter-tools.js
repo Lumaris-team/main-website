@@ -415,6 +415,10 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
     const qFormat = String(question.format || "");
     const qDetails = question.details && typeof question.details === "object" ? question.details : {};
     const isReview = session.activity_type === "review";
+    const storedQuestions = Array.isArray(session.content?.questions) ? session.content.questions : [];
+    const questionIndex = storedQuestions.findIndex((item) => String(item?.id || "") === String(question.id || ""));
+    const questionNumber = questionIndex >= 0 ? questionIndex + 1 : 1;
+    const adaptiveDifficulty = session.activity_type === "guided" && session.content?.options?.adaptive_difficulty === true;
     const interactive = !isReview && question.activity && question.activity.component;
     // activity.instruction duplique souvent question.question (titre + consigne
     // joints) — on n'affiche que le titre distinct + l'instruction, que le
@@ -438,7 +442,8 @@ function showLearningSession(chapter, initialSession, existingModal = null) {
     }
     body.innerHTML = `
       <div class="ct-learning-question${qFormat && qFormat !== "RichText" ? ` ct-q-${esc(qFormat.toLowerCase())}` : ""}">
-        <div class="ct-learning-progress">Question ${Number(session.progress?.mastered_ids?.length || 0) + 1} · ${session.question_count}${deadline ? ` · <span class="ct-session-timer" data-session-timer></span>` : ""}</div>
+        <div class="ct-learning-progress">Question ${questionNumber} · ${session.question_count}${deadline ? ` · <span class="ct-session-timer" data-session-timer></span>` : ""}</div>
+        ${adaptiveDifficulty ? `<div class="ct-note">Difficulté ajustée à partir de ta maîtrise et de tes dernières séances.</div>` : ""}
         ${question.learn ? `<div class="ct-note">${esc(question.learn)}</div>` : ""}
         ${questionHtml}
         ${isReview ? `
@@ -928,7 +933,15 @@ export function openLearnSession(chapter, methodKey, resumedSession = null, opts
                 <div class="ct-material-doc">${renderAiMarkup(res.material || "")}</div>
               </div>`;
             body.querySelector("[data-copy]").addEventListener("click", async (e) => {
-              try { await navigator.clipboard.writeText(res.material || ""); e.target.textContent = "Copié"; setTimeout(() => { e.target.textContent = "Copier"; }, 1500); } catch {}
+              const button = e.currentTarget;
+              const copied = await copyAiText(res.material || "");
+              button.textContent = copied ? "✓ Copié" : "Copie impossible";
+              button.disabled = true;
+              setTimeout(() => {
+                if (!button.isConnected) return;
+                button.textContent = "⧉ Copier";
+                button.disabled = false;
+              }, 1500);
             });
             body.querySelector("[data-regen]").addEventListener("click", () => { m.close(); openLearnSession(chapter, methodKey); });
           } catch (e) {

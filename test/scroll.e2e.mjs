@@ -16,7 +16,12 @@ const mime = {
 async function serve(route) {
   const { pathname, origin } = new URL(route.request().url());
   if (origin !== 'https://lumaris.test') return route.abort();
-  const path = pathname === '/' ? 'pages/index.html' : pathname.slice(1);
+  const publicPages = {
+    '/':'pages/index.html', '/demo':'pages/demo/index.html',
+    '/how-it-works':'pages/how-it-works/index.html', '/lumaquiz':'pages/lumaquiz/index.html',
+    '/security':'pages/security/index.html', '/about-us':'pages/about-us/index.html',
+  };
+  const path = publicPages[pathname] || pathname.slice(1);
   const asset = new URL(path, root);
   if (!asset.href.startsWith(root.href)) return route.abort();
   return route.fulfill({ contentType:mime[extname(path)], body:await readFile(asset) });
@@ -64,8 +69,8 @@ test('the galaxy and tube share one reversible, pinned scroll sequence', async t
         if (position === 4.4) await page.waitForSelector('#long-tube-scene.rendered');
         if (position % 1 < .8) assert.ok(info.text <= info.controls + 1);
       }
-      await page.evaluate(() => document.querySelector('#demo').scrollIntoView());
-      assert.ok(await page.locator('#demo').evaluate(el => el.getBoundingClientRect().top < 120));
+      await page.locator('.app-showcase').scrollIntoViewIfNeeded();
+      assert.ok(await page.locator('.app-showcase').evaluate(el => el.getBoundingClientRect().top < innerHeight));
       assert.deepEqual(failures, []);
     });
   }
@@ -84,7 +89,7 @@ test('public navbar scrolls smoothly, tracks the section and keeps mobile naviga
   await page.addInitScript(() => {
     window.addEventListener('pagereveal', e => window.recordPage(location.pathname, !!e.viewTransition));
   });
-  const routes = new Set(['/how-it-works','/lumaquiz','/security']);
+  const routes = new Set(['/how-it-works','/lumaquiz','/security','/about-us']);
   await page.route('**/*', route => {
     const path = new URL(route.request().url()).pathname;
     if (!routes.has(path)) return serve(route);
@@ -94,35 +99,33 @@ test('public navbar scrolls smoothly, tracks the section and keeps mobile naviga
   const nav = page.locator('site-navbar');
   const item = key => nav.locator('[data-route="' + key + '"]');
   await item('demo').waitFor();
-  await page.evaluate(() => {
-    window.positions = [];
-    window.addEventListener('scroll', () => window.positions.push(scrollY));
-  });
   await item('demo').click();
-  await page.waitForFunction(() => Math.abs(document.querySelector('#demo').getBoundingClientRect().top - 100) < 2);
-  assert.ok(await page.evaluate(() => window.positions.length > 2));
+  await page.waitForURL('**/demo');
+  await page.locator('#demo').waitFor();
   assert.equal(await item('demo').getAttribute('aria-current'),'page');
   for (const width of [1440,1261,1101,1061,881,390,320]) {
     await page.setViewportSize({width,height:844});
     const overflow = await nav.locator('.center-scroll').evaluate(el => el.scrollWidth - el.clientWidth);
     assert.ok(overflow <= 1, 'navbar overflow at ' + width);
     if (width <= 880) {
-      assert.notEqual(await item('how-it-works').evaluate(el => getComputedStyle(el).display), 'none');
-      assert.equal(await item('lumaquiz').evaluate(el => getComputedStyle(el).display), 'none');
+      assert.notEqual(await item('guide').evaluate(el => getComputedStyle(el).display), 'none');
+      assert.equal(await nav.locator('.center [data-route="lumaquiz"]').evaluate(el => getComputedStyle(el).display), 'none');
+      assert.notEqual(await nav.locator('.right [data-mobile-route="lumaquiz"]').evaluate(el => getComputedStyle(el).display), 'none');
     }
   }
   await nav.locator('.more').click();
   await nav.locator('[data-mobile-route="lumaquiz"]').click();
   await page.waitForURL('**/lumaquiz');
   await item('guide').click();
-  await page.waitForURL('**/how-it-works#fonctionnalites');
-  await page.waitForFunction(() => document.querySelector('site-navbar').getAttribute('current') === 'guide');
+  await page.waitForURL('**/how-it-works');
+  await page.waitForFunction(() => document.querySelector('site-navbar').shadowRoot.querySelector('[data-route="guide"]')?.getAttribute('aria-current') === 'page');
   assert.ok(reveals.some(([path,animated]) => path === '/lumaquiz' && animated));
   await page.emulateMedia({reducedMotion:'reduce'});
   await item('home').click();
   await page.waitForURL('https://lumaris.test/');
   await item('demo').click();
-  assert.ok(await page.locator('#demo').evaluate(el => el.getBoundingClientRect().top < 120));
+  await page.waitForURL('**/demo');
+  await page.locator('#demo').waitFor();
   assert.deepEqual(failures, []);
 });
 
@@ -152,7 +155,7 @@ test('the public Workspace gallery opens deep links, switches views and zooms at
     assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
   };
   await check('chapter', false);
-  assert.equal(previews.length, 1);
+  assert.ok(previews.at(-1)?.endsWith('/assets/preview/chapter-desktop.png'));
   assert.equal(await group.innerText(), 'Chapitres');
   assert.ok(await page.locator('#demo').evaluate(el => Math.abs(el.getBoundingClientRect().top - 100) < 2));
   for (const width of [1366,390]) {
@@ -441,7 +444,7 @@ test('privacy controls require a confirmed preference and support cleanup and re
     ['DELETE',{scope:'ed_snapshot'}],['POST',{scope:'all_sessions'}]]);
 });
 
-test('ED files keep workspace selection during slow cloud navigation and signal expired sessions',async t=>{
+test('ED files use the local session for cloud and workspace access',async t=>{
   const browser=await chromium.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({reducedMotion:'reduce'});
@@ -449,18 +452,25 @@ test('ED files keep workspace selection during slow cloud navigation and signal 
   let expire=false;
   await page.route('**/*',async route=>{
     const req=route.request(), path=new URL(req.url()).pathname;
+    if(new URL(req.url()).hostname==='api.ecoledirecte.com'){
+      const headers={'access-control-allow-origin':'https://lumaris.test','access-control-allow-credentials':'true',
+        'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'content-type, x-token, x-version'};
+      if(req.method()==='OPTIONS') return route.fulfill({status:204,headers});
+      if(path.endsWith('/E/123/espacestravail.awp')) return route.fulfill({headers,json:{code:200,data:{espacesTravail:[{id:17,titre:'Arts <b>ED</b>',cloud:true,estMembre:true}]}}});
+      if(path.endsWith('/cloud/E/123.awp')){
+        if(expire) return route.fulfill({headers,status:200,json:{code:403,message:'Session expirée'}});
+        await new Promise(resolve=>setTimeout(resolve,450));
+        return route.fulfill({headers,json:{code:200,data:[]}});
+      }
+      if(path.endsWith('/cloud/W/17.awp')) return route.fulfill({headers,json:{code:200,data:[{id:'\\\\RNE\\\\W\\\\17\\\\doc',libelle:'Dessin.pdf',type:'file'}]}});
+      return route.fulfill({headers,json:{code:200,data:[]}});
+    }
     if(req.method()!=='GET'||!path.startsWith('/api/')) return serveAccount(route,'student');
     const headers={'access-control-allow-origin':'*'};
-    if(path==='/api/ed/files/workspaces') return route.fulfill({headers,json:{resp:{workspaces:[{id:17,titre:'Arts <b>ED</b>',cloud:true,estMembre:true}]}}});
-    if(path==='/api/ed/files/list/E'){
-      if(expire) return route.fulfill({headers,status:409,json:{error:'ed_reconnect'}});
-      await new Promise(resolve=>setTimeout(resolve,450));
-      return route.fulfill({headers,json:{resp:{files:[],folders:[]}}});
-    }
-    if(path==='/api/ed/files/list/W:17') return route.fulfill({headers,json:{resp:{files:[{id:'doc',name:'Dessin.pdf'}],folders:[],readonly:true}}});
     return serveAccount(route,'student');
   });
-  await page.addInitScript(()=>{window.turnstile={render(_,options){options.callback('sample');return 1;}}});
+  await page.addInitScript(()=>{window.turnstile={render(_,options){options.callback('sample');return 1;}};
+    sessionStorage.setItem('lumaris_ed_local_'+location.origin,JSON.stringify({token:'local-ed-token',studentId:123,expiresAt:Date.now()+60000}));});
   await page.goto('https://lumaris.test/sign-in');
   await page.fill('[name=username]','Camille');
   await page.fill('#password','sample');
@@ -484,7 +494,7 @@ test('ED files keep workspace selection during slow cloud navigation and signal 
   assert.equal(await page.isVisible('#upload-btn'),false);
   expire=true;
   await page.click('[data-edv=cloud]');
-  await page.getByText(/Reconnecte ÉcoleDirecte/).waitFor();
+  await page.getByText(/session ÉcoleDirecte a expiré/).waitFor();
 });
 
 test('Workspace combines manual and ED marks once and shows cancellations from the previous sync',async t=>{
@@ -502,11 +512,9 @@ test('Workspace combines manual and ED marks once and shows cancellations from t
       {source:'ed',periode:'trimestre1',matiere:'Arts',note:'7,5',note_sur:10,coefficient:2},
       {source:'manual',mark_id:4,periode:'trimestre1',matiere:'Arts',note:'0',note_sur:20,coefficient:1}
     ]});
-    if(path==='/api/ed/timetable') return reply({ed_session_cold:true,cached:{
-      timetable_at:new Date(Date.now()-7*86400000).toISOString(),
-      timetable:{semaineA:{lundi:[{libelle:'Ancien cours',horaireDebut:'08:00'}]},
-        semaineB:{lundi:[{libelle:'Dessin',isAnnule:true,horaireDebut:'09:15',horaireFin:'10:15'}]}}
-    }});
+    if(path==='/api/ed/timetable') return reply({_mirror:true,semaineA:{lundi:[
+      {libelle:'Dessin',isAnnule:true,horaireDebut:'09:15',horaireFin:'10:15'}
+    ]},semaineB:{lundi:[]},timetable_at:new Date().toISOString()});
     return serveAccount(route,'student');
   });
   await page.addInitScript(()=>{window.turnstile={render(_,options){options.callback('sample');return 1;}}});
@@ -623,7 +631,7 @@ test('public, student and parent pages fit narrow, short and zoomed-out viewport
       }
     };
     if (role === 'student') {
-      for (const path of ['/','/security','/lumaquiz','/how-it-works','/about-us','/sign-up']) await check(path);
+      for (const path of ['/','/demo','/security','/lumaquiz','/how-it-works','/about-us','/sign-up']) await check(path);
     }
     if (role === 'parent') await page.setViewportSize({width:280,height:580});
     await check('/sign-in');

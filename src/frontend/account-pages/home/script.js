@@ -72,7 +72,7 @@ async function apiGet(path) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
   const resp = data?.resp ?? data;
-  if (resp?.error || resp?.ed_session_cold || resp?.ok === false) throw new Error("Données indisponibles");
+  if (resp?.error || resp?.ok === false) throw new Error("Données indisponibles");
   return resp;
 }
 

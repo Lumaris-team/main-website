@@ -18,20 +18,21 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
   <link rel="preload" href="/assets/orbit/manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/pages/style.css?v=public1">
+  <link rel="stylesheet" href="/pages/style.css?v=public3">
+  <link rel="stylesheet" href="/pages/security/style.css">
 
   <script type="module" blocking="render" src="/navbar.js"></script>
-  <script type="module" src="/pages/script.js?v=public1"></script>
+  <script type="module" src="/pages/script.js?v=public3"></script>
 
+  <script type="module" src="/pages/privacy-notice.js"></script>
 </head>
 <body class="security">
 <a href="#main" class="skip">Aller au contenu</a>
 <site-navbar site="main-website">
   <nav aria-label="Navigation principale">
     <a href="/">Accueil</a>
-    <a href="/#demo">Démo</a>
-    <a href="/how-it-works#fonctionnalites">Fonctionnalités</a>
-    <a href="/how-it-works">Comment ça marche</a>
+    <a href="/demo">Démo</a>
+    <a href="/how-it-works">Guide</a>
     <a href="/lumaquiz">LumaQuiz</a>
     <a href="/about-us">À propos</a>
     <a aria-current="page" href="/security">Sécurité</a>
@@ -41,13 +42,27 @@
 <main id="main">
   <section class="page-hero wrap">
     <div><div class="kicker">Sécurité</div>
-      <h1>Votre espace,<br><em>vos accès.</em></h1>
-      <p>Un parent consulte les résultats. Un invité répond à un quiz. Un élève organise son travail. Chaque rôle donne accès aux fonctions dont il a besoin.</p>
+      <h1>Des protections<br><em>au bon endroit.</em></h1>
+      <p>Lumaris protège les connexions, limite les accès et sépare les espaces de compte. Voici les principes techniques qui encadrent le service.</p>
       <a class="primary" href="#controls">Comprendre les accès <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
       <p><a href="#rgpd">Vos données et vos droits ↓</a></p>
     </div>
     <div class="seal" aria-hidden="true"><i></i><i></i><i></i><svg viewBox="0 0 64 72"><path d="M32 3 59 14v20Q59 54 32 69 5 54 5 34V14Z M20 35l8 8 16-17"/></svg></div>
-  </section>  <section id="controls" class="band wrap">
+  </section>
+  <section id="security-practices" class="security-practices wrap">
+    <div class="kicker">Sécurité informatique</div><h2>Des protections <em>concrètes.</em></h2>
+    <p class="security-intro">Les contrôles sont appliqués aux connexions et aux services qui traitent les données.</p>
+    <div class="security-grid">
+      <article><span>01</span><h3>Connexion chiffrée</h3><p>Le site utilise HTTPS. Les cookies de session sont sécurisés, limités au domaine et inaccessibles au JavaScript de la page.</p></article>
+      <article><span>02</span><h3>Sessions vérifiées</h3><p>Les sessions ont une durée limitée et peuvent être révoquées. Les requêtes de compte vérifient le rôle et la session avant d’accéder aux données.</p></article>
+      <article><span>03</span><h3>Frein aux tentatives abusives</h3><p>La connexion web vérifie un défi anti-robot et applique une limite aux tentatives. Les erreurs ne révèlent pas quel identifiant ou mot de passe est incorrect.</p></article>
+      <article><span>04</span><h3>Accès séparés</h3><p>Les données et les services sont organisés par compte. Les accès parent et invité restent limités aux actions prévues pour leur rôle.</p></article>
+      <article><span>05</span><h3>Défense du navigateur</h3><p>Le site applique des en-têtes de sécurité contre l’intégration non autorisée, les types de contenu trompeurs et certaines fuites de navigation.</p></article>
+      <article><span>06</span><h3>Données réduites</h3><p>Les services ne reçoivent que les informations nécessaires à la fonction demandée. Les identifiants d’un service externe ne doivent pas être recopiés dans un signalement.</p></article>
+    </div>
+  </section>
+  <section id="cookies" class="security-cookie wrap"><div><div class="kicker">Cookies</div><h2>Seulement <em>ceux qui servent.</em></h2></div><p>Les cookies Lumaris servent à maintenir une session et à sécuriser la connexion. Le site n’utilise pas de cookie publicitaire ou de suivi d’audience. Le composant anti-robot de Cloudflare peut traiter des données techniques lors de la connexion. <a href="#rgpd">Voir les informations sur les données et les prestataires.</a></p></section>
+  <section id="controls" class="band wrap">
     <div class="kicker">Les contrôles</div><h2>De la connexion <em>à la session.</em></h2>
     <div class="tiles">
       <article><small>01</small><h3>Connexion</h3><p>Votre mot de passe est personnel. Ni un organisateur de quiz ni une personne qui vous aide ne doit vous le demander.</p></article>
@@ -86,7 +101,7 @@
   </section>
   <section id="report" class="band wrap split"><h2>Signaler <em>un problème.</em></h2><p>Pour un problème technique, indiquez la page concernée et ce que vous faisiez. Gardez vos informations personnelles, mots de passe et liens privés hors des signalements publics.</p></section></main>
 <footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
-  <nav aria-label="Pied de page"><a href="/#demo">Démo</a><a href="/how-it-works#fonctionnalites">Fonctionnalités</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/security#rgpd">Confidentialité · RGPD</a><a href="/about-us">À propos</a><a href="/sign-up">Accès</a></nav>
+  <nav aria-label="Pied de page"><a href="/demo">Démo</a><a href="/how-it-works">Guide</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/security#rgpd">Confidentialité · RGPD</a><a href="/about-us">À propos</a><a href="/sign-up">Accès</a></nav>
 </footer>
 </body>
 </html>

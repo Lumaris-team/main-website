@@ -4050,34 +4050,12 @@ async function openHomeworkSuggestions() {
       body.innerHTML = `<div class="ws-suggest-empty">Impossible de charger les devoirs (${esc(e.message || "Erreur")}).</div>`;
       return;
     }
-    if (resp?.qcm_required || (resp?.error && !resp.ed_session_cold)) {
+    if (resp?.error || resp?.ok === false) {
       body.textContent = "Reconnecte ÉcoleDirecte pour charger les devoirs.";
       return;
     }
     let byDate = resp?.data && typeof resp.data === "object" ? resp.data : {};
     let staleNote = resp?._mirror ? '<p class="edc-note">Devoirs de la dernière synchronisation.</p>' : "";
-    if (resp?.ed_session_cold) {
-      const cached = resp?.cached;
-      const rawHw = cached?.payloads?.homeworks?.data;
-      if (rawHw && typeof rawHw === "object") {
-        byDate = rawHw;
-      } else if (Array.isArray(cached?.homeworks) && cached.homeworks.length) {
-        byDate = {};
-        for (const row of cached.homeworks) {
-          if (row.deleted) continue;
-          let devoir = null;
-          try { devoir = row.raw ? JSON.parse(row.raw) : { titre: row.title, matiere: { libelle: row.subject }, fait: row.done }; } catch { devoir = { titre: row.title }; }
-          if (!devoir || typeof devoir !== "object") continue;
-          devoir.fait = [true,1,"1","true"].includes(row.done);
-          devoir.idDevoir ??= row.id_devoir;
-          const day = String(row.date || "").slice(0, 10);
-          if (!day) continue;
-          (byDate[day] ||= []).push(devoir);
-        }
-      }
-      const when = cached?.snapshot_at ? new Date(cached.snapshot_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "";
-      staleNote = `<p class="edc-note" style="margin:0 0 10px">ÉcoleDirecte hors ligne — devoirs du ${esc(when || "dernier import")}. Reconnecte-toi pour actualiser.</p>`;
-    }
     const items = [];
     for (const [date, list] of Object.entries(byDate)) {
       if (!Array.isArray(list)) continue;

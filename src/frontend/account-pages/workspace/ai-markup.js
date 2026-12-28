@@ -42,8 +42,8 @@ function renderInlineContent(value, alreadyEscaped, held) {
 
   html = html.replace(/`([^`\n]+)`/g, (_, code) => hold(`<code>${code}</code>`));
   // Display math first so single-$ rules never eat $$ pairs.
-  html = html.replace(/\\\[([\s\S]+?)\\\]/g, (_, formula) => hold(`<span class="ws-ai-math-block">${formula}</span>`));
-  html = html.replace(/\$\$([\s\S]+?)\$\$/g, (_, formula) => hold(`<span class="ws-ai-math-block">${formula}</span>`));
+  html = html.replace(/\\\[([\s\S]+?)\\\]/g, (_, formula) => hold(`<span class="ws-ai-math-block">${formula.trim()}</span>`));
+  html = html.replace(/\$\$([\s\S]+?)\$\$/g, (_, formula) => hold(`<span class="ws-ai-math-block">${formula.trim()}</span>`));
   // L'IA mélange parfois les délimiteurs : « \(C_g$ » = \( ouvert + $ fermant.
   // Réparer les paires courtes de contenu math avant le matching, sinon le
   // « \( » orphelin engloutit toute la phrase jusqu'au prochain « \) ».
@@ -141,7 +141,7 @@ function tableHTML(lines) {
   const header = cells(lines[0]);
   const body = lines.slice(2).map(cells).filter((r) => r.some(Boolean));
   if (!header.length || !body.length) return null;
-  return `<table class="ws-ai-table"><thead><tr>${header.map((h) => `<th>${renderInline(h)}</th>`).join("")}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${renderInline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  return `<div class="ws-ai-table-wrap" role="region" aria-label="Tableau — défilement horizontal possible" tabindex="0"><table class="ws-ai-table"><thead><tr>${header.map((h) => `<th>${renderInline(h)}</th>`).join("")}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${renderInline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 
 function looksLikeTable(lines) {
@@ -224,7 +224,7 @@ function renderBlock(block, specials) {
 
   const displayMath = text.match(/^(?:\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$)$/);
   if (displayMath) {
-    return `<div class="ws-ai-math-block">${escapeHtml(displayMath[1] || displayMath[2])}</div>`;
+    return `<div class="ws-ai-math-block">${escapeHtml((displayMath[1] || displayMath[2]).trim())}</div>`;
   }
 
   const lines = text.split("\n").filter((line) => line.trim());

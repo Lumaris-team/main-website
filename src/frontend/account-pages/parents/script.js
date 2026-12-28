@@ -1,8 +1,8 @@
 import { taskDay, taskDone } from "/lib/task-dates.mjs";
-import { PERIOD_ORDER, PERIOD_LABELS, truthy, gradesFromSnapshot, buildIndex, computeAverages, currentPeriod } from "/lib/grades.mjs";
+import { PERIOD_ORDER, PERIOD_LABELS, truthy, buildIndex, computeAverages, currentPeriod } from "/lib/grades.mjs";
 // Espace parents — lecture seule.
 // Tâches : /api/tasks/list + /api/subjects/list (durées en minutes).
-// Notes  : /api/ed/grades (live ED) + /api/ed/marks (manuel + miroir cron).
+// Notes  : miroir ED synchronisé + /api/ed/marks (notes saisies dans Lumaris).
 import { authedFetch } from "/lib/auth.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -252,11 +252,10 @@ async function loadNotes() {
   const grades = gradesRes.status === "fulfilled" ? gradesRes.value : null;
   const marks = marksRes.status === "fulfilled" ? (marksRes.value?.marks || []) : [];
   if (!grades && marksRes.status === "rejected") throw new Error("notes_unavailable");
-  const live = grades?.ed_session_cold ? gradesFromSnapshot(grades.cached) : grades;
-  const index = buildIndex({grades: live, marks});
-  renderNotes(index, computeAverages(index), currentPeriod(live));
-  if (!grades || grades.ed_session_cold || marksRes.status === "rejected") {
-    $("notesStatus").textContent = !grades || grades?.ed_session_cold
+  const index = buildIndex({grades, marks});
+  renderNotes(index, computeAverages(index), currentPeriod(grades));
+  if (!grades || marksRes.status === "rejected") {
+    $("notesStatus").textContent = !grades
       ? "ÉcoleDirecte indisponible. Seules les notes enregistrées sont affichées."
       : "Les notes saisies manuellement sont indisponibles.";
   }
