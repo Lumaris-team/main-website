@@ -99,6 +99,43 @@ function cancelledCoursesSection(data) {
   </section>`;
 }
 
+function courseDateTime(course) {
+  if (!course) return "Date à confirmer";
+  const date = cancellationDateLabel(course.date);
+  const time = [course.horaireDebut, course.horaireFin].filter(Boolean).map(esc).join("–");
+  return `${esc(date)}${time ? ` · ${time}` : ""}`;
+}
+
+function courseChangeSummary(change) {
+  const before = change?.before;
+  const after = change?.after || change;
+  const fields = new Set(Array.isArray(change?.changedFields) ? change.changedFields : []);
+  const lines = [];
+  if (fields.has("date") || fields.has("horaireDebut") || fields.has("horaireFin")) {
+    lines.push(`<span><b>Horaire</b> ${courseDateTime(before)} <span aria-hidden="true">→</span> ${courseDateTime(after)}</span>`);
+  }
+  if (fields.has("subject")) lines.push(`<span><b>Matière</b> ${esc(before?.subject || "Cours")} <span aria-hidden="true">→</span> ${esc(after?.subject || "Cours")}</span>`);
+  if (fields.has("salle")) lines.push(`<span><b>Salle</b> ${esc(before?.salle || "Non précisée")} <span aria-hidden="true">→</span> ${esc(after?.salle || "Non précisée")}</span>`);
+  if (fields.has("isAnnule")) lines.push(`<span>Le statut du cours a changé.</span>`);
+  if (!lines.length) lines.push(`<span>Modification signalée par ÉcoleDirecte · ${courseDateTime(after)}</span>`);
+  return lines.join("");
+}
+
+function modifiedCoursesSection(data) {
+  if (!Array.isArray(data?.modifiedNext3Months)) return "";
+  const courses = data.modifiedNext3Months;
+  const content = courses.length
+    ? `<ul class="ws-tt-cancellations-list">${courses.map((course) => `<li class="ws-tt-cancellation ws-tt-modification">
+        <div class="ws-tt-cancellation-info"><strong>${esc(course.subject || course.after?.subject || "Cours")}</strong><div class="ws-tt-modification-changes">${courseChangeSummary(course)}</div></div>
+        <span class="ws-tt-modified-badge">Modifié</span>
+      </li>`).join("")}</ul>`
+    : `<p class="ws-tt-cancellations-empty">Aucun cours modifié sur les trois prochains mois.</p>`;
+  return `<section class="ws-tt-cancellations ws-tt-modifications" aria-labelledby="ttModificationsTitle">
+    <div class="ws-tt-cancellations-heading"><div><p class="ws-tt-cancellations-kicker">ÉcoleDirecte · 3 prochains mois</p><h3 id="ttModificationsTitle">Cours modifiés</h3></div><span class="ws-tt-cancellations-count">${courses.length}</span></div>
+    ${content}
+  </section>`;
+}
+
 // ================= Tâches & événements posés sur la grille =================
 // Les lignes tasks/events/repeat_* portent une colonne `slot` :
 //   "HH:MM-HH:MM" créneau précis · "HH:MM" début seul · "morning" |
@@ -465,6 +502,7 @@ export async function renderTimetable() {
           ${weekGrid(data.semaineB, false, 1, new Date(monday.getTime() + 7 * 86400000), dayItems)}
         </section>
         ${cancelledCoursesSection(data)}
+        ${modifiedCoursesSection(data)}
       </div>`;
     bindDayHandlers(view);
     view.querySelectorAll("[data-ed-reconnect]").forEach((b) => b.addEventListener("click", () => openEdReconnect()));

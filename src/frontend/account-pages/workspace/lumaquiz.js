@@ -79,6 +79,34 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
                 <label class="ws-field-check"><input type="checkbox" value="${v}" checked> ${label}</label>`).join("")}
             </div>
           </div>
+          <section class="lq-commentary" aria-labelledby="lqCommentaryTitle">
+            <div class="lq-commentary-head">
+              <div><h3 id="lqCommentaryTitle">Commentaires de Luma</h3>
+                <p class="ws-tools-hint">Choisis où, quand et avec quel ton Luma intervient.</p></div>
+              <label class="lq-commentary-enable"><input id="lqCommentsEnabled" type="checkbox" checked> Activer</label>
+            </div>
+            <div class="lq-commentary-options" id="lqCommentaryOptions">
+              <div class="ws-field"><span class="ws-field-label">Écrans</span>
+                <div class="ws-field-checks">
+                  <label class="ws-field-check"><input id="lqCommentsPlayers" type="checkbox" checked> Joueurs</label>
+                  <label class="ws-field-check"><input id="lqCommentsHost" type="checkbox"> Contrôle de la partie</label>
+                </div>
+              </div>
+              <label class="ws-field"><span class="ws-field-label">Ton</span>
+                <select id="lqCommentStyle">
+                  <option value="normal">Normal et encourageant</option>
+                  <option value="funny" selected>Drôle</option>
+                  <option value="teasing">Taquin, sans méchanceté</option>
+                </select>
+              </label>
+              <div class="ws-field lq-commentary-moments"><span class="ws-field-label">Moments</span>
+                <div class="ws-field-checks">
+                  <label class="ws-field-check"><input id="lqCommentsAfterQuestion" type="checkbox"> Après chaque question</label>
+                  <label class="ws-field-check"><input id="lqCommentsFinal" type="checkbox" checked> Au classement final</label>
+                </div>
+              </div>
+            </div>
+          </section>
           <div class="ws-field" id="lqGraderWrap"><span class="ws-field-label">Correcteur IA (réponses rédigées)</span>
             <select id="lqGrader" aria-label="Fournisseur du correcteur">
               ${GRADER_PROVIDERS.map(([v, label]) => `<option value="${v}">${label}</option>`).join("")}
@@ -133,6 +161,15 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
   formatsEl.addEventListener("change", syncGrader);
   syncGrader();
 
+  const commentsEnabled = root.querySelector("#lqCommentsEnabled");
+  const commentaryOptions = root.querySelector("#lqCommentaryOptions");
+  const syncCommentary = () => {
+    commentaryOptions.querySelectorAll("input, select").forEach((input) => { input.disabled = !commentsEnabled.checked; });
+    commentaryOptions.setAttribute("aria-disabled", String(!commentsEnabled.checked));
+  };
+  commentsEnabled.addEventListener("change", syncCommentary);
+  syncCommentary();
+
   const showResult = (quiz) => {
     const hostUrl = `${lumaquizWorkerBase()}/host?code=${encodeURIComponent(quiz.code)}#key=${encodeURIComponent(quiz.fetch_key)}`;
     const joinUrl = `https://lumaris.fr.eu.org/lumaquiz?code=${encodeURIComponent(quiz.code)}`;
@@ -141,11 +178,11 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
       <div class="lq-result">
         <p class="ws-tools-hint" style="text-align:center">Quiz « ${esc(quiz.title)} » prêt — ${quiz.questions_count} questions (${(quiz.formats || []).join(", ")}).</p>
         <div class="lq-code">${esc(quiz.code)}</div>
-        <p class="ws-tools-hint" style="text-align:center">Partage l’invitation aux joueurs — le lien ouvre directement l’app Lumaris si elle est installée, sinon le site.</p>
+        <p class="ws-tools-hint" style="text-align:center">Partage l’invitation aux joueurs — le lien ouvre directement l’app Lumaris si elle est installée, sinon le site. Tu peux aussi jouer : ouvre l’invitation dans un autre onglet, même si tu gardes l’écran de contrôle ouvert.</p>
         <div class="ws-tools" style="justify-content:center;flex-wrap:wrap">
-          <a class="ws-btn ws-btn-primary" href="${esc(hostUrl)}" target="_blank" rel="noopener">${uiIcon("external", 13)} Ouvrir l'affichage hôte</a>
+          <a class="ws-btn ws-btn-primary" href="${esc(hostUrl)}" target="_blank" rel="noopener">${uiIcon("external", 13)} Ouvrir le contrôle</a>
           <button class="ws-btn ws-btn-primary" type="button" id="lqShare">Partager l'invitation</button>
-          <a class="ws-btn ws-btn-ghost" href="${esc(joinUrl)}" target="_blank" rel="noopener">Rejoindre</a>
+          <a class="ws-btn ws-btn-ghost" href="${esc(joinUrl)}" target="_blank" rel="noopener">Participer comme joueur</a>
           <button class="ws-btn ws-btn-ghost" type="button" id="lqCopy">Copier le lien</button>
         </div>
         <details style="margin-top:10px;text-align:center">
@@ -198,6 +235,18 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
         difficulty: Number(root.querySelector("#lqDifficulty").value) || 3,
         time_per_question: Number(root.querySelector("#lqTime").value) || 20,
         formats,
+        commentary: {
+          enabled: commentsEnabled.checked,
+          style: root.querySelector("#lqCommentStyle").value,
+          screens: {
+            players: root.querySelector("#lqCommentsPlayers").checked,
+            host: root.querySelector("#lqCommentsHost").checked,
+          },
+          moments: {
+            after_question: root.querySelector("#lqCommentsAfterQuestion").checked,
+            final_ranking: root.querySelector("#lqCommentsFinal").checked,
+          },
+        },
       };
       if (scope.startsWith("chapter:")) {
         payload.scope = "chapter";

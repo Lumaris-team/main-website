@@ -1,9 +1,10 @@
-import { loadSettings, saveSettings, applyThemeSettings, saveRemoteSettings, saveRawRemoteSettings, fetchRemoteSettings, fetchRemoteSettingMeta, fetchDefaultSettings, backendSettingsToFrontend } from "/lib/settings.js";
+import { loadSettings, saveSettings, applyThemeSettings, saveRemoteSettings, saveRawRemoteSettings, fetchRemoteSettings, fetchRemoteSettingMeta, fetchDefaultSettings, backendSettingsToFrontend, APPEARANCE_PRESETS } from "/lib/settings.js";
 import { loadIcons } from "/lib/icons.js";
 import { authedFetch, refreshSession, getSessionInfo, logout } from "/lib/auth.js";
 import { initColorPickers } from "./color-picker.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
 import { initTranslationSettings } from "./translation-settings.js";
+import { DEFAULT_DISPLAY_PREFERENCES, loadDisplayPreferences, saveDisplayPreferences } from "./display-preferences.js";
 import { logWarn, errMsg } from "/lib/log.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -25,22 +26,21 @@ const fields = {
   color2: $("#color2"),
   color3: $("#color3"),
   solidColor: $("#solidColor"),
-  orient0: $("#orient0"),
-  orient45: $("#orient45"),
-  orient90: $("#orient90"),
-  orient135: $("#orient135"),
+  orientationButtons: [...document.querySelectorAll(".orientation-btn")],
   bgGradientBtn: $("#bgGradient"),
   bgSolidBtn: $("#bgSolid"),
   settingsPreview: $("#settingsPreview"),
+  appearancePresets: $("#appearancePresets"),
   fontFamily: $("#fontFamily"),
   fontWeight: $("#fontWeight"),
-  boldNormal: $("#boldNormal"),
-  boldBold: $("#boldBold"),
   fontSize: $("#fontSize"),
+  fontSizeRange: $("#fontSizeRange"),
   resetButton: $("#resetSettings"),
 };
 
 function getCurrentSettings() {
+  const typedFontSize = Number(fields.fontSize.value);
+  const rangeFontSize = Number(fields.fontSizeRange?.value || 16);
   return {
     themeMode: fields.themeMode?.value || "dark",
     backgroundType: fields.backgroundType.value,
@@ -51,8 +51,8 @@ function getCurrentSettings() {
     color3: fields.color3.value,
     solidColor: fields.solidColor.value,
     fontFamily: fields.fontFamily.value,
-    fontWeight: fields.fontWeight.value === "bold" ? "700" : "500",
-    fontSize: Number(fields.fontSize.value),
+    fontWeight: fields.fontWeight.value,
+    fontSize: Number.isFinite(typedFontSize) && typedFontSize >= 14 && typedFontSize <= 28 ? typedFontSize : rangeFontSize,
   };
 }
 
@@ -84,11 +84,16 @@ function renderPreview(settings) {
     settings.backgroundType === "solid"
       ? settings.solidColor
       : settings.gradientStyle === "radial"
-      ? `radial-gradient(circle at center, ${settings.color1} 0%, ${settings.color2} 50%, ${settings.color3} 100%)`
-      : `linear-gradient(${settings.gradientOrientation}, ${settings.color1} 0%, ${settings.color2} 50%, ${settings.color3} 100%)`;
+      ? `radial-gradient(circle at center, ${settings.color1} 0%, ${settings.color3} 50%, ${settings.color2} 100%)`
+      : `linear-gradient(${settings.gradientOrientation}, ${settings.color1} 0%, ${settings.color3} 50%, ${settings.color2} 100%)`;
   card.style.color = settings.backgroundType === "solid" ? "#f7fbff" : "#ffffff";
   card.style.fontFamily = settings.fontFamily;
   card.style.fontWeight = settings.fontWeight;
+  card.style.fontSize = `${settings.fontSize}px`;
+  const heading = card.querySelector("h2");
+  const paragraph = card.querySelector("p");
+  if (heading) heading.style.fontSize = `${settings.fontSize * 1.55}px`;
+  if (paragraph) paragraph.style.fontSize = `${settings.fontSize}px`;
 }
 
 function updateThemeButtons() {
@@ -110,8 +115,9 @@ function populateForm(settings) {
   fields.color3.value = settings.color3;
   fields.solidColor.value = settings.solidColor;
   fields.fontFamily.value = settings.fontFamily;
-  fields.fontWeight.value = settings.fontWeight === "700" ? "bold" : "normal";
+  fields.fontWeight.value = settings.fontWeight;
   fields.fontSize.value = settings.fontSize;
+  if (fields.fontSizeRange) fields.fontSizeRange.value = settings.fontSize;
   syncFontSelect();
   syncSolidFieldVisibility();
   renderPreview(settings);
@@ -119,7 +125,7 @@ function populateForm(settings) {
   updateBgToggleButtons();
   updateGradientToggleButtons();
   updateOrientationButtons();
-  updateBoldToggleButtons();
+  updateAppearancePresetButtons(settings);
 }
 
 // Brouillon : chaque changement est visible immédiatement (applyThemeSettings
@@ -148,7 +154,77 @@ function handleFieldChange() {
   const settings = getCurrentSettings();
   applyThemeSettings(settings);
   renderPreview(settings);
+  updateAppearancePresetButtons(settings);
   markDirty();
+}
+
+function appearanceBackground(settings) {
+  if (settings.backgroundType === "solid") return settings.solidColor;
+  if (settings.gradientStyle === "radial") {
+    return `radial-gradient(circle at 30% 25%, ${settings.color1}, ${settings.color3} 55%, ${settings.color2})`;
+  }
+  return `linear-gradient(${settings.gradientOrientation}, ${settings.color1}, ${settings.color3} 52%, ${settings.color2})`;
+}
+
+function settingsMatchPreset(settings, preset) {
+  return Object.entries(preset.settings).every(([key, value]) => String(settings[key]) === String(value));
+}
+
+function updateAppearancePresetButtons(settings = getCurrentSettings()) {
+  fields.appearancePresets?.querySelectorAll("[data-preset]").forEach((button) => {
+    const preset = APPEARANCE_PRESETS.find((item) => item.id === button.dataset.preset);
+    const selected = !!preset && settingsMatchPreset(settings, preset);
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+}
+
+function renderAppearancePresets() {
+  if (!fields.appearancePresets) return;
+  const buttons = APPEARANCE_PRESETS.map((preset) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "appearance-preset";
+    button.dataset.preset = preset.id;
+    button.setAttribute("aria-pressed", "false");
+
+    const swatch = document.createElement("span");
+    swatch.className = "appearance-preset-swatch";
+    swatch.style.background = appearanceBackground(preset.settings);
+    const colors = [preset.settings.color1, preset.settings.color3, preset.settings.color2];
+    const palette = document.createElement("span");
+    palette.className = "appearance-preset-palette";
+    palette.setAttribute("aria-hidden", "true");
+    colors.forEach((color) => {
+      const dot = document.createElement("i");
+      dot.style.backgroundColor = color;
+      palette.append(dot);
+    });
+    swatch.append(palette);
+
+    const name = document.createElement("strong");
+    name.textContent = preset.name;
+    const description = document.createElement("span");
+    description.className = "appearance-preset-description";
+    description.textContent = preset.description;
+    const sample = document.createElement("span");
+    sample.className = "appearance-preset-sample";
+    sample.textContent = "Aa";
+    sample.style.fontFamily = preset.settings.fontFamily;
+    sample.style.fontWeight = preset.settings.fontWeight;
+    sample.style.fontSize = `${preset.settings.fontSize}px`;
+    button.append(swatch, name, description, sample);
+    button.addEventListener("click", () => {
+      populateForm({ ...preset.settings });
+      const settings = getCurrentSettings();
+      applyThemeSettings(settings);
+      renderPreview(settings);
+      markDirty();
+    });
+    return button;
+  });
+  fields.appearancePresets.replaceChildren(...buttons);
+  updateAppearancePresetButtons();
 }
 
 async function persistSettings(settings, { silent = false } = {}) {
@@ -279,14 +355,6 @@ function updateBgToggleButtons() {
   fields.bgSolidBtn.setAttribute("aria-pressed", String(val === "solid"));
 }
 
-function updateBoldToggleButtons() {
-  const val = fields.fontWeight.value;
-  fields.boldNormal.classList.toggle("active", val === "normal");
-  fields.boldBold.classList.toggle("active", val === "bold");
-  fields.boldNormal.setAttribute("aria-pressed", String(val === "normal"));
-  fields.boldBold.setAttribute("aria-pressed", String(val === "bold"));
-}
-
 function updateGradientToggleButtons() {
   const val = fields.gradientStyle.value;
   fields.gradientLinearBtn.classList.toggle("active", val === "linear");
@@ -297,7 +365,7 @@ function updateGradientToggleButtons() {
 
 function updateOrientationButtons() {
   const val = fields.gradientOrientation?.value || "";
-  [fields.orient0, fields.orient45, fields.orient90, fields.orient135].forEach((btn) => {
+  fields.orientationButtons.forEach((btn) => {
     if (!btn) return;
     btn.classList.toggle("active", btn.dataset.value === val);
     btn.setAttribute("aria-pressed", String(btn.dataset.value === val));
@@ -387,14 +455,6 @@ function wireThemeEvents() {
     fields.backgroundType.value = "solid";
     updateBgToggleButtons(); syncSolidFieldVisibility(); handleFieldChange();
   });
-  fields.boldNormal?.addEventListener("click", () => {
-    fields.fontWeight.value = "normal";
-    updateBoldToggleButtons(); handleFieldChange();
-  });
-  fields.boldBold?.addEventListener("click", () => {
-    fields.fontWeight.value = "bold";
-    updateBoldToggleButtons(); handleFieldChange();
-  });
   fields.gradientLinearBtn?.addEventListener("click", () => {
     fields.gradientStyle.value = "linear";
     updateGradientToggleButtons(); syncGradientStyleVisibility(); handleFieldChange();
@@ -403,7 +463,7 @@ function wireThemeEvents() {
     fields.gradientStyle.value = "radial";
     updateGradientToggleButtons(); syncGradientStyleVisibility(); handleFieldChange();
   });
-  [fields.orient0, fields.orient45, fields.orient90, fields.orient135].forEach((btn) => {
+  fields.orientationButtons.forEach((btn) => {
     btn?.addEventListener("click", () => {
       fields.gradientOrientation.value = btn.dataset.value;
       updateOrientationButtons(); handleFieldChange();
@@ -411,8 +471,23 @@ function wireThemeEvents() {
   });
 
   fields.fontSize?.addEventListener("input", () => {
-    const value = parseFloat(fields.fontSize.value);
-    if (!isNaN(value)) fields.fontSize.value = Math.round(value * 2) / 2;
+    const raw = fields.fontSize.value.trim();
+    if (!raw) return;
+    const value = Number(raw);
+    if (Number.isFinite(value) && value >= 14 && value <= 28) {
+      if (fields.fontSizeRange) fields.fontSizeRange.value = String(value);
+      handleFieldChange();
+    }
+  });
+  fields.fontSize?.addEventListener("change", () => {
+    const value = Number(fields.fontSize.value);
+    const normalized = Number.isFinite(value) ? Math.min(28, Math.max(14, Math.round(value * 2) / 2)) : Number(fields.fontSizeRange?.value || 16);
+    fields.fontSize.value = String(normalized);
+    if (fields.fontSizeRange) fields.fontSizeRange.value = String(normalized);
+    handleFieldChange();
+  });
+  fields.fontSizeRange?.addEventListener("input", () => {
+    fields.fontSize.value = fields.fontSizeRange.value;
     handleFieldChange();
   });
 
@@ -524,13 +599,24 @@ function renderStats(stats) {
 
   const providers = stats?.ai?.providers || {};
   const labels = {workers_ai:"Workers AI", gemini:"Gemini", groq:"Groq", openrouter:"OpenRouter", openai:"OpenAI", anthropic:"Claude"};
-  $("#aiUsage").textContent = ai.used == null ? "Statistiques indisponibles" : ai.used.toLocaleString("fr-FR")+" tokens aujourd’hui";
+  $("#aiUsage").textContent = ai.used == null ? "Statistiques indisponibles" : ai.used.toLocaleString("fr-FR")+" tokens aujourd’hui"+
+    (ai.resetsAt ? ` · réinitialisation ${new Date(ai.resetsAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}` : "");
   $("#aiProviderUsage").replaceChildren(...Object.entries(providers).map(([key, data]) => {
     const row = document.createElement("span");
     const share = ai.used ? Math.round(data.used / ai.used * 100) : 0;
     row.textContent = (labels[key] || key)+" · "+data.used.toLocaleString("fr-FR")+" tokens ("+share+" %)";
     return row;
-  }));
+  }), ...((stats?.ai?.directUsage || []).map((usage) => {
+    const config = (stats?.ai?.providerConfiguration || []).find((item) => item.provider === usage.provider);
+    const row = document.createElement("span");
+    row.className = "ai-usage-detail";
+    row.textContent = `${config?.name || usage.provider} · ${usage.requests.toLocaleString("fr-FR")} appels · ${(usage.totalTokens || 0).toLocaleString("fr-FR")} tokens comptés en D1`;
+    return row;
+  })), ...((stats?.ai?.providerConfiguration || []).map((config) => {
+    const row = document.createElement("small");
+    row.textContent = `${config.name} · ${config.cloudflareGateway && config.gatewayRoute ? `AI Gateway ${config.gatewayRoute}` : "endpoint direct"} · ${config.quotaUrl ? "lecture de quota configurée" : "quota sur les réponses"}`;
+    return row;
+  })));
 
   // D1 databases (tasks & co) — per-table breakdown with individual %
   const d1Bytes = d1.totalBytes || 0;
@@ -612,6 +698,53 @@ function wireSession() {
   });
 
   $("#sessionLogout")?.addEventListener("click", () => logout({ redirectTo: "/sign-in" }));
+}
+
+function wireDisplayPreferences() {
+  const controls = {
+    density: $("#prefCompact"),
+    reduceMotion: $("#prefReduceMotion"),
+    notesLayout: $("#prefNotesLayout"),
+    notesSort: $("#prefNotesSort"),
+    homeworkGrouping: $("#prefHomeworkGrouping"),
+  };
+  if (!controls.density || !controls.reduceMotion || !controls.notesLayout ||
+      !controls.notesSort || !controls.homeworkGrouping) return;
+  const status = $("#displayPrefsStatus");
+  let current = { ...DEFAULT_DISPLAY_PREFERENCES };
+  let timer = 0;
+  Object.values(controls).forEach((control) => { control.disabled = true; });
+  loadDisplayPreferences().then((prefs) => {
+    current = { ...prefs };
+    controls.density.checked = prefs.density === "compact";
+    controls.reduceMotion.checked = prefs.reduceMotion;
+    controls.notesLayout.value = prefs.notesLayout;
+    controls.notesSort.value = prefs.notesSort;
+    controls.homeworkGrouping.value = prefs.homeworkGrouping;
+  }).finally(() => Object.values(controls).forEach((control) => { control.disabled = false; }));
+
+  const save = () => {
+    current = {
+      density: controls.density.checked ? "compact" : "comfortable",
+      reduceMotion: controls.reduceMotion.checked,
+      notesLayout: controls.notesLayout.value,
+      notesSort: controls.notesSort.value,
+      homeworkGrouping: controls.homeworkGrouping.value,
+    };
+    if (status) status.textContent = "Enregistrement…";
+    clearTimeout(timer);
+    timer = window.setTimeout(async () => {
+      try {
+        await saveDisplayPreferences(current);
+        if (status) status.textContent = "Préférences synchronisées avec Lumaris.";
+      } catch (error) {
+        if (status) status.textContent = `Synchronisation impossible : ${error.message}`;
+      }
+    }, 180);
+  };
+  Object.values(controls).forEach((control) => {
+    control.addEventListener(control.type === "checkbox" ? "change" : "change", save);
+  });
 }
 
 // ================= Backup / restore =================
@@ -803,26 +936,164 @@ function wireSidebar() {
   const sections = [...document.querySelectorAll(".settings-theme")];
   if (!links.length || !sections.length) return;
 
-  const setActive = (id) => {
+  const sectionById = new Map(sections.map((section) => [section.id, section]));
+  const setActive = (id, { updateHash = true, subpart = null } = {}) => {
+    const section = sectionById.get(id);
+    if (!section) return;
     links.forEach((link) => {
       const active = link.dataset.target === id;
       link.dataset.active = String(active);
       if (active) link.setAttribute("aria-current", "location");
       else link.removeAttribute("aria-current");
     });
+    sections.forEach((item) => {
+      const active = item === section;
+      item.hidden = !active;
+      item.dataset.current = String(active);
+    });
+    links.forEach((link) => {
+      const menu = link.parentElement?.querySelector(".settings-subnav");
+      menu?.querySelectorAll("[data-subtarget]").forEach((item) => {
+        const active = activeSectionPart(section) === item.dataset.subtarget;
+        item.dataset.active = String(active);
+        if (active) item.setAttribute("aria-current", "location");
+        else item.removeAttribute("aria-current");
+      });
+    });
+    if (updateHash) history.replaceState(null, "", `#${subpart || id}`);
   };
 
   links.forEach((link) => {
-    link.addEventListener("click", () => setActive(link.dataset.target));
+    const section = sectionById.get(link.dataset.target);
+    if (!section) return;
+    const entry = document.createElement("div");
+    entry.className = "settings-nav-entry";
+    link.before(entry);
+    entry.append(link);
+
+    const parts = [...section.querySelectorAll(".settings-subpart")];
+    if (parts.length) {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "settings-subnav-toggle";
+      toggle.setAttribute("aria-label", `Afficher les sous-parties de ${link.textContent.trim()}`);
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.innerHTML = '<span aria-hidden="true">⌄</span>';
+      const menu = document.createElement("div");
+      menu.className = "settings-subnav";
+      menu.setAttribute("role", "menu");
+      parts.forEach((part) => {
+        if (!part.id) part.id = `${section.id}-${part.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+        const item = document.createElement("a");
+        item.href = `#${part.id}`;
+        item.className = "settings-subnav-item";
+        item.dataset.subtarget = part.id;
+        item.setAttribute("role", "menuitem");
+        item.textContent = part.textContent.trim();
+        item.addEventListener("click", (event) => {
+          event.preventDefault();
+          menu.hidden = true;
+          toggle.setAttribute("aria-expanded", "false");
+          setActive(section.id, { subpart: part.id });
+          requestAnimationFrame(() => part.scrollIntoView({ block: "start", behavior: "smooth" }));
+        });
+        menu.append(item);
+      });
+      entry.append(toggle, menu);
+      const openMenu = () => {
+        const open = menu.hidden;
+        document.querySelectorAll(".settings-subnav").forEach((other) => { other.hidden = true; });
+        document.querySelectorAll(".settings-subnav-toggle").forEach((other) => other.setAttribute("aria-expanded", "false"));
+        menu.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+      };
+      let suppressNextClick = false;
+      toggle.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (suppressNextClick) {
+          suppressNextClick = false;
+          event.preventDefault();
+          return;
+        }
+        openMenu();
+      });
+      let holdTimer = 0;
+      toggle.addEventListener("pointerdown", (event) => {
+        if (event.pointerType !== "touch") return;
+        holdTimer = window.setTimeout(() => {
+          suppressNextClick = true;
+          openMenu();
+        }, 420);
+      }, { passive: true });
+      ["pointerup", "pointercancel", "pointermove", "pointerleave"].forEach((type) => {
+        toggle.addEventListener(type, () => {
+          clearTimeout(holdTimer);
+          if (type === "pointerup" && suppressNextClick) window.setTimeout(() => { suppressNextClick = false; }, 500);
+        }, { passive: true });
+      });
+      toggle.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          if (menu.hidden) openMenu();
+          menu.querySelector("[role=menuitem]")?.focus();
+        }
+      });
+      menu.addEventListener("keydown", (event) => {
+        const items = [...menu.querySelectorAll("[role=menuitem]")];
+        const index = items.indexOf(document.activeElement);
+        if (event.key === "Escape") {
+          menu.hidden = true;
+          toggle.setAttribute("aria-expanded", "false");
+          toggle.focus();
+        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          const next = (index + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+          items[next]?.focus();
+        }
+      });
+    }
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      setActive(link.dataset.target);
+      section.scrollTop = 0;
+    });
   });
 
-  const spy = new IntersectionObserver((entries) => {
-    const visible = entries
-      .filter((entry) => entry.isIntersecting)
-      .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-    if (visible[0]) setActive(visible[0].target.id);
-  }, { rootMargin: "-30% 0px -60% 0px" });
-  sections.forEach((s) => spy.observe(s));
+  function activeSectionPart(section) {
+    const parts = [...section.querySelectorAll(".settings-subpart")];
+    if (!parts.length) return "";
+    const threshold = section.getBoundingClientRect().top + 140;
+    return [...parts].filter((part) => part.getBoundingClientRect().top <= threshold).at(-1)?.id || parts[0].id;
+  }
+
+  sections.forEach((section) => {
+    section.addEventListener("scroll", () => {
+      const current = activeSectionPart(section);
+      const link = links.find((item) => item.dataset.target === section.id);
+      const menu = link?.parentElement?.querySelector(".settings-subnav");
+      menu?.querySelectorAll("[data-subtarget]").forEach((item) => {
+        const active = item.dataset.subtarget === current;
+        item.dataset.active = String(active);
+        if (active) item.setAttribute("aria-current", "location");
+        else item.removeAttribute("aria-current");
+      });
+    }, { passive: true });
+  });
+
+  const hashTarget = decodeURIComponent(location.hash.slice(1));
+  const hashPart = document.getElementById(hashTarget);
+  const initialSection = hashPart?.closest(".settings-theme")?.id || hashTarget;
+  const selected = sectionById.has(initialSection) ? initialSection : links[0].dataset.target;
+  setActive(selected, { updateHash: false });
+  if (hashPart?.classList.contains("settings-subpart")) {
+    requestAnimationFrame(() => hashPart.scrollIntoView({ block: "start" }));
+  }
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".settings-nav-entry")) {
+      document.querySelectorAll(".settings-subnav").forEach((menu) => { menu.hidden = true; });
+      document.querySelectorAll(".settings-subnav-toggle").forEach((toggle) => toggle.setAttribute("aria-expanded", "false"));
+    }
+  });
 }
 
 // ================= Init =================
@@ -838,15 +1109,18 @@ async function initSettingsPage() {
   savedSettings = { ...settings };
   populateForm(settings);
   renderPreview(settings);
+  renderAppearancePresets();
   wireThemeEvents();
   wireFontSelect();
   initColorPickers();
   wireSession();
+  wireDisplayPreferences();
   wirePrivacy();
   wireBackup();
   wireCredentials();
   import("./ed-settings.js").then(m => m.initEdSettings()).catch(e => logWarn("settings.ed.load_failed", { error: errMsg(e) }));
   import("./ai-prefs.js").then(m => m.initAiPrefs()).catch(e => logWarn("settings.ai_prefs.load_failed", { error: errMsg(e) }));
+  import("./ai-providers.js").then(m => m.initAIProviders()).catch(e => logWarn("settings.ai_providers.load_failed", { error: errMsg(e) }));
   import("./security-prefs.js").then(m => m.initSecurityPrefs()).catch(e => logWarn("settings.security_prefs.load_failed", { error: errMsg(e) }));
   wireSidebar();
   loadIcons("[data-icon]").catch(() => undefined);

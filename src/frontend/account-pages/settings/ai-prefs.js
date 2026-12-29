@@ -1,4 +1,4 @@
-import { providerNames, loadCatalog, showQuota } from "/lib/ai-models.js";
+import { providerNames, loadCatalog, loadProviderDirectory, showQuota } from "/lib/ai-models.js";
 // Préférences IA — ordre des providers par contexte.
 // Chaque contexte (lesson / revision / exercise / assistant) stocke un plan
 // ordonné dans workspace_prefs « ai.<contexte> » :
@@ -18,12 +18,13 @@ const CONTEXTS = [
   { key: "luma_guard", label: "Luma · vérification des actions", hint: "Modèle indépendant qui contrôle chaque modification avant confirmation" },
 ];
 
-const PROVIDERS = Object.keys(providerNames);
-const PROVIDER_LABELS = providerNames;
+let PROVIDERS = Object.keys(providerNames);
+const PROVIDER_LABELS = { ...providerNames };
 
 const state = {
   errors: {},
   catalogs: {},            // provider → modèles live (tableau vide si indisponible)
+  directory: [],
   plans: {},               // contexte → plan de travail (providers[]), null = défauts
   customized: new Set(),   // contextes ayant un plan enregistré
   status: {},              // contexte → { text, error }
@@ -40,6 +41,12 @@ let initialized = false;
 
 const label = (provider) => PROVIDER_LABELS[provider] || provider;
 const modelsOf = (provider) => state.catalogs[provider] ?? [];
+
+async function loadProviders() {
+  state.directory = await loadProviderDirectory();
+  PROVIDERS = state.directory.map((provider) => provider.provider_id);
+  for (const provider of state.directory) PROVIDER_LABELS[provider.provider_id] = provider.name || provider.provider_id;
+}
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -217,9 +224,11 @@ function buildRow(entry, index, plan, busy) {
 
   const tools = el("div", "aip-tools");
   const name = label(entry.provider);
+  const unusedModels = models.filter((model) => !plan.some((other, otherIndex) => otherIndex !== index && other.provider === entry.provider && other.model === model.id));
   tools.append(
     iconButton({ action: "move", dir: "-1", title: `Monter ${name}`, icon: "chevron-up", disabled: busy || index === 0 }),
     iconButton({ action: "move", dir: "1", title: `Descendre ${name}`, icon: "chevron-down", disabled: busy || index === plan.length - 1 }),
+    iconButton({ action: "duplicate", title: `Ajouter ${name} avec un autre modèle`, icon: "copy", disabled: busy || models.length < 2 || !unusedModels.some((model) => model.id !== entry.model) }),
     iconButton({ action: "remove", title: `Retirer ${name}`, icon: "x", danger: true, disabled: busy }),
   );
 
@@ -249,11 +258,13 @@ function buildCard(ctx) {
 
   const add = el("div", "aip-add");
   for (const p of PROVIDERS) {
-    if (plan.some((e) => e.provider === p) || !modelsOf(p).length) continue;
-    const btn = el("button", "button secondary aip-add-btn", `+ ${label(p)}`);
+    const available = modelsOf(p).filter((model) => !plan.some((entry) => entry.provider === p && entry.model === model.id));
+    if (!available.length) continue;
+    const btn = el("button", "button secondary aip-add-btn", `+ ${label(p)} · ${available[0].label || available[0].id}`);
     btn.type = "button";
     btn.dataset.action = "add";
     btn.dataset.provider = p;
+    btn.dataset.model = available[0].id;
     btn.disabled = busy;
     add.append(btn);
   }
@@ -589,10 +600,20 @@ function onClick(event) {
       break;
     case "add": {
       const provider = btn.dataset.provider;
-      const first = modelsOf(provider)[0];
-      if (!first) return;
-      planOf(ctxKey).push({ provider, model: first.id, use_search: false, halt_on_error: false, enabled: true });
+      const selected = btn.dataset.model;
+      if (!selected || planOf(ctxKey).some((entry) => entry.provider === provider && entry.model === selected)) return;
+      planOf(ctxKey).push({ provider, model: selected, use_search: false, halt_on_error: false, enabled: true });
       refocus(ctxKey, `[data-action="add"][data-provider="${provider}"]`);
+      break;
+    }
+    case "duplicate": {
+      const original = planOf(ctxKey)[index];
+      if (!original) return;
+      const model = modelsOf(original.provider).find((candidate) => candidate.id !== original.model &&
+        !planOf(ctxKey).some((entry) => entry.provider === original.provider && entry.model === candidate.id));
+      if (!model) return;
+      planOf(ctxKey).splice(index + 1, 0, { ...original, model: model.id });
+      refocus(ctxKey, `[data-action="duplicate"]`);
       break;
     }
     case "save":
@@ -643,6 +664,7 @@ export async function initAiPrefs() {
   }
   root.replaceChildren(el("p", "state-msg", "Chargement des modèles…"));
   try {
+    await loadProviders();
     await loadCatalogs();
     await loadPlans();
     renderAll();

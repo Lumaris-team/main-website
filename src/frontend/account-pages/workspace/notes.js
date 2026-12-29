@@ -3,6 +3,7 @@ import { authedFetch } from "/lib/auth.js";
 import { apiEd } from "./timetable.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
 import { logError, errMsg } from "/lib/log.js";
+import { readCachedDisplayPreferences } from "/account-pages/settings/display-preferences.js";
 
 // ================= Notes (ÉcoleDirecte + saisie manuelle) =================
 // All grades live in two places: the synchronized ED feed (/api/ed/grades, filtered
@@ -155,8 +156,11 @@ function noteRowHTML(n, matiere) {
     </div>`;
 }
 
-function matiereCardHTML(matiere, info, notes) {
-  const sorted = [...notes].sort((a, b) => String(b.date || b.dateSaisie || "").localeCompare(String(a.date || a.dateSaisie || "")));
+function matiereCardHTML(matiere, info, notes, sortMode = "gradeDate") {
+  const dateOf = (note) => sortMode === "addedAt"
+    ? String(note.dateSaisie || note.date || "")
+    : String(note.date || note.dateSaisie || "");
+  const sorted = [...notes].sort((a, b) => dateOf(b).localeCompare(dateOf(a)));
   return `
     <section class="ws-note-subject">
       <header class="ws-note-subject-head">
@@ -204,6 +208,7 @@ export async function renderNotes(query = "") {
     const scheme = periodScheme(data);
     const periods = visiblePeriods(scheme);
     const period = currentPeriod(data?.grades);
+    const displayPreferences = readCachedDisplayPreferences();
 
     // Period summary cards — only the school's actual scheme (trimestres
     // ou semestres), current period highlighted.
@@ -228,7 +233,7 @@ export async function renderNotes(query = "") {
       return `
         <section class="ws-note-period-section" id="notes-${p}">
           <h3 class="ws-note-period-title">${PERIOD_LABELS[p]} <span>${averages[p].notes} note${averages[p].notes > 1 ? "s" : ""}</span></h3>
-          <div class="ws-note-subjects">${matieres.map(([m, ns]) => matiereCardHTML(m, averages[p].matieres[m], ns)).join("")}</div>
+          <div class="ws-note-subjects">${matieres.map(([m, ns]) => matiereCardHTML(m, averages[p].matieres[m], ns, displayPreferences.notesSort)).join("")}</div>
         </section>`;
     }).join("");
 
@@ -242,7 +247,7 @@ export async function renderNotes(query = "") {
     ].join("");
 
     view.innerHTML = `
-      <div class="ws-notes">
+      <div class="ws-notes" data-note-layout="${displayPreferences.notesLayout}">
         <div class="ws-notes-head">
           <div class="ws-note-periods">${cards || `<span class="ws-note-empty-hint">Aucune note pour l'instant</span>`}</div>
           <div class="ws-notes-actions">
@@ -265,6 +270,11 @@ export async function renderNotes(query = "") {
     loading = false;
   }
 }
+
+window.addEventListener("lumaris:display-preferences", () => {
+  const view = document.getElementById("notesView");
+  if (view && !view.hidden) renderNotes().catch(() => undefined);
+});
 
 // renderStats() in script.js runs before the notes cache is populated, so the
 // stats bar is refreshed here once data arrives.

@@ -10,7 +10,9 @@ const state = {
   palette: "aurora", mode: "voice", recognition: null, recorder: null, stream: null, chunks: [],
   ignoreEnd: false, pending: null, busy: false, historyLoaded: false, voiceSession: false,
   voiceDraft: "", voiceSubmitted: false, voiceTranscribing: false, silenceTimer: 0, meterFrame: 0, audioContext: null,
-  analyser: null, lastVoiceAt: 0,
+  analyser: null, lastVoiceAt: 0, listenOnly: false, lockedDraft: "",
+  muted: localStorage.getItem("lumaris_luma_voice_muted") === "true", controller: null,
+  responseActive: false, responseSpeechDone: false, speechEpoch: 0, captureStarting: false, captureEpoch: 0,
 };
 
 async function api(path, options = {}) {
@@ -22,22 +24,59 @@ async function api(path, options = {}) {
 }
 function setPhase(value, label) { galaxy.setPhase(value); $("#luma-phase").textContent = label; }
 function setVoiceLevel(level) { galaxy.setVoiceLevel(level); }
-function cancelSpeech() { if ("speechSynthesis" in window) speechSynthesis.cancel(); }
-function speechIsActive() { return "speechSynthesis" in window && speechSynthesis.speaking; }
-function speak(text, enabled = state.mode === "voice") {
-  if (!enabled || !text || !("speechSynthesis" in window)) return;
+function renderVoiceControls() {
+  const lock = $("#lock-toggle"), mute = $("#mute-toggle");
+  lock.setAttribute("aria-pressed", String(state.listenOnly));
+  lock.setAttribute("aria-label", state.listenOnly ? "Désactiver l’écoute seule" : "Activer l’écoute seule");
+  lock.title = state.listenOnly ? "Désactiver l’écoute seule" : "Écoute seule";
+  mute.setAttribute("aria-pressed", String(state.muted));
+  mute.setAttribute("aria-label", state.muted ? "Rétablir la voix de Luma" : "Couper la voix de Luma");
+  mute.title = state.muted ? "Rétablir la voix" : "Couper la voix";
+  app.dataset.listenOnly = String(state.listenOnly);
+  const preview = $("#luma-listen-preview");
+  const text = [state.lockedDraft, state.voiceDraft].filter(Boolean).join(" ").trim();
+  preview.hidden = !state.listenOnly || !text;
+  preview.textContent = text;
+  if (state.listenOnly) setPhase("listening", "ÉCOUTE SEULE · JE GARDE LE SILENCE");
+}
+function finishVoiceResponse() {
+  state.responseSpeechDone = true;
+  if (state.busy) return;
+  state.responseActive = false;
+  if (state.mode === "voice" && state.voiceSession) beginVoiceCapture().catch(showError);
+  else setPhase("ready", "PRÊTE QUAND TU VEUX");
+}
+function waitForSpeechQueue(epoch) {
+  if (epoch !== state.speechEpoch) return;
+  if (speechSynthesis.speaking || speechSynthesis.pending) {
+    setTimeout(() => waitForSpeechQueue(epoch), 40);
+    return;
+  }
+  finishVoiceResponse();
+}
+function cancelSpeech(finishResponse = true) {
+  state.speechEpoch++;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (finishResponse && state.responseActive) finishVoiceResponse();
+}
+function speechIsActive() { return "speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending); }
+function speak(text, enabled = state.mode === "voice", { final = false } = {}) {
+  if (!enabled || !text || state.muted || state.listenOnly || !("speechSynthesis" in window)) {
+    if (final) finishVoiceResponse();
+    return false;
+  }
   const utterance = new SpeechSynthesisUtterance(text);
   const french = speechSynthesis.getVoices().filter(voice => /^fr(?:-|_)/i.test(voice.lang));
   utterance.voice = french.find(voice => /female|am[eé]lie|julie|audrey|marie|samantha|denise|hortense|elo[iï]se|sophie|h[eé]l[eè]ne|catherine|claire|c[eé]line|virginie/i.test(voice.name)) || french.find(voice => /fr-FR/i.test(voice.lang)) || french[0] || null;
   utterance.lang = "fr-FR"; utterance.rate = 0.96; utterance.pitch = 1.08;
   utterance.onstart = () => setPhase("speaking", "JE TE RÉPONDS");
-  utterance.onend = () => {
-    if (speechSynthesis.speaking) return;
-    if (state.voiceSession && state.mode === "voice" && !state.busy) {
-      beginVoiceCapture().catch(showError);
-    } else setPhase("ready", "PRÊTE QUAND TU VEUX");
-  };
+  if (final) {
+    const epoch = state.speechEpoch;
+    utterance.onend = () => waitForSpeechQueue(epoch);
+    utterance.onerror = () => waitForSpeechQueue(epoch);
+  }
   speechSynthesis.speak(utterance);
+  return true;
 }
 function appendMessage(role, text) {
   const message = document.createElement("div"); message.className = `luma-message ${role}`; message.textContent = text;
@@ -63,7 +102,13 @@ function setMode(mode) {
   $("#chat-form").hidden = !isChat; $("#talk-button").hidden = isChat;
   $("#mode-toggle").setAttribute("aria-pressed", String(isChat));
   $("#mode-label").textContent = isChat ? "Revenir à la voix" : "Passer en chat";
-  if (isChat) { stopVoice(false); cancelSpeech(); setPhase("ready", "MODE CHAT"); $("#chat-input").focus(); }
+  if (isChat) {
+    const heard = [state.lockedDraft, state.voiceDraft].filter(Boolean).join(" ").trim();
+    if (heard) $("#chat-input").value = heard;
+    state.listenOnly = false; state.lockedDraft = ""; state.responseActive = false;
+    state.controller?.abort(); state.controller = null;
+    stopVoice(false); cancelSpeech(false); renderVoiceControls(); setPhase("ready", "MODE CHAT"); $("#chat-input").focus();
+  } else renderVoiceControls();
 }
 function updateVoiceButton(label, accessibleLabel) {
   $("#talk-label").textContent = label;
@@ -108,18 +153,38 @@ function startVoiceMeter(stream, recorder = null) {
   meter();
 }
 function noSpeechNotice() {
+  if (state.listenOnly) {
+    state.voiceDraft = ""; state.voiceSubmitted = false;
+    updateVoiceButton("Je t’écoute", "Écoute seule, Luma ne répond pas");
+    renderVoiceControls();
+    if (state.voiceSession) setTimeout(() => beginVoiceCapture().catch(showError), 0);
+    return;
+  }
   stopVoice(false); state.voiceSubmitted = true;
   setPhase("ready", "JE N’AI RIEN ENTENDU");
   $("#luma-reply").textContent = "Je ne t’ai pas entendue. Recommence quand tu veux.";
 }
 function stopVoice(submit = false) {
   if (submit) { finishVoiceNow(); return; }
+  state.captureEpoch++; state.captureStarting = false;
   state.voiceSession = false; state.ignoreEnd = true; clearSilenceTimer();
   if (state.recognition) { try { state.recognition.abort?.(); } catch { try { state.recognition.stop(); } catch {} } state.recognition = null; }
   if (state.recorder?.state === "recording") { try { state.recorder.stop(); } catch {} }
   state.recorder = null; state.chunks = []; stopVoiceMeter();
   $("#talk-button").classList.remove("is-listening");
   updateVoiceButton("Parler à Luma", "Parler à Luma");
+}
+function pauseVoiceInput() {
+  if (state.listenOnly && state.voiceDraft.trim()) {
+    state.lockedDraft = [state.lockedDraft, state.voiceDraft.trim()].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  }
+  state.captureEpoch++; state.captureStarting = false;
+  state.voiceSubmitted = true; clearSilenceTimer();
+  const recognition = state.recognition; state.recognition = null;
+  if (recognition) { try { recognition.abort?.(); } catch { try { recognition.stop(); } catch {} } }
+  if (state.recorder?.state === "recording") { state.ignoreEnd = true; try { state.recorder.stop(); } catch {} }
+  state.recorder = null; state.chunks = []; state.voiceDraft = "";
+  stopVoiceMeter(); $("#talk-button").classList.remove("is-listening");
 }
 function finishVoiceNow() {
   if (state.recorder?.state === "recording") { clearSilenceTimer(); state.recorder.stop(); updateVoiceButton("Transcription…", "Transcription en cours"); return; }
@@ -135,6 +200,14 @@ function submitRecognizedVoice(text) {
   const recognition = state.recognition; state.recognition = null;
   if (recognition) { try { recognition.abort?.(); } catch { try { recognition.stop(); } catch {} } }
   stopVoiceMeter(); $("#talk-button").classList.remove("is-listening");
+  if (state.listenOnly) {
+    state.lockedDraft = [state.lockedDraft, clean].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+    state.voiceDraft = ""; state.voiceSubmitted = false; state.voiceSession = true;
+    updateVoiceButton("Je t’écoute", "Écoute seule, Luma ne répond pas");
+    renderVoiceControls();
+    setTimeout(() => beginVoiceCapture().catch(showError), 0);
+    return;
+  }
   updateVoiceButton("Luma réfléchit…", "Luma réfléchit");
   send(clean, true);
 }
@@ -160,14 +233,25 @@ async function transcribeRecorder(blob) {
       body: JSON.stringify({ audio, mime: blob.type || "audio/webm", lang: "fr" }),
     });
     const text = String(result.text || "").trim();
-    if (text) { state.voiceSubmitted = true; await send(text, true); }
+    if (text) {
+      if (state.listenOnly) submitRecognizedVoice(text);
+      else if (!state.voiceSubmitted) { state.voiceSubmitted = true; await send(text, true); }
+    }
     else noSpeechNotice();
   } catch (error) { state.voiceSession = false; showError(error); }
-  finally { state.voiceTranscribing = false; if (!state.busy) $("#talk-button").disabled = false; }
+  finally {
+    state.voiceTranscribing = false;
+    if (!state.busy) $("#talk-button").disabled = false;
+    if (state.listenOnly && state.voiceSession) beginVoiceCapture().catch(showError);
+  }
 }
-async function startWhisperCapture() {
+async function startWhisperCapture(epoch) {
   if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) throw new Error("Autorise le micro pour parler à Luma.");
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  if (epoch !== state.captureEpoch || state.mode !== "voice" || state.busy || state.responseActive) {
+    stream.getTracks().forEach(track => track.stop());
+    return false;
+  }
   state.stream = stream; state.chunks = [];
   const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find(value => MediaRecorder.isTypeSupported?.(value));
   const recorder = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined);
@@ -183,22 +267,30 @@ async function startWhisperCapture() {
   };
   startVoiceMeter(stream, recorder);
   recorder.start(250);
+  return true;
 }
 async function beginVoiceCapture() {
-  if (state.mode !== "voice" || state.busy || state.voiceTranscribing || state.recognition || state.recorder?.state === "recording") return;
+  if (state.mode !== "voice" || state.busy || state.responseActive || speechIsActive() || state.voiceTranscribing || state.captureStarting || state.recognition || state.recorder?.state === "recording") return;
+  const epoch = ++state.captureEpoch;
+  state.captureStarting = true;
   state.voiceSession = true; state.voiceDraft = ""; state.voiceSubmitted = false; state.ignoreEnd = false;
-  cancelSpeech();
+  cancelSpeech(false);
   const Ctor = recognitionConstructor();
   if (Ctor) {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("Autorise le micro pour parler à Luma.");
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      if (epoch !== state.captureEpoch || state.mode !== "voice" || state.busy || state.responseActive) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       state.stream = stream; startVoiceMeter(stream);
       const recognition = new Ctor(); state.recognition = recognition;
       recognition.lang = "fr-FR"; recognition.interimResults = true; recognition.continuous = true; recognition.maxAlternatives = 3;
       recognition.onstart = () => {
         $("#talk-button").classList.add("is-listening"); updateVoiceButton("Je t’écoute", "Terminer et envoyer à Luma");
-        setPhase("listening", "JE T’ÉCOUTE · ENVOI APRÈS 3 S DE SILENCE");
+        setPhase("listening", state.listenOnly ? "ÉCOUTE SEULE · JE GARDE LE SILENCE" : "JE T’ÉCOUTE · ENVOI APRÈS 3 S DE SILENCE");
+        renderVoiceControls();
         armSilenceTimer(3000);
       };
       recognition.onresult = event => {
@@ -206,45 +298,106 @@ async function beginVoiceCapture() {
         const transcript = Array.from(event.results).map(result => result[0]?.transcript || "").join(" ").replace(/\s+/g, " ").trim();
         if (!transcript || transcript === state.voiceDraft) return;
         state.voiceDraft = transcript;
-        updateVoiceButton("Je t’écoute · envoi auto", "Je t’écoute, envoi automatique après trois secondes de silence");
+        updateVoiceButton("Je t’écoute · envoi auto", state.listenOnly ? "Écoute seule, Luma ne répond pas" : "Je t’écoute, envoi automatique après trois secondes de silence");
+        renderVoiceControls();
         armSilenceTimer();
       };
       recognition.onerror = event => {
         if (event.error === "aborted" || state.voiceSubmitted) return;
+        if (state.listenOnly) { state.recognition = null; stopVoiceMeter(); setTimeout(() => beginVoiceCapture().catch(showError), 0); return; }
         state.voiceSession = false; stopVoiceMeter();
         showError(new Error("La reconnaissance vocale a été interrompue. Vérifie l’autorisation du micro."));
       };
       recognition.onend = () => {
-        if (state.voiceSubmitted || !state.voiceSession) return;
+        if (state.recognition !== recognition || state.voiceSubmitted || !state.voiceSession) return;
         state.recognition = null;
         armSilenceTimer();
       };
       recognition.start();
+      if (epoch === state.captureEpoch) state.captureStarting = false;
       return;
     } catch (error) {
+      if (epoch !== state.captureEpoch) return;
+      state.captureStarting = false;
       state.recognition = null; stopVoiceMeter();
       if (!window.MediaRecorder) { state.voiceSession = false; throw error; }
     }
   }
   try {
-    await startWhisperCapture(); $("#talk-button").classList.add("is-listening");
+    const started = await startWhisperCapture(epoch);
+    if (!started) { if (epoch === state.captureEpoch) state.captureStarting = false; return; }
+    $("#talk-button").classList.add("is-listening");
     updateVoiceButton("Je t’écoute · envoi auto", "Je t’écoute, envoi automatique après trois secondes de silence");
-    setPhase("listening", "JE T’ÉCOUTE · ENVOI APRÈS 3 S DE SILENCE");
-  } catch (error) { state.voiceSession = false; stopVoiceMeter(); throw error; }
+    setPhase("listening", state.listenOnly ? "ÉCOUTE SEULE · JE GARDE LE SILENCE" : "JE T’ÉCOUTE · ENVOI APRÈS 3 S DE SILENCE");
+    renderVoiceControls();
+  } catch (error) {
+    if (epoch !== state.captureEpoch) return;
+    state.captureStarting = false; state.voiceSession = false; stopVoiceMeter(); throw error;
+  }
+  if (epoch === state.captureEpoch) state.captureStarting = false;
 }
 async function toggleVoice() {
   if (state.recognition || state.recorder?.state === "recording") { finishVoiceNow(); return; }
   try { await beginVoiceCapture(); }
   catch (error) { showError(error); }
 }
+async function toggleListenOnly() {
+  if (state.mode !== "voice") setMode("voice");
+  if (!state.listenOnly) {
+    const wasResponding = state.responseActive;
+    state.listenOnly = true; state.lockedDraft = ""; state.voiceSession = true;
+    renderVoiceControls();
+    if (state.controller) state.controller.abort();
+    cancelSpeech();
+    if (!wasResponding && !state.busy && !state.voiceTranscribing) {
+      try { await beginVoiceCapture(); } catch (error) { showError(error); }
+    }
+    return;
+  }
+
+  const current = state.voiceDraft.trim();
+  const combined = [state.lockedDraft, current].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  state.listenOnly = false; state.lockedDraft = "";
+  renderVoiceControls();
+  if (combined) {
+    state.voiceSubmitted = true;
+    stopVoice(false); state.voiceSession = true; state.voiceDraft = "";
+    send(combined, true);
+  } else if (!state.recognition && state.recorder?.state !== "recording" && !state.busy) {
+    try { await beginVoiceCapture(); } catch (error) { showError(error); }
+  } else if (state.recognition || state.recorder?.state === "recording") {
+    setPhase("listening", "JE T’ÉCOUTE · ENVOI APRÈS 3 S DE SILENCE");
+    updateVoiceButton("Je t’écoute · envoi auto", "Je t’écoute, envoi automatique après trois secondes de silence");
+  }
+}
+function toggleMute() {
+  const wasResponding = state.responseActive;
+  state.muted = !state.muted;
+  const muted = state.muted;
+  localStorage.setItem("lumaris_luma_voice_muted", String(state.muted));
+  renderVoiceControls();
+  if (state.muted) {
+    cancelSpeech();
+    if (!wasResponding && state.mode === "voice" && state.voiceSession && !state.busy && !state.listenOnly) {
+      beginVoiceCapture().catch(showError);
+    }
+  }
+  api("/api/settings/workspace", {
+    method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ setting: "luma.voice.muted", value: muted }),
+  }).catch(() => {});
+}
 async function send(raw, fromVoice = false) {
-  const text = String(raw || "").trim(); if (!text || state.busy || !state.historyLoaded) return;
+  const text = String(raw || "").trim(); if (!text || state.busy || !state.historyLoaded || state.listenOnly) return;
   appendMessage("user", text);
   $("#luma-reply").textContent = text; $("#chat-input").value = ""; state.busy = true;
+  state.responseActive = state.mode === "voice"; state.responseSpeechDone = !state.responseActive;
+  const controller = new AbortController(); state.controller = controller;
   setPhase("thinking", "LUMA RÉFLÉCHIT"); $("#talk-button").disabled = true;
   if (state.mode === "voice") speak("Je réfléchis.");
   try {
-    const result = await api("/api/luma/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+    const result = await api("/api/luma/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: controller.signal });
+    if (state.listenOnly) return;
     const events = Array.isArray(result.events) ? result.events : [];
     $("#luma-events").textContent = "";
     for (const event of events) {
@@ -254,24 +407,40 @@ async function send(raw, fromVoice = false) {
     const reply = result.text || "Je n’ai pas pu répondre pour le moment.";
     $("#luma-reply").textContent = reply; appendMessage("assistant", reply);
     if (result.pending) displayPending(result.pending); else displayPending(null);
-    speak(reply);
-  } catch (error) { showError(error); }
+    speak(reply, state.mode === "voice", { final: state.mode === "voice" });
+  } catch (error) {
+    if (error?.name !== "AbortError" && !state.listenOnly) showError(error);
+    else state.responseSpeechDone = true;
+  }
   finally {
+    if (state.controller === controller) state.controller = null;
     state.busy = false; $("#talk-button").disabled = state.voiceTranscribing;
-    if (state.mode === "voice" && !speechIsActive()) {
-      setPhase("ready", "PRÊTE QUAND TU VEUX");
-      if (!("speechSynthesis" in window) && state.voiceSession) beginVoiceCapture().catch(showError);
-    }
+    if (state.mode === "voice" && state.responseSpeechDone) finishVoiceResponse();
   }
 }
 function showError(error) { const message = error?.message || "Luma est indisponible."; stopVoice(false); cancelSpeech(); $("#luma-reply").textContent = message; setPhase("ready", "RÉESSAIE QUAND TU VEUX"); state.busy = false; $("#talk-button").disabled = false; }
 async function confirmPending(confirm) {
-  if (!state.pending) return;
+  if (!state.pending || state.busy) return;
+  state.busy = true;
+  state.responseActive = state.mode === "voice" && !state.listenOnly;
+  state.responseSpeechDone = !state.responseActive;
+  if (state.mode === "voice") pauseVoiceInput();
+  $("#talk-button").disabled = true;
   try {
     const data = await api("/api/luma/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: state.pending.id, confirm }) });
     const line = confirm && data.confirmed ? "C’est fait." : "D’accord, je n’ai rien changé.";
-    appendMessage("assistant", line); $("#luma-reply").textContent = line; speak(line); displayPending(null);
-  } catch (error) { showError(error); }
+    appendMessage("assistant", line); $("#luma-reply").textContent = line; displayPending(null);
+    if (state.mode === "voice" && !state.listenOnly) {
+      state.responseActive = true; state.responseSpeechDone = false;
+      speak(line, true, { final: true });
+    }
+  } catch (error) {
+    if (error?.name !== "AbortError" && !state.listenOnly) showError(error);
+    else state.responseSpeechDone = true;
+  } finally {
+    state.busy = false; $("#talk-button").disabled = state.voiceTranscribing;
+    if (state.mode === "voice" && state.responseSpeechDone) finishVoiceResponse();
+  }
 }
 async function loadHistory() {
   try {
@@ -301,20 +470,29 @@ async function loadSettings() {
     const data = await api("/api/settings/workspace", { method: "GET" });
     const value = data?.prefs?.["luma.appearance"]?.value;
     if (paletteKeys.includes(value)) state.palette = value;
+    const muted = data?.prefs?.["luma.voice.muted"]?.value;
+    if (typeof muted === "boolean") {
+      state.muted = muted;
+      localStorage.setItem("lumaris_luma_voice_muted", String(muted));
+    }
   } catch {}
   galaxy.setPalette(state.palette); document.documentElement.style.setProperty("--luma-glow", paletteColors(state.palette)[0]);
-  buildPalettes();
+  renderVoiceControls(); buildPalettes();
 }
 
 $("#talk-button").addEventListener("click", toggleVoice);
 $("#talk-button").disabled = true;
 $("#chat-input").disabled = true;
 $("#mode-toggle").addEventListener("click", () => setMode(state.mode === "voice" ? "chat" : "voice"));
+$("#lock-toggle").addEventListener("click", toggleListenOnly);
+$("#mute-toggle").addEventListener("click", toggleMute);
 $("#chat-form").addEventListener("submit", event => { event.preventDefault(); send($("#chat-input").value); });
 $("#settings-open").addEventListener("click", () => $("#luma-settings").showModal());
 $("#reset-chat").addEventListener("click", async () => {
   if (!confirm("Effacer toute la conversation Luma ?")) return;
-  stopVoice(false); cancelSpeech(); displayPending(null);
+  state.listenOnly = false; state.lockedDraft = ""; state.responseActive = false;
+  state.controller?.abort(); state.controller = null;
+  stopVoice(false); cancelSpeech(false); renderVoiceControls(); displayPending(null);
   try { await api("/api/luma/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); messages.replaceChildren(); $("#luma-reply").textContent = "Qu’est-ce que tu veux retrouver ou faire dans Lumaris ?"; }
   catch (error) { showError(error); }
 });
@@ -326,7 +504,13 @@ document.addEventListener("keydown", event => {
   if (event.code === "Space" && !event.repeat && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) { event.preventDefault(); setMode("chat"); cancelSpeech(); }
   if (event.key === "Escape" && $("#luma-settings").open) $("#luma-settings").close();
 });
-document.addEventListener("visibilitychange", () => { if (document.hidden) { stopVoice(false); cancelSpeech(); } });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    state.listenOnly = false; state.lockedDraft = ""; state.responseActive = false;
+    state.controller?.abort(); state.controller = null;
+    stopVoice(false); cancelSpeech(false); renderVoiceControls();
+  }
+});
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
 setMode("voice");
 loadSettings(); loadHistory();

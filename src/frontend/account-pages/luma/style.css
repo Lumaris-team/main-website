@@ -36,6 +36,17 @@ body {
 }
 .luma-quiet:hover { background: #ffffff12; }
 .luma-quiet.icon-only { width: 42px; padding: 0; font-size: 1.05rem; }
+.luma-state-button svg { width: 19px; height: 19px; display: block; margin: auto; }
+.luma-state-button[aria-pressed="true"] { color: #e6deff; border-color: #9c8bff7d; background: #8975ff25; box-shadow: inset 0 0 0 1px #8975ff14; }
+#mute-toggle .sound-off { display: none; }
+#mute-toggle[aria-pressed="true"] .sound-on { display: none; }
+#mute-toggle[aria-pressed="true"] .sound-off { display: block; }
+.luma-listen-preview {
+  z-index: 2; width: min(660px, calc(100% - 34px)); max-height: 3.2em; overflow: hidden;
+  margin: 8px 17px 0; color: #c6c5e0; text-align: center; font-size: .79rem; line-height: 1.55;
+  mask-image: linear-gradient(#000 65%, transparent);
+}
+.luma-listen-preview[hidden] { display: none; }
 .luma-stage {
   position: relative; display: grid; align-content: center; justify-items: center; min-height: 0;
   overflow: hidden; border: 1px solid var(--luma-line); border-radius: 34px;
@@ -124,6 +135,7 @@ body {
 .luma-page[data-mode="voice"] .luma-events,
 .luma-page[data-mode="voice"] .luma-conversation,
 .luma-page[data-mode="voice"] .luma-privacy { display: none; }
+.luma-page[data-mode="voice"] .luma-listen-preview:not([hidden]) { display: block; }
 .luma-page[data-mode="voice"] .luma-heading h1 { font-size: 1.5rem; margin: 0; }
 .luma-page[data-mode="voice"] .luma-stage { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .luma-page[data-mode="voice"] .luma-stage:before,

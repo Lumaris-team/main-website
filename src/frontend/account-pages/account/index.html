@@ -53,8 +53,31 @@
         <div class="settings-hero-copy account-hero bento-block">
           <span class="block-eyebrow">Compte</span>
           <h1>Votre compte</h1>
-          <p>Profil, mot de passe et notifications. Les réglages de l'application restent dans Paramètres.</p>
+          <p>Votre identité Lumaris, les alertes et les appareils connectés, réunis dans un espace clair.</p>
         </div>
+
+        <section class="account-overview bento-block" aria-label="Résumé du compte">
+          <div class="account-overview-identity">
+            <span class="account-avatar" id="accountAvatar" aria-hidden="true">L</span>
+            <div class="account-overview-copy">
+              <span class="account-overview-kicker">Session active</span>
+              <strong id="accountIdentity">Compte Lumaris</strong>
+              <span id="accountDisplayName">Ajoutez votre nom d’affichage dans Profil.</span>
+            </div>
+          </div>
+          <div class="account-overview-stats">
+            <a class="account-overview-stat" href="#sec-notifications">
+              <strong id="accountUnreadCount">—</strong><span>notifications non lues</span>
+            </a>
+            <a class="account-overview-stat" href="#sec-sessions">
+              <strong id="accountSessionCount">—</strong><span>connexions affichées</span>
+            </a>
+          </div>
+          <div class="account-overview-actions">
+            <a class="button secondary" href="/pages/settings/">Préférences Lumaris</a>
+            <a class="button secondary" href="/security#rgpd">Confidentialité</a>
+          </div>
+        </section>
 
         <section class="settings-theme" id="sec-profile" style="--card: 1">
           <div class="settings-theme-head">

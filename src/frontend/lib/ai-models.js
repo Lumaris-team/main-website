@@ -1,9 +1,17 @@
 import { authedFetch } from "/lib/auth.js";
 
 export const providerNames = {
-  gemini:"Gemini", groq:"Groq", workers:"Workers AI",
+  gemini:"Gemini", groq:"Groq", hackclub:"Hack Club AI", workers:"Workers AI",
   openrouter:"OpenRouter", openai:"OpenAI · GPT", anthropic:"Anthropic · Claude",
 };
+
+export async function loadProviderDirectory() {
+  const response = await authedFetch("/api/settings/ai-providers");
+  const payload = await response.json();
+  const data = payload?.resp ?? payload;
+  if (!response.ok || !Array.isArray(data?.providers)) throw new Error(data?.error || "Fournisseurs IA indisponibles");
+  return data.providers;
+}
 
 export async function loadCatalog(provider) {
   const response = await authedFetch("/api/settings/ai-models?"+new URLSearchParams({provider}));

@@ -454,3 +454,41 @@ body {
 .settings-main .button:disabled { cursor: progress; opacity: .65; }
 .settings-main .button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .settings-main .account-input { font-size: 16px; }
+
+.account-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(230px, .85fr);
+  gap: 18px 24px;
+  align-items: center;
+  padding: clamp(18px, 3vw, 28px);
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 24px;
+  background: linear-gradient(130deg, rgba(140,236,255,.075), rgba(255,255,255,.025) 60%);
+}
+.account-overview-identity { display: flex; align-items: center; gap: 15px; min-width: 0; }
+.account-avatar {
+  display: grid; flex: 0 0 54px; width: 54px; height: 54px; place-items: center;
+  border: 1px solid rgba(140,236,255,.25); border-radius: 18px;
+  background: linear-gradient(145deg, rgba(140,236,255,.2), rgba(106,168,255,.08));
+  color: var(--accent); font-size: 1.35rem; font-weight: 800;
+}
+.account-overview-copy { display: grid; gap: 3px; min-width: 0; }
+.account-overview-copy strong { overflow: hidden; color: var(--text); font-size: 1.1rem; text-overflow: ellipsis; }
+.account-overview-copy > span:last-child { color: var(--muted); font-size: .82rem; }
+.account-overview-kicker { color: var(--accent); font-size: .66rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.account-overview-stats { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px; }
+.account-overview-stat {
+  display: grid; gap: 4px; min-width: 0; padding: 12px 14px; border: 1px solid var(--line);
+  border-radius: 15px; background: rgba(255,255,255,.035); color: inherit; text-decoration: none;
+  transition: border-color .16s ease, transform .16s ease;
+}
+.account-overview-stat:hover { border-color: rgba(140,236,255,.35); transform: translateY(-1px); }
+.account-overview-stat strong { color: var(--accent); font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.account-overview-stat span { color: var(--muted); font-size: .69rem; line-height: 1.3; }
+.account-overview-actions { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
+
+@media (max-width: 760px) {
+  .account-overview { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .account-overview-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .account-overview-actions { grid-column: auto; }
+}

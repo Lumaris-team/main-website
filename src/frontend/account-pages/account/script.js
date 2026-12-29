@@ -1,4 +1,4 @@
-import { authedFetch, logout } from "/lib/auth.js";
+import { authedFetch, logout, getSessionInfo } from "/lib/auth.js";
 import { loadIcons } from "/lib/icons.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -39,6 +39,10 @@ async function call(path, method, body) {
 function renderProfile(profile) {
   $("#firstName").value = profile?.first_name ?? "";
   $("#lastName").value = profile?.last_name ?? "";
+  const displayName = [profile?.first_name, profile?.last_name].map((value) => String(value || "").trim()).filter(Boolean).join(" ");
+  $("#accountDisplayName").textContent = displayName || "Ajoutez votre nom d’affichage dans Profil.";
+  const initial = (profile?.first_name || profile?.last_name || getSessionInfo().username || "L").trim().charAt(0).toLocaleUpperCase("fr-FR");
+  $("#accountAvatar").textContent = initial || "L";
 }
 
 $("#profileForm").addEventListener("submit", async (e) => {
@@ -135,6 +139,8 @@ function renderNotifications(notifications, unread) {
   const badge = $("#notifUnread");
   badge.hidden = !unread;
   badge.textContent = unread ? String(unread) : "";
+  const summaryUnread = $("#accountUnreadCount");
+  if (summaryUnread) summaryUnread.textContent = String(unread || 0);
   $("#notifReadAll").disabled = !unread;
 }
 
@@ -189,6 +195,7 @@ async function fetchSessions(append = false) {
     if (!append) list.textContent = "";
     for (const login of logins) list.append(sessionItem(login));
     $("#sessionEmpty").hidden = list.children.length > 0;
+    $("#accountSessionCount").textContent = String(list.children.length);
     sessionState.cursor = data.nextCursor ?? null;
     sessionState.hasMore = !!data.hasMore && !!sessionState.cursor;
     btn.hidden = !sessionState.hasMore;
@@ -254,6 +261,9 @@ loadIcons("[data-icon]").catch(() => undefined);
 
 // ---------- Chargement ----------
 async function load() {
+  const username = getSessionInfo().username || "Compte Lumaris";
+  $("#accountIdentity").textContent = username;
+  $("#accountAvatar").textContent = username.trim().charAt(0).toLocaleUpperCase("fr-FR") || "L";
   try {
     const data = await call("", "GET");
     renderProfile(data.profile);

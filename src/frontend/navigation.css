@@ -50,3 +50,18 @@ html[data-auth-pending] body { visibility: hidden }
   ::view-transition-new(*), ::view-transition-old(*) { animation: none !important }
   ::view-transition-old(*) { display: none }
 }
+
+html[data-lumaris-reduce-motion="true"] *,
+html[data-lumaris-reduce-motion="true"] *::before,
+html[data-lumaris-reduce-motion="true"] *::after {
+  scroll-behavior: auto !important;
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+  view-transition-name: none !important;
+}
+
+html[data-lumaris-density="compact"] .bento-block {
+  padding-block: max(10px, calc(var(--bento-padding-y, 20px) * .78));
+}
+html[data-lumaris-density="compact"] :is(.settings-main, .ws-app) { gap: 12px; }

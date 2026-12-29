@@ -38,6 +38,10 @@
               <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/personalization.svg"></span>
               <span>Apparence</span>
             </a>
+            <a class="settings-nav" href="#sec-usage" data-target="sec-usage">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/settings.svg"></span>
+              <span>Préférences</span>
+            </a>
             <a class="settings-nav" href="#sec-storage" data-target="sec-storage">
               <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/folder.svg"></span>
               <span>Stockage</span>
@@ -83,6 +87,11 @@
           </div>
           <p class="settings-theme-desc">Arrière-plan, typographie et apparence générale. Les changements sont visibles immédiatement, puis enregistrés avec le bouton Sauvegarder.</p>
 
+          <h3 class="ws-subhead settings-subpart" id="appearance-presets">Styles Lumaris</h3>
+          <p class="appearance-preset-hint">Choisissez une base soignée, puis ajustez chaque détail ci-dessous. Le style choisi n’est pas enregistré comme un preset.</p>
+          <div class="appearance-presets" id="appearancePresets" role="group" aria-label="Styles d’apparence prédéfinis"></div>
+
+          <h3 class="ws-subhead settings-subpart" id="appearance-mode">Mode d’affichage</h3>
           <div class="settings-list bento-block">
             <div class="set-row">
               <span class="set-label">Mode d'affichage</span>
@@ -102,6 +111,7 @@
               </div>
             </div>
 
+            <h3 class="ws-subhead settings-subpart" id="appearance-background">Arrière-plan</h3>
             <div class="set-row" data-setting="gradientStyle">
               <span class="set-label">Style de dégradé</span>
               <input type="hidden" id="gradientStyle" value="linear">
@@ -127,6 +137,18 @@
                 <button id="orient135" type="button" class="orientation-btn" data-value="135deg" aria-label="Bas-gauche vers haut-droite" style="--orient-rot:135deg">
                   <img src="https://shared-assets.lumaris.fr.eu.org/icons/arrow.svg" alt="">
                 </button>
+                <button id="orient180" type="button" class="orientation-btn" data-value="180deg" aria-label="De bas en haut" style="--orient-rot:180deg">
+                  <img src="https://shared-assets.lumaris.fr.eu.org/icons/arrow.svg" alt="">
+                </button>
+                <button id="orient225" type="button" class="orientation-btn" data-value="225deg" aria-label="Du bas-droite vers le haut-gauche" style="--orient-rot:225deg">
+                  <img src="https://shared-assets.lumaris.fr.eu.org/icons/arrow.svg" alt="">
+                </button>
+                <button id="orient270" type="button" class="orientation-btn" data-value="270deg" aria-label="De droite à gauche" style="--orient-rot:270deg">
+                  <img src="https://shared-assets.lumaris.fr.eu.org/icons/arrow.svg" alt="">
+                </button>
+                <button id="orient315" type="button" class="orientation-btn" data-value="315deg" aria-label="Du haut-droite vers le bas-gauche" style="--orient-rot:315deg">
+                  <img src="https://shared-assets.lumaris.fr.eu.org/icons/arrow.svg" alt="">
+                </button>
               </div>
             </div>
 
@@ -134,19 +156,19 @@
               <span class="set-label">Couleurs</span>
               <div class="color-row">
                 <label class="color-field">
-                  <span class="color-name">Couleur 1</span>
+                  <span class="color-name">Départ · 1</span>
                   <div class="color-swatch" aria-hidden="true"></div>
-                  <input id="color1" class="field-input" type="color" value="#1C1C20">
+                  <input id="color1" class="field-input" type="color" value="#070913">
                 </label>
                 <label class="color-field">
-                  <span class="color-name">Couleur 2</span>
+                  <span class="color-name">Fin · 2</span>
                   <div class="color-swatch" aria-hidden="true"></div>
-                  <input id="color2" class="field-input" type="color" value="#2548D8">
+                  <input id="color2" class="field-input" type="color" value="#13213E">
                 </label>
                 <label class="color-field">
-                  <span class="color-name">Couleur 3</span>
+                  <span class="color-name">Centre · 3</span>
                   <div class="color-swatch" aria-hidden="true"></div>
-                  <input id="color3" class="field-input" type="color" value="#FF8A1F">
+                  <input id="color3" class="field-input" type="color" value="#17143A">
                 </label>
               </div>
             </div>
@@ -159,6 +181,7 @@
               </label>
             </div>
 
+            <h3 class="ws-subhead settings-subpart" id="appearance-typography">Typographie</h3>
             <div class="set-row">
               <span class="set-label">Police</span>
               <input type="hidden" id="fontFamily" value="Inter, ui-sans-serif, system-ui, sans-serif">
@@ -179,17 +202,23 @@
             </div>
 
             <div class="set-row">
-              <span class="set-label">Gras</span>
-              <input type="hidden" id="fontWeight" value="normal">
-              <div class="bg-toggle">
-                <button id="boldNormal" type="button" class="bg-toggle-btn" data-value="normal">Normale</button>
-                <button id="boldBold" type="button" class="bg-toggle-btn" data-value="bold">Gras</button>
-              </div>
+              <label class="set-label" for="fontWeight">Épaisseur</label>
+              <select id="fontWeight" class="field-input set-input">
+                <option value="400">Fine</option>
+                <option value="500">Normale</option>
+                <option value="600">Demi-gras</option>
+                <option value="700">Gras</option>
+                <option value="800">Très gras</option>
+              </select>
             </div>
 
             <div class="set-row">
-              <span class="set-label">Taille du texte</span>
-              <input id="fontSize" class="field-input set-input set-input-num" type="number" min="14" max="28" step="0.5" value="16">
+              <label class="set-label" for="fontSize">Taille du texte</label>
+              <div class="font-size-control">
+                <input id="fontSizeRange" type="range" min="14" max="28" step="0.5" value="16" aria-label="Taille du texte, de 14 à 28 pixels">
+                <input id="fontSize" class="field-input set-input set-input-num" type="number" min="14" max="28" step="0.5" value="16" aria-label="Taille précise du texte en pixels">
+                <span>px</span>
+              </div>
             </div>
           </div>
 
@@ -217,8 +246,60 @@
           </div>
         </section>
 
+        <!-- ===== Catégorie : Préférences partagées ===== -->
+        <section class="settings-theme" id="sec-usage" hidden>
+          <div class="settings-theme-head">
+            <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/settings.svg"></span>
+            <div>
+              <span class="block-eyebrow">Lumaris</span>
+              <h2>Préférences partagées</h2>
+            </div>
+          </div>
+          <p class="settings-theme-desc">Ces choix suivent votre compte et s’appliquent aux versions de Lumaris qui proposent le réglage.</p>
+
+          <h3 class="ws-subhead settings-subpart" id="usage-interface">Interface et accessibilité</h3>
+          <div class="settings-list bento-block">
+            <div class="set-row set-row-col">
+              <label class="set-label" for="prefCompact">Densité compacte</label>
+              <p class="settings-theme-desc">Réduit l’espace entre les cartes et les commandes sur le site et les interfaces compatibles.</p>
+              <label class="pref-toggle"><input type="checkbox" id="prefCompact"> Affichage compact</label>
+            </div>
+            <div class="set-row set-row-col">
+              <label class="pref-toggle"><input type="checkbox" id="prefReduceMotion"> Réduire les animations</label>
+              <p class="settings-theme-desc">Limite les transitions décoratives et respecte mieux les préférences de mouvement réduit.</p>
+            </div>
+          </div>
+
+          <h3 class="ws-subhead settings-subpart" id="usage-school">Notes et devoirs</h3>
+          <div class="settings-list bento-block">
+            <div class="set-row">
+              <label class="set-label" for="prefNotesLayout">Vue des notes</label>
+              <select class="field-input" id="prefNotesLayout">
+                <option value="list">Liste</option>
+                <option value="subject">Tableau par matière</option>
+              </select>
+            </div>
+            <div class="set-row">
+              <label class="set-label" for="prefNotesSort">Trier les notes par</label>
+              <select class="field-input" id="prefNotesSort">
+                <option value="gradeDate">Date de la note</option>
+                <option value="addedAt">Date de saisie</option>
+              </select>
+            </div>
+            <div class="set-row">
+              <label class="set-label" for="prefHomeworkGrouping">Regrouper les devoirs par défaut</label>
+              <select class="field-input" id="prefHomeworkGrouping">
+                <option value="day">Jour</option>
+                <option value="subject">Matière</option>
+                <option value="type">Type</option>
+              </select>
+            </div>
+            <p class="pref-save-status" id="displayPrefsStatus" role="status"></p>
+          </div>
+        </section>
+
         <!-- ===== Catégorie : Stockage ===== -->
-        <section class="settings-theme" id="sec-storage">
+        <section class="settings-theme" id="sec-storage" hidden>
           <div class="settings-theme-head">
             <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/folder.svg"></span>
             <div>
@@ -228,6 +309,7 @@
           </div>
           <p class="settings-theme-desc">Quota de stockage de vos fichiers et espace utilisé aujourd'hui.</p>
 
+          <h3 class="ws-subhead settings-subpart" id="storage-files">Fichiers</h3>
           <div class="settings-list bento-block">
             <div class="set-row set-row-stat">
               <div class="stat-cell">
@@ -252,6 +334,7 @@
               <span class="set-label">Détail du stockage</span>
               <div class="storage-items" id="storageItems"></div>
             </div>
+            <h3 class="ws-subhead settings-subpart" id="storage-databases">Bases de données</h3>
             <div class="set-row set-row-stat">
               <div class="stat-cell">
                 <div class="d1-chart" aria-hidden="true">
@@ -279,7 +362,7 @@
         </section>
 
         <!-- ===== Catégorie : Intelligence artificielle ===== -->
-        <section class="settings-theme" id="sec-ai">
+        <section class="settings-theme" id="sec-ai" hidden>
           <div class="settings-theme-head">
             <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/sparkles.svg"></span>
             <div>
@@ -289,11 +372,13 @@
           </div>
           <p class="settings-theme-desc">Tokens enregistrés aujourd’hui par AI Gateway. Les pourcentages indiquent la part de chaque fournisseur. Les quotas sont affichés sous chaque modèle.</p>
 
+          <h3 class="ws-subhead settings-subpart" id="ai-usage">Utilisation IA</h3>
           <div class="settings-list bento-block">
             <div class="set-row set-row-col">
               <strong id="aiUsage">Chargement de l’utilisation…</strong>
               <div id="aiProviderUsage" class="ai-provider-usage"></div>
             </div>
+            <h3 class="ws-subhead settings-subpart" id="ai-catalog">Modèles et quotas</h3>
             <div class="set-row set-row-col">
               <span class="set-label">Modèles et quotas</span>
               <div class="ai-catalog">
@@ -303,6 +388,12 @@
                 <div id="catalogQuota" class="model-quota" role="status"></div>
               </div>
             </div>
+            <h3 class="ws-subhead settings-subpart" id="ai-providers">Fournisseurs et endpoints IA</h3>
+            <p class="settings-theme-desc">Le catalogue, les formats d’appel, les capacités et les quotas sont lus depuis la D1 des paramètres IA. Les paramètres personnalisés sont avancés et déconseillés sans documentation officielle. Les routes Cloudflare AI Gateway restent gérées par Lumaris.</p>
+            <div class="set-row set-row-col">
+              <div id="aiProvidersRoot"><p class="state-msg">Chargement des fournisseurs…</p></div>
+            </div>
+            <h3 class="ws-subhead settings-subpart" id="ai-credentials">Clés des fournisseurs</h3>
             <div class="set-row set-row-col">
               <span class="set-label">Clés API des fournisseurs</span>
               <div class="cred-grid">
@@ -341,6 +432,13 @@
                     <span class="cred-state" id="cred-anthropic-token-state"></span>
                   </span>
                 </div>
+                <div class="cred-field">
+                  <label class="cred-field-label" for="cred-hackclub-token">Clé API Hack Club AI</label>
+                  <span class="set-value">
+                    <input class="field-input cred-input" type="password" id="cred-hackclub-token" placeholder="Non configuré" autocomplete="new-password" data-worker="ai-client-worker" data-secret="HACKCLUB_API_TOKEN">
+                    <span class="cred-state" id="cred-hackclub-token-state"></span>
+                  </span>
+                </div>
               </div>
             </div>
             <div class="set-row">
@@ -354,7 +452,7 @@
         </section>
 
         <!-- ===== Catégorie : Workspace ===== -->
-        <section class="settings-theme wsadmin-main" id="sec-workspace">
+        <section class="settings-theme wsadmin-main" id="sec-workspace" hidden>
           <div class="settings-theme-head">
             <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/grid.svg"></span>
             <div>
@@ -364,7 +462,7 @@
           </div>
           <p class="settings-theme-desc">Drapeaux et lookups des tâches, comptes externes et priorités des intelligences artificielles.</p>
 
-          <h3 class="ws-subhead">Drapeaux &amp; lookups</h3>
+          <h3 class="ws-subhead settings-subpart" id="workspace-lookups">Drapeaux &amp; lookups</h3>
           <div class="wsadmin-tabs" id="wsadminTabs"></div>
           <article class="settings-panel bento-block wsadmin-panel" id="wsadminPanel">
             <div class="wsadmin-body" id="wsadminBody">
@@ -372,7 +470,7 @@
             </div>
           </article>
 
-          <h3 class="ws-subhead">Comptes externes</h3>
+          <h3 class="ws-subhead settings-subpart" id="workspace-integrations">Comptes externes</h3>
           <p class="settings-theme-desc">Identifiants des services externes. Ils sont stockés en secrets Cloudflare (jamais lisibles une fois enregistrés) — les champs restent vides : saisissez une valeur pour la remplacer, ou effacez-la complètement.</p>
           <div class="settings-list bento-block">
             <div class="set-row">
@@ -406,7 +504,7 @@
             </div>
           </div>
 
-          <h3 class="ws-subhead">Requêtes ÉcoleDirecte</h3>
+          <h3 class="ws-subhead settings-subpart" id="workspace-ed-sync">Requêtes ÉcoleDirecte</h3>
           <p class="settings-theme-desc">Mets en pause les appels de ce compte vers ÉcoleDirecte. Les données déjà synchronisées dans les D1 restent consultables. La pause s’applique aussi aux connexions et aux fichiers lancés depuis Lumaris.</p>
           <article class="settings-panel bento-block ed-settings-card" id="edRequestSettings">
             <div class="ed-settings-row">
@@ -426,7 +524,7 @@
             <p class="ed-settings-feedback" id="edRequestFeedback" role="status"></p>
           </article>
 
-          <h3 class="ws-subhead">Écarter les tâches récurrentes pendant les congés ED</h3>
+          <h3 class="ws-subhead settings-subpart" id="workspace-ed-breaks">Tâches récurrentes et congés ED</h3>
           <p class="settings-theme-desc">Lumaris repère les périodes indiquées comme vacances ou congés dans le planning ÉcoleDirecte synchronisé. Choisis les tâches récurrentes concernées, celles qui appartiennent à certains dossiers, puis les exceptions.</p>
           <article class="settings-panel bento-block ed-settings-card" id="edBreakSettings">
             <p class="state-msg" id="edBreakLoadState">Chargement des tâches récurrentes…</p>
@@ -441,20 +539,20 @@
             </div>
           </article>
 
-          <h3 class="ws-subhead">Traducteur des chapitres</h3>
+          <h3 class="ws-subhead settings-subpart" id="workspace-translation">Traducteur des chapitres</h3>
           <article class="settings-panel bento-block" id="translationPrefs"><p class="state-msg">Chargement des réglages du traducteur…</p></article>
 
-          <h3 class="ws-subhead">Intelligence artificielle — providers &amp; priorités</h3>
+          <h3 class="ws-subhead settings-subpart" id="workspace-ai">Priorités des IA</h3>
           <p class="settings-theme-desc">Pour chaque type de tâche IA, ordonnez les fournisseurs configurés, choisissez le modèle, et ajustez AI Search et le blocage sur échec. Laisser un contexte sans configuration utilise la chaîne par défaut.</p>
           <div id="aiPrefsRoot"><p class="state-msg">Chargement des modèles…</p></div>
 
-          <h3 class="ws-subhead">Template d'évaluation basique</h3>
+          <h3 class="ws-subhead settings-subpart" id="workspace-exam-template">Templates d’évaluation</h3>
           <p class="settings-theme-desc">Plan de révision proposé par défaut à la création d'une évaluation, commun à toutes les matières. Les matières peuvent définir leurs propres templates dans leur page.</p>
           <article class="settings-panel bento-block"><div id="examTplRoot"><p class="state-msg">Chargement…</p></div></article>
         </section>
 
         <!-- ===== Catégorie : Données & sauvegarde ===== -->
-        <section class="settings-theme" id="sec-backup">
+        <section class="settings-theme" id="sec-backup" hidden>
           <div class="settings-theme-head">
             <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/download.svg"></span>
             <div>
@@ -464,6 +562,7 @@
           </div>
           <p class="settings-theme-desc">Exportez vos données structurées, y compris votre progression, dans un fichier JSON. Protégez ce fichier personnel. Les sessions, fichiers MEGA, conversations IA et données de l’annuaire central ne sont pas inclus. Un import peut remplacer des éléments existants.</p>
 
+          <h3 class="ws-subhead settings-subpart" id="backup-privacy">Confidentialité</h3>
           <div class="settings-list bento-block">
             <div class="set-row">
               <span class="set-label">Confidentialité et droits</span>
@@ -478,6 +577,7 @@
               <span class="set-label">Copie temporaire d’import ÉcoleDirecte</span>
               <button class="button secondary" type="button" id="clearSnapshot">Effacer la copie</button>
             </div>
+            <h3 class="ws-subhead settings-subpart" id="backup-transfer">Export et restauration</h3>
             <div class="set-row">
               <span class="set-label">Exporter les données</span>
               <span class="set-value">
@@ -499,7 +599,7 @@
         </section>
 
         <!-- ===== Catégorie : Sécurité ===== -->
-        <section class="settings-theme" id="sec-security">
+        <section class="settings-theme" id="sec-security" hidden>
           <div class="settings-theme-head">
             <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/user.svg"></span>
             <div>
@@ -509,6 +609,7 @@
           </div>
           <p class="settings-theme-desc">Fermez toutes les sessions si vous avez perdu un appareil. Il faudra vous reconnecter sur chacun d’eux.</p>
 
+          <h3 class="ws-subhead settings-subpart" id="security-session">Session et appareils</h3>
           <div class="settings-list bento-block">
             <div class="set-row">
               <span class="set-label">Compte</span>
@@ -526,8 +627,11 @@
                 <button class="button secondary" type="button" id="sessionLogout">Se déconnecter</button>
               </div>
             </div>
+          </div>
+          <h3 class="ws-subhead settings-subpart" id="security-alerts">Alertes de sécurité</h3>
+          <div class="settings-list bento-block">
             <div class="set-row set-row-col">
-              <span class="set-label">Alertes de sécurité</span>
+              <span class="set-label">Préférences d’alerte</span>
               <div class="set-value sec-alerts">
                 <label class="sec-alert"><input type="checkbox" id="secAlertFailed" checked> Alerter en cas de tentatives de connexion échouées répétées</label>
                 <label class="sec-alert"><input type="checkbox" id="secAlertRateLimited" checked> Alerter quand des connexions sont bloquées (trop de requêtes)</label>

@@ -13,6 +13,7 @@
     "test": "node scripts/guide.mjs --check && node --test test/*.test.mjs",
     "capture:demo": "node scripts/capture-demo.mjs",
     "build:scenes": "node scripts/build-scenes.mjs",
+    "test:luma": "node --test test/luma.e2e.mjs",
     "test:scroll": "node --test test/scroll.e2e.mjs",
     "build:navbar": "node scripts/build-navbar.mjs"
   },

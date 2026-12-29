@@ -21,6 +21,13 @@
     <header class="luma-heading">
       <div><span class="luma-eyebrow">ASSISTANTE VOCALE · LUMARIS</span><h1>Luma</h1><p>Une conversation, tous tes espaces.</p></div>
       <div class="luma-heading-actions">
+        <button type="button" class="luma-quiet icon-only luma-state-button" id="lock-toggle" aria-pressed="false" aria-label="Activer l’écoute seule" title="Écoute seule">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="5" y="10" width="14" height="11" rx="2.5" stroke="currentColor" stroke-width="1.7"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <button type="button" class="luma-quiet icon-only luma-state-button" id="mute-toggle" aria-pressed="false" aria-label="Couper la voix de Luma" title="Couper la voix">
+          <svg class="sound-on" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M4 10v4h3l4 3V7l-4 3H4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15 9a5 5 0 0 1 0 6m2-9a9 9 0 0 1 0 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          <svg class="sound-off" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M4 10v4h3l4 3V7l-4 3H4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m16 9 5 6m0-6-5 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
         <button type="button" class="luma-quiet" id="mode-toggle" aria-pressed="false"><span aria-hidden="true">⌨</span><span id="mode-label">Passer en chat</span></button>
         <button type="button" class="luma-quiet icon-only" id="settings-open" aria-label="Réglages de Luma">⚙</button>
         <button type="button" class="luma-quiet icon-only" id="reset-chat" aria-label="Effacer la conversation">↺</button>
@@ -32,6 +39,7 @@
         <span class="luma-halo" aria-hidden="true"></span>
       </div>
       <div class="luma-phase" id="luma-phase" role="status" aria-live="polite">PRÊTE QUAND TU VEUX</div>
+      <div class="luma-listen-preview" id="luma-listen-preview" hidden></div>
       <div class="luma-reply" id="luma-reply">Qu’est-ce que tu veux retrouver ou faire dans Lumaris ?</div>
       <div class="luma-events" id="luma-events" aria-live="polite"></div>
     </section>
@@ -49,7 +57,7 @@
         <textarea id="chat-input" rows="1" placeholder="Écris à Luma…"></textarea>
         <button type="submit" aria-label="Envoyer le message">↑</button>
       </form>
-      <p class="luma-privacy">Luma lit les tables utiles après les avoir choisies. Le micro s’active au clic; Lumaris ne conserve pas l’audio brut. <a href="/security#donnees">Confidentialité</a>. Toute modification demande une vérification et ton accord.</p>
+      <p class="luma-privacy">Le cadenas active l’écoute seule. Le bouton son coupe la voix de Luma. Le micro s’arrête pendant toute réponse; Lumaris ne conserve pas l’audio brut. <a href="/security#donnees">Confidentialité</a>. Toute modification demande une vérification et ton accord.</p>
     </section>
     <section class="luma-pending" id="luma-pending" hidden aria-live="polite">
       <div class="pending-icon">✓</div><div><span class="luma-eyebrow">VALIDATION NÉCESSAIRE</span><strong id="pending-summary"></strong><small>Une seconde IA a contrôlé cette demande.</small><dl class="pending-diff" id="pending-diff"></dl></div>

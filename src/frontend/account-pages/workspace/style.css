@@ -2322,6 +2322,13 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 .ws-tt-cancellation-info strong { overflow: hidden; color: var(--text); font-size: .88rem; text-overflow: ellipsis; white-space: nowrap; }
 .ws-tt-cancellation-badge { padding: 5px 9px; border-radius: 999px; background: rgba(255, 125, 156, .11); color: #ff9aab; font-size: .68rem; font-weight: 750; white-space: nowrap; }
 .ws-tt-cancellations-empty { margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 13px; background: rgba(255, 255, 255, .02); color: var(--muted); font-size: .88rem; }
+.ws-tt-modifications { border-color: rgba(125, 163, 255, .18); background: linear-gradient(145deg, rgba(125, 163, 255, .055), rgba(255, 255, 255, .018)); }
+.ws-tt-modifications .ws-tt-cancellations-kicker { color: #a9bdff; }
+.ws-tt-modifications .ws-tt-cancellations-count { background: rgba(125, 163, 255, .14); color: #a9bdff; }
+.ws-tt-modification { grid-template-columns: minmax(0, 1fr) auto; align-items: start; border-color: rgba(125, 163, 255, .12); }
+.ws-tt-modification-changes { display: grid; gap: 5px; margin-top: 6px; color: var(--muted); font-size: .78rem; line-height: 1.45; }
+.ws-tt-modification-changes b { color: var(--text); font-weight: 650; }
+.ws-tt-modified-badge { padding: 5px 9px; border-radius: 999px; background: rgba(125, 163, 255, .12); color: #a9bdff; font-size: .68rem; font-weight: 750; white-space: nowrap; }
 @media (max-width: 620px) {
   .ws-tt-cancellation { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   .ws-tt-cancellation-date, .ws-tt-cancellation-info { grid-column: 1; }
@@ -3462,6 +3469,7 @@ a.ws-linkchip:hover {
 .ws-note-subjects {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%,320px), 1fr)); gap: 12px;
 }
+.ws-notes[data-note-layout="list"] .ws-note-subjects { grid-template-columns: minmax(0, 1fr); }
 .ws-note-subject {
   border: 1px solid var(--line); border-radius: 14px;
   background: rgba(255,255,255,.025); overflow: hidden;
@@ -4055,9 +4063,18 @@ span.ws-subject-icon-lg {
 .ws-field-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .ws-field-checks { display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 4px 0; }
 .ws-field-check input[type="checkbox"] { accent-color: #8cecff; }
+.lq-commentary { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid rgba(140,236,255,.16); border-radius: 14px; background: rgba(140,236,255,.035); }
+.lq-commentary-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+.lq-commentary-head h3 { margin: 0 0 3px; font-size: .92rem; }
+.lq-commentary-head .ws-tools-hint { margin: 0; }
+.lq-commentary-enable { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; font-size: .8rem; font-weight: 650; }
+.lq-commentary-enable input { accent-color: #8cecff; }
+.lq-commentary-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+.lq-commentary-options[aria-disabled="true"] { opacity: .48; }
+.lq-commentary-moments { grid-column: 1 / -1; }
 .lq-result { text-align: center; }
 .lq-code { margin: 14px auto; padding: 12px 28px; border-radius: 14px; background: rgba(140,236,255,.1); border: 1px solid rgba(140,236,255,.3); font: 800 2rem 'DM Mono', ui-monospace, monospace; letter-spacing: .35em; color: #8cecff; display: inline-block; }
-@media (max-width: 560px) { .ws-field-row { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .ws-field-row, .lq-commentary-options { grid-template-columns: 1fr; } .lq-commentary-moments { grid-column: auto; } }
 
 @container (max-width: 1300px) {
   .ws-header { align-items: start; gap: 14px; }

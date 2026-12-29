@@ -162,7 +162,7 @@ const scenes = new IntersectionObserver(entries => {
   for (const {target, isIntersecting} of entries) {
     if (!isIntersecting) continue;
     scenes.unobserve(target);
-    import('/assets/orbit/scene.js?v=orbit3').then(({ mount }) =>
+    import('/assets/orbit/scene.js?v=orbit4').then(({ mount }) =>
       mount(target, tracks.get(target), target.closest('.frame')?.querySelector('.emblem'))
     ).catch(() => { /* Keep the pre-rendered model in place. */ });
   }

@@ -4,6 +4,7 @@
 
 import { guardPage, startJWTRenewal, logout, getRole } from "/lib/auth.js";
 import { showLoadingOverlay, hideLoadingOverlay } from "/lib/loading.js";
+import { loadDisplayPreferences } from "/account-pages/settings/display-preferences.js";
 
 const isPageReload = performance.getEntriesByType("navigation")[0]?.type === "reload";
 window.__lumarisPageReload = isPageReload;
@@ -64,6 +65,7 @@ async function init() {
       document.querySelector('main')?.prepend(message);
     }
     startJWTRenewal();
+    loadDisplayPreferences().catch(() => undefined);
     setTimeout(() => {
       if (!window.__lumarisKeepLoading) {
         window.__lumarisPageReload = false;

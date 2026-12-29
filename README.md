@@ -49,6 +49,10 @@ Le registre global `QuizDirectory` associe un code au compte créateur. Chaque i
 
 1. Remplacer l’ancienne valeur publique par un nouveau secret aléatoire commun. Utiliser `npx wrangler secret put LUMAQUIZ_DIRECTORY_KEY` sur le site et sur le `main-client-worker` de chaque compte, dans leur environnement de déploiement. L’outil de mise à jour conserve ce secret lors des prochaines versions et ignore l’ancienne variable en clair. En local, utiliser un secret de test identique dans les fichiers `.dev.vars` ignorés par Git.
 2. Appliquer la migration Wrangler de `QuizDirectory` sur ce site et celle de `QuizStore` sur chaque `main-client-worker`, puis mettre à jour `lumaquiz-client-worker`. Le worker LumaQuiz doit conserver sa liaison locale `MAIN_CLIENT`.
+
+## Luma
+
+Luma est disponible dans l’espace connecté sur le site et dans l’app iPhone. Son cadenas active une écoute seule qui conserve les phrases jusqu’au déverrouillage; le bouton son coupe uniquement sa synthèse vocale. La préférence de voix coupée est partagée dans `workspace_prefs` via `luma.voice.muted`. Le micro reste arrêté pendant la génération et la lecture d’une réponse.
 3. Vérifier une création et une participation dans deux navigateurs distincts. Seul l’hôte doit pouvoir démarrer la partie. Recharger la page du joueur doit conserver sa place.
 
 ## Réglages ÉcoleDirecte
