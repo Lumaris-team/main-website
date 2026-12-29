@@ -39,7 +39,7 @@ function subjectOf(c) { return c?.matiereEnseignee || c?.subject || c?.matiere |
 function courseRows(data) { return Array.isArray(data?.coursesNext3Months) ? data.coursesNext3Months : []; }
 function courseKey(c) { return String(c?.date || "").slice(0, 10); }
 function coursesOn(data, key) { return courseRows(data).filter((c) => courseKey(c) === key).sort((a, b) => (timeToMinutes(a.horaireDebut) ?? 9999) - (timeToMinutes(b.horaireDebut) ?? 9999)); }
-function courseHours(rows) { const starts = rows.map((r) => timeToMinutes(r.horaireDebut)).filter(Number.isFinite); const ends = rows.map((r) => timeToMinutes(r.horaireFin)).filter(Number.isFinite); return starts.length && ends.length ? Math.max(0, (Math.max(...ends) - Math.min(...starts)) / 60) : 0; }
+function courseHours(rows) { return rows.reduce((sum, row) => { const start = timeToMinutes(row.horaireDebut), end = timeToMinutes(row.horaireFin); return Number.isFinite(start) && Number.isFinite(end) && end >= start ? sum + (end - start) / 60 : sum; }, 0); }
 function timeLabel(value) { return String(value || "—").replace(/^0(\d:)/, "$1"); }
 
 /* ---------------- Tasks ---------------- */

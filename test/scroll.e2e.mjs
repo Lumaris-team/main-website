@@ -264,9 +264,12 @@ test('student and parent navigation animates sign-in, account pages, tabs and si
         assert.ok(page.url().endsWith('/parents/#notes'));
         assert.equal(await page.locator('#tab-notes').evaluate(el => getComputedStyle(el).animationName),'lumaris-enter');
         await page.emulateMedia({reducedMotion:'reduce'});
-        await item('tasks').click();
-        await page.locator('#tab-tasks').waitFor();
-        assert.equal(await page.locator('#tab-tasks').evaluate(el => getComputedStyle(el).animationName),'none');
+        await item('home').click();
+        await page.locator('#tab-home').waitFor();
+        assert.equal(await page.locator('#tab-home').evaluate(el => getComputedStyle(el).animationName),'none');
+        assert.equal(await item('tasks').count(), 0);
+        assert.equal(await item('settings').count(), 0);
+        assert.equal(await item('account').count(), 0);
         await page.emulateMedia({reducedMotion:'no-preference'});
         await navbar.locator('.more').click();
       }
