@@ -69,6 +69,9 @@ body {
 .luma-orbit {
   position: relative; width: min(48vw, 340px); height: min(38vw, 260px); min-width: 220px; min-height: 170px;
   display: grid; place-items: center; align-self: center; justify-self: center; cursor: pointer;
+  /* Décalage vers le haut : `top` compose avec le transform du pressed state
+     et fonctionne quelle que soit la hauteur de la scène (mobile inclus). */
+  top: clamp(-64px, -7vh, -28px);
   transform-origin: center; touch-action: manipulation; user-select: none;
   transition: transform .42s cubic-bezier(.2, .78, .2, 1), filter .42s ease;
 }

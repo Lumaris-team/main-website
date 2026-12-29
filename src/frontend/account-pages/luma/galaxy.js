@@ -19,6 +19,11 @@ function smoothNoise(time, seed) {
   return sample(segment) + (sample(segment + 1) - sample(segment)) * ease;
 }
 
+function hash01(n) {
+  const raw = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return raw - Math.floor(raw);
+}
+
 function mobiusPoint(u, v) {
   const radius = 1 + v * Math.cos(u / 2);
   return [radius * Math.cos(u), radius * Math.sin(u), -v * Math.sin(u / 2)];
@@ -45,7 +50,13 @@ export function createLumaGalaxy(canvas) {
       const random = noise - Math.floor(noise);
       const u = step / steps * Math.PI * 2;
       const point = mobiusPoint(u, across);
-      particles.push({ u, v: across, x: point[0], y: point[1], z: point[2],
+      // Même texture floue que les bords : chaque point est dispersé dans un
+      // petit volume autour de la surface au lieu de rester sur le ruban plat.
+      const spread = 0.016 + random * 0.038;
+      particles.push({ u, v: across,
+        x: point[0] + (hash01(band * 12.9 + step * 0.37 + 1) - 0.5) * spread * 2,
+        y: point[1] + (hash01(band * 39.7 + step * 0.11 + 2) - 0.5) * spread * 2,
+        z: point[2] + (hash01(band * 71.3 + step * 0.53 + 3) - 0.5) * spread * 2,
         brightness: 0.46 + 0.54 * random, edge: false });
     }
   }
@@ -142,9 +153,9 @@ export function createLumaGalaxy(canvas) {
       const px = width / 2 + (driftX + rotatedX * pulse) * scale * depth;
       const py = height / 2 + (driftY + rotatedY * pulse * 0.70) * scale * depth;
       const colorIndex = Math.max(0, Math.min(63, Math.round(((particle.u / (Math.PI * 2) + (particle.v + 0.56) * 0.14 + t * 0.025) % 1) * 63)));
-      const dotSize = particle.edge
-        ? (0.95 + particle.brightness * 1.25 + activeVoice * 0.8) * (0.82 + depth * 0.2)
-        : (0.75 + particle.brightness * 1.25 + activeVoice * 0.9) * (0.82 + depth * 0.2);
+      // Une seule texture pour toute la galaxie : la formule des bords
+      // (points plus grands, plus doux) s'applique aussi à la surface.
+      const dotSize = (0.95 + particle.brightness * 1.25 + activeVoice * 0.8) * (0.82 + depth * 0.2);
       context.globalAlpha = Math.min(0.98, (0.29 + particle.brightness * 0.65) * (0.72 + Math.max(0, rotatedZ) * 0.22));
       context.fillStyle = colorCache[colorIndex];
       // fillRect plutôt qu'arc() : à ~23k particules, le coût par point
