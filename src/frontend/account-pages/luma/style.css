@@ -154,6 +154,23 @@ body {
 .luma-settings::backdrop { background: #030513aa; backdrop-filter: blur(8px); }
 .luma-settings h2 { margin: 9px 0 5px; }
 .luma-settings p { color: var(--luma-muted); font-size: .9rem; }
+.luma-conversations-dialog { width: min(560px, calc(100vw - 28px)); }
+.luma-dialog-action {
+  width: 100%; border: 1px solid #ffffff1f; border-radius: 14px; padding: 11px 13px;
+  background: linear-gradient(135deg, #6d63ff22, #80e9ff14); color: var(--luma-text);
+  text-align: left; cursor: pointer; font: inherit; margin: 8px 0 12px;
+}
+.luma-dialog-action:hover { border-color: #9e9aff66; background: #ffffff12; }
+.luma-conversation-list { display: grid; gap: 8px; max-height: min(52vh, 480px); overflow: auto; padding-right: 2px; }
+.luma-conversation-item {
+  display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; width: 100%; text-align: left;
+  border: 1px solid #ffffff16; border-radius: 14px; padding: 11px 13px; background: #ffffff08;
+  color: var(--luma-text); cursor: pointer; font: inherit;
+}
+.luma-conversation-item:hover, .luma-conversation-item[aria-current="true"] { border-color: #a9a4ff66; background: #8c87ff14; }
+.luma-conversation-item strong { font-size: .9rem; font-weight: 650; }
+.luma-conversation-item small { color: var(--luma-muted); font-size: .74rem; }
+.luma-conversation-empty { color: var(--luma-muted); font-size: .86rem; padding: 16px 4px; text-align: center; }
 .dialog-close { position: absolute; right: 18px; top: 15px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #ffffff0d; color: white; font-size: 1.4rem; cursor: pointer; }
 .palette-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 20px 0; }
 .palette-option { display: grid; justify-items: center; gap: 8px; padding: 10px 5px; border: 1px solid var(--luma-line); border-radius: 15px; background: #ffffff05; color: white; font: inherit; font-size: .69rem; cursor: pointer; }

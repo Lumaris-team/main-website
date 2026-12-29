@@ -35,6 +35,8 @@
           <span id="mode-label" class="sr-only">Passer en chat</span>
         </button>
         <button type="button" class="luma-quiet icon-only" id="settings-open" aria-label="Réglages de Luma">⚙</button>
+        <button type="button" class="luma-quiet icon-only" id="conversations-open" aria-label="Discussions précédentes" title="Discussions précédentes">☰</button>
+        <button type="button" class="luma-quiet icon-only" id="last-message" aria-label="Afficher le dernier message de Luma" title="Dernier message">↗</button>
         <button type="button" class="luma-quiet icon-only" id="reset-chat" aria-label="Effacer la conversation">↺</button>
       </div>
     </header>
@@ -92,6 +94,13 @@
         <small>Ce niveau ne contourne jamais la confirmation d’écriture ni le contrôle indépendant.</small>
       </div>
       <p class="settings-note">L’ordre des IA et AI Search se règlent dans <a href="/pages/settings/ai-prefs">Préférences IA</a>.</p>
+    </dialog>
+    <dialog class="luma-settings luma-conversations-dialog" id="luma-conversations" aria-labelledby="conversations-title">
+      <form method="dialog"><button class="dialog-close" aria-label="Fermer">×</button></form>
+      <span class="luma-eyebrow">GATEWAY · LUMA</span><h2 id="conversations-title">Discussions précédentes</h2>
+      <p>Les dix dernières conversations de Luma sont conservées dans le même historique Gateway que les autres chats.</p>
+      <button type="button" class="luma-dialog-action" id="new-conversation">＋ Nouvelle discussion</button>
+      <div class="luma-conversation-list" id="luma-conversation-list" aria-live="polite"></div>
     </dialog>
   </main>
 </body>

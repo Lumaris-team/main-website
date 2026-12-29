@@ -1,6 +1,9 @@
 import { authedFetch } from "/lib/auth.js";
-import { loadIcons } from "/lib/icons.js";
 import { createLumaGalaxy, paletteColors } from "./galaxy.js";
+
+async function loadLumaIcons(selector) {
+  try { const module = await import("/lib/icons.js"); await module.loadIcons(selector); } catch { /* The voice surface remains usable if shared icons are offline. */ }
+}
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#luma-app"), canvas = $("#luma-galaxy"), messages = $("#luma-messages");
@@ -15,6 +18,7 @@ const state = {
   muted: localStorage.getItem("lumaris_luma_voice_muted") === "true", controller: null,
   responseActive: false, responseSpeechDone: false, speechEpoch: 0, captureStarting: false, captureEpoch: 0, confirmationListening: false,
   autoConfirm: false,
+  conversationId: null, conversationName: "Luma", conversations: [],
 };
 
 async function api(path, options = {}) {
@@ -90,6 +94,10 @@ function speak(text, enabled = state.mode === "voice", { final = false } = {}) {
     utterance.onend = () => waitForSpeechQueue(epoch);
     utterance.onerror = () => waitForSpeechQueue(epoch);
   }
+  // Browsers can leave the speech queue paused after a tab switch. Resuming
+  // the queue does not change the device volume; it only asks the browser to
+  // play at the level already selected by the user.
+  speechSynthesis.resume?.();
   speechSynthesis.speak(utterance);
   return true;
 }
@@ -460,7 +468,9 @@ async function send(raw, fromVoice = false) {
   setPhase("thinking", "LUMA RÉFLÉCHIT"); $("#talk-button").disabled = true;
   if (state.mode === "voice") speak("Je réfléchis.");
   try {
-    const result = await api("/api/luma/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, write_policy: state.writePolicy, initiative: state.initiative }), signal: controller.signal });
+    const result = await api("/api/luma/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, write_policy: state.writePolicy, initiative: state.initiative, conversation_id: state.conversationId, conversation_name: state.conversationName }), signal: controller.signal });
+    state.conversationId = result.conversation_id || state.conversationId;
+    state.conversationName = result.conversation_name || state.conversationName;
     if (state.listenOnly) return;
     const events = Array.isArray(result.events) ? result.events : [];
     $("#luma-events").textContent = "";
@@ -523,14 +533,69 @@ async function confirmPending(confirm) {
     if (state.mode === "voice" && state.responseSpeechDone) finishVoiceResponse();
   }
 }
+function conversationDate(value) {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "Date inconnue";
+}
+function renderConversationList() {
+  const list = $("#luma-conversation-list");
+  if (!list) return;
+  list.replaceChildren();
+  if (!state.conversations.length) {
+    const empty = document.createElement("p"); empty.className = "luma-conversation-empty";
+    empty.textContent = "Aucune discussion Luma enregistrée pour le moment."; list.append(empty); return;
+  }
+  for (const conversation of state.conversations.slice(0, 10)) {
+    const button = document.createElement("button"); button.type = "button"; button.className = "luma-conversation-item";
+    button.dataset.id = conversation.id; button.setAttribute("aria-current", String(conversation.id === state.conversationId));
+    const title = document.createElement("strong"); title.textContent = conversation.name || "Luma";
+    const date = document.createElement("small"); date.textContent = conversationDate(conversation.lastMessageAt);
+    const count = document.createElement("small"); count.textContent = `${Number(conversation.messageCount || 0)} message${Number(conversation.messageCount || 0) > 1 ? "s" : ""}`;
+    button.append(title, date, count);
+    button.addEventListener("click", () => openConversation(conversation.id));
+    list.append(button);
+  }
+}
+async function openConversation(id, closeDialog = true) {
+  try {
+    const data = await api(`/api/luma/conversations/${encodeURIComponent(id)}`, { method: "GET" });
+    state.conversationId = data.conversation_id || id;
+    messages.replaceChildren();
+    const visible = (data.messages || []).filter(message => message.show !== false && ["user", "assistant"].includes(message.role));
+    for (const message of visible) appendMessage(message.role, message.text || "");
+    const lastReply = [...visible].reverse().find(message => message.role === "assistant");
+    if (lastReply?.text) showReply(lastReply.text);
+    renderConversationList();
+    if (closeDialog) $("#luma-conversations")?.close();
+  } catch (error) { showError(error); }
+}
+async function loadConversations({ autoOpen = false } = {}) {
+  const data = await api("/api/luma/conversations?limit=10", { method: "GET" });
+  state.conversations = Array.isArray(data.conversations) ? data.conversations.slice(0, 10) : [];
+  renderConversationList();
+  // Restore the last Gateway conversation only during the five-hour window.
+  const latest = state.conversations[0];
+  const latestTime = latest?.lastMessageAt ? new Date(latest.lastMessageAt).getTime() : 0;
+  const age = Date.now() - latestTime;
+  if (autoOpen && latest && Number.isFinite(latestTime) && age >= 0 && age <= 5 * 60 * 60 * 1000) {
+    await openConversation(latest.id, false);
+  }
+}
 async function loadHistory() {
   try {
-    const history = await api("/api/luma/history", { method: "GET" });
-    const visibleMessages = (history.messages || []).filter(message => message.show !== false && ["user", "assistant"].includes(message.role));
-    for (const message of visibleMessages) appendMessage(message.role, message.text || "");
-    const lastReply = [...visibleMessages].reverse().find(message => message.role === "assistant");
-    if (state.mode === "voice" && lastReply?.text) showReply(lastReply.text);
-  } catch (error) { showError(error); }
+    await loadConversations({ autoOpen: true });
+  } catch (gatewayError) {
+    // Gateway may be temporarily unavailable (or an older worker may not
+    // expose the route yet). The per-account Luma memory keeps the page usable
+    // until the next refresh without changing the conversation contract.
+    try {
+      const history = await api("/api/luma/history", { method: "GET" });
+      const visibleMessages = (history.messages || []).filter(message => message.show !== false && ["user", "assistant"].includes(message.role));
+      for (const message of visibleMessages) appendMessage(message.role, message.text || "");
+      const lastReply = [...visibleMessages].reverse().find(message => message.role === "assistant");
+      if (state.mode === "voice" && lastReply?.text) showReply(lastReply.text);
+    } catch (error) { showError(error || gatewayError); }
+  }
   finally { state.historyLoaded = true; $("#talk-button").disabled = false; $("#chat-input").disabled = false; }
 }
 async function savePalette(key) {
@@ -628,12 +693,42 @@ $("#chat-form").addEventListener("submit", event => {
   send(text);
 });
 $("#settings-open").addEventListener("click", () => $("#luma-settings").showModal());
+$("#conversations-open").addEventListener("click", async () => {
+  try { await loadConversations(); $("#luma-conversations").showModal(); }
+  catch (error) { showError(error); }
+});
+$("#last-message").addEventListener("click", async () => {
+  try {
+    let visible = [...messages.querySelectorAll(".luma-message.assistant")].map(node => node.textContent || "").filter(Boolean);
+    if (!visible.length && state.conversationId) {
+      const data = await api(`/api/luma/conversations/${encodeURIComponent(state.conversationId)}`, { method: "GET" });
+      visible = (data.messages || []).filter(message => message.role === "assistant" && message.show !== false).map(message => message.text || "").filter(Boolean);
+    }
+    if (!visible.length && !state.conversationId) {
+      await loadConversations();
+      const latest = state.conversations[0];
+      if (latest?.id) {
+        const data = await api(`/api/luma/conversations/${encodeURIComponent(latest.id)}`, { method: "GET" });
+        visible = (data.messages || []).filter(message => message.role === "assistant" && message.show !== false).map(message => message.text || "").filter(Boolean);
+      }
+    }
+    const last = visible.at(-1);
+    if (!last) { showReply("Aucun message de Luma n’est encore disponible."); return; }
+    showReply(last);
+    if (state.mode === "voice" && !state.muted) speak(last);
+  } catch (error) { showError(error); }
+});
+$("#new-conversation").addEventListener("click", () => {
+  state.conversationId = null; state.conversationName = "Luma"; state.pending = null;
+  messages.replaceChildren(); displayPending(null); fadeReply(); $("#luma-conversations")?.close();
+  setPhase("ready", "NOUVELLE DISCUSSION");
+});
 $("#reset-chat").addEventListener("click", async () => {
   if (!confirm("Effacer toute la conversation Luma ?")) return;
   state.listenOnly = false; state.lockedDraft = ""; state.responseActive = false;
   state.controller?.abort(); state.controller = null;
   stopVoice(false); cancelSpeech(false); renderVoiceControls(); displayPending(null);
-  try { await api("/api/luma/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); messages.replaceChildren(); fadeReply(); }
+  try { await api("/api/luma/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conversation_id: state.conversationId }) }); messages.replaceChildren(); state.conversationId = null; state.conversationName = "Luma"; fadeReply(); await loadConversations(); }
   catch (error) { showError(error); }
 });
 $("#pending-confirm").addEventListener("click", () => confirmPending(true));
@@ -643,7 +738,7 @@ const setOrbitPressed = pressed => orbit.classList.toggle("is-pressed", pressed)
 let orbitDrag = null;
 orbit.addEventListener("pointerdown", event => {
   if (event.target.closest("button") || (event.pointerType === "mouse" && event.button !== 0)) return;
-  orbit.setPointerCapture?.(event.pointerId);
+  try { orbit.setPointerCapture?.(event.pointerId); } catch { /* Some browsers reject capture on a canvas child. */ }
   setOrbitPressed(true);
   // Drag de la galaxie : désactivé en « réflexion » (mouvement aléatoire).
   orbitDrag = activePhase === "thinking" ? null : { x: event.clientX, y: event.clientY };
@@ -679,6 +774,6 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
-loadIcons("#mode-toggle [data-icon]").catch(() => undefined);
+loadLumaIcons("#mode-toggle [data-icon]");
 setMode("voice");
 loadSettings(); loadHistory();
