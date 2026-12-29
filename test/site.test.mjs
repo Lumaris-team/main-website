@@ -18,7 +18,7 @@ const ASSETS = {
 };
 
 test('public pages are readable without JavaScript or an account', async () => {
-  for (const path of ['/', '/demo', '/how-it-works', '/security', '/about-us', '/sign-up', '/sign-in', '/lumaquiz', '/sign-in-card']) {
+  for (const path of ['/', '/demo', '/how-it-works', '/security', '/about-us', '/pro', '/sign-up', '/sign-in', '/lumaquiz', '/sign-in-card']) {
     const response = await site.fetch(request(path), { ASSETS });
     assert.equal(response.status, 200);
     const html = await response.text();
@@ -27,9 +27,22 @@ test('public pages are readable without JavaScript or an account', async () => {
     if (path === '/how-it-works') {
       for (const term of ['Leitner', 'ÉcoleDirecte', 'Espace parents', 'JavaScript', 'LumaQuiz', 'MEGA', 'Réveils']) assert.ok(html.includes(term));
     }
+    if (path === '/pro') {
+      for (const term of ['99 €', '14 jours', 'Luma à la voix', 'ÉcoleDirecte', 'renouvellement manuel']) assert.ok(html.toLowerCase().includes(term.toLowerCase()));
+      assert.match(html, /rel="canonical" href="https:\/\/lumaris\.fr\.eu\.org\/pro"/);
+      assert.match(html, /application\/ld\+json/);
+      assert.doesNotMatch(html, /google-site-verification/);
+    }
   }
   const redirect = await site.fetch(request('/lumaquiz/?code=123456'), {ASSETS});
   assert.equal(redirect.headers.get('Location'), 'https://lumaris.test/lumaquiz?code=123456');
+});
+
+test('Lumaris Pro is included in the public sitemap and robots index', async () => {
+  const sitemap = await (await site.fetch(request('/sitemap.xml'), { ASSETS })).text();
+  assert.ok(sitemap.includes('https://lumaris.fr.eu.org/pro'));
+  const robots = await (await site.fetch(request('/robots.txt'), { ASSETS })).text();
+  assert.match(robots, /Sitemap: https:\/\/lumaris\.fr\.eu\.org\/sitemap\.xml/);
 });
 
 test('dashboard routes preserve the account prefix, including workspace alias', async () => {

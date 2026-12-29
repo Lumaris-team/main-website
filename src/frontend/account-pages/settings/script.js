@@ -1052,7 +1052,9 @@ function wireSidebar() {
       item.dataset.current = String(active);
     });
     links.forEach((link) => {
+      const isActiveSection = link.dataset.target === id;
       const menu = link.parentElement?.querySelector(".settings-subnav");
+      if (menu) menu.hidden = !isActiveSection;
       menu?.querySelectorAll("[data-subtarget]").forEach((item) => {
         const active = activeSectionPart(section) === item.dataset.subtarget;
         item.dataset.active = String(active);
@@ -1071,106 +1073,34 @@ function wireSidebar() {
     link.before(entry);
     entry.append(link);
 
+    // Les sous-parties sont des liens .settings-nav à part entière (même
+    // style, même bulle) listés sous leur section — visibles uniquement
+    // quand la section est active.
     const parts = [...section.querySelectorAll(".settings-subpart")];
     if (parts.length) {
-      const toggle = document.createElement("button");
-      toggle.type = "button";
-      toggle.className = "settings-subnav-toggle";
-      toggle.setAttribute("aria-label", `Afficher les sous-parties de ${link.textContent.trim()}`);
-      toggle.setAttribute("aria-expanded", "false");
-      toggle.innerHTML = '<span aria-hidden="true">⌄</span>';
       const menu = document.createElement("div");
       menu.className = "settings-subnav";
-      menu.setAttribute("role", "menu");
       menu.hidden = true;
       parts.forEach((part) => {
         if (!part.id) part.id = `${section.id}-${part.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
         const item = document.createElement("a");
         item.href = `#${part.id}`;
-        item.className = "settings-subnav-item";
+        item.className = "settings-nav";
         item.dataset.subtarget = part.id;
-        item.setAttribute("role", "menuitem");
         item.textContent = part.textContent.trim();
         item.addEventListener("click", (event) => {
           event.preventDefault();
-          menu.hidden = true;
-          toggle.setAttribute("aria-expanded", "false");
           setActive(section.id, { subpart: part.id });
           requestAnimationFrame(() => part.scrollIntoView({ block: "start", behavior: "smooth" }));
         });
         menu.append(item);
       });
-      entry.append(toggle, menu);
-      const openMenu = () => {
-        const open = menu.hidden;
-        document.querySelectorAll(".settings-subnav").forEach((other) => { other.hidden = true; });
-        document.querySelectorAll(".settings-subnav-toggle").forEach((other) => other.setAttribute("aria-expanded", "false"));
-        menu.hidden = !open;
-        toggle.setAttribute("aria-expanded", String(open));
-      };
-      let suppressNextClick = false;
-      toggle.addEventListener("click", (event) => {
-        event.stopPropagation();
-        if (suppressNextClick) {
-          suppressNextClick = false;
-          event.preventDefault();
-          return;
-        }
-        openMenu();
-      });
-      let holdTimer = 0;
-      toggle.addEventListener("pointerdown", (event) => {
-        if (event.pointerType !== "touch") return;
-        holdTimer = window.setTimeout(() => {
-          suppressNextClick = true;
-          openMenu();
-        }, 420);
-      }, { passive: true });
-      ["pointerup", "pointercancel", "pointermove", "pointerleave"].forEach((type) => {
-        toggle.addEventListener(type, () => {
-          clearTimeout(holdTimer);
-          if (type === "pointerup" && suppressNextClick) window.setTimeout(() => { suppressNextClick = false; }, 500);
-        }, { passive: true });
-      });
-      toggle.addEventListener("keydown", (event) => {
-        if (event.key === "ArrowDown") {
-          event.preventDefault();
-          if (menu.hidden) openMenu();
-          menu.querySelector("[role=menuitem]")?.focus();
-        }
-      });
-      menu.addEventListener("keydown", (event) => {
-        const items = [...menu.querySelectorAll("[role=menuitem]")];
-        const index = items.indexOf(document.activeElement);
-        if (event.key === "Escape") {
-          menu.hidden = true;
-          toggle.setAttribute("aria-expanded", "false");
-          toggle.focus();
-        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-          event.preventDefault();
-          const next = (index + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
-          items[next]?.focus();
-        }
-      });
+      entry.append(menu);
     }
     link.addEventListener("click", (event) => {
       event.preventDefault();
       setActive(link.dataset.target);
       section.scrollTop = 0;
-      // Ouvre la sous-nav de la partie cliquée pour révéler ses sous-parties.
-      const entry = link.parentElement;
-      const menu = entry?.querySelector(".settings-subnav");
-      const toggle = entry?.querySelector(".settings-subnav-toggle");
-      if (menu && toggle) {
-        document.querySelectorAll(".settings-subnav").forEach((other) => {
-          if (other !== menu) other.hidden = true;
-        });
-        document.querySelectorAll(".settings-subnav-toggle").forEach((other) => {
-          if (other !== toggle) other.setAttribute("aria-expanded", "false");
-        });
-        menu.hidden = false;
-        toggle.setAttribute("aria-expanded", "true");
-      }
     });
   });
 
@@ -1203,12 +1133,12 @@ function wireSidebar() {
   if (hashPart?.classList.contains("settings-subpart")) {
     requestAnimationFrame(() => hashPart.scrollIntoView({ block: "start" }));
   }
-  document.addEventListener("click", (event) => {
-    if (!event.target.closest(".settings-nav-entry")) {
-      document.querySelectorAll(".settings-subnav").forEach((menu) => { menu.hidden = true; });
-      document.querySelectorAll(".settings-subnav-toggle").forEach((toggle) => toggle.setAttribute("aria-expanded", "false"));
-    }
-  });
+
+  // Les sous-parties sont de vrais liens .settings-nav ajoutés après le
+  // premier attach de la bulle : on rattache l'indicateur pour les inclure.
+  import("/lib/nav-indicator.js").then(({ attachNavIndicator }) => {
+    attachNavIndicator(document.querySelector(".settings-sidebar"));
+  }).catch(() => undefined);
 }
 
 // ================= Init =================

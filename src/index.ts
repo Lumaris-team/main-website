@@ -4,6 +4,7 @@ const ACCOUNT_PATH = /^\/account\/([A-Za-z0-9_-]+)(\/.*)?$/;
 const SITE_URL = "https://lumaris.fr.eu.org";
 const SITE_ROUTES = {
   "/demo": "/pages/demo/",
+  "/pro": "/pages/pro/",
   "/how-it-works": "/pages/how-it-works/",
   "/about-us": "/pages/about-us/",
   "/security": "/pages/security/",
@@ -15,6 +16,7 @@ const SITE_ROUTES = {
 // Public, indexable pages only (sign-in/sign-up are noindex — excluded).
 const SITEMAP_URLS = [
   { loc: "/", priority: "1.0" },
+  { loc: "/pro", priority: "0.9" },
   { loc: "/demo", priority: "0.9" },
   { loc: "/how-it-works", priority: "0.8" },
   { loc: "/about-us", priority: "0.7" },
@@ -49,12 +51,14 @@ Lumaris (https://lumaris.fr.eu.org) est un projet scolaire open source développ
 - **ÉcoleDirecte** : synchronisation des notes, bulletins, emplois du temps et cahier de textes.
 - **Assistants IA** : résumé de cours, génération d'exercices, questions-réponses sur les chapitres, plusieurs modèles IA au choix par contexte.
 - **Luma** : assistante vocale intégrée à Lumaris.
+- **Lumaris Pro** : formule annuelle à 99 €, avec Luma à la voix, les outils IA des chapitres, la synthèse globale et l’intégration ÉcoleDirecte. Deux semaines sont offertes à la création de chaque compte. Le renouvellement est manuel et les données associées restent conservées après la période Pro.
 - **LumaQuiz** : application compagnon pour des sessions de quiz en direct en groupe, sans compte (pseudo + code à 6 chiffres).
 - **Fichiers** : espace de stockage intégré (intégration MEGA.nz).
 
 ## Pages
 
 - [Accueil](https://lumaris.fr.eu.org/): présentation du Workspace et de toutes les fonctionnalités.
+- [Lumaris Pro](https://lumaris.fr.eu.org/pro): formule Pro, fonctionnalités IA, Luma, ÉcoleDirecte, tarif et fonctionnement annuel.
 - [Démo](https://lumaris.fr.eu.org/demo): visite guidée du Workspace sur le web et de l'app iPhone, avec captures d'écran, sans compte.
 - [Comment ça marche](https://lumaris.fr.eu.org/how-it-works): le parcours complet, du cours de lundi à la dernière révision, avec ou sans ÉcoleDirecte.
 - [LumaQuiz](https://lumaris.fr.eu.org/lumaquiz): rejoindre une session de quiz en direct.

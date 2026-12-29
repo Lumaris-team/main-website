@@ -62,7 +62,7 @@ function effectiveZoom(element) {
 }
 
 export function attachNavIndicator(container) {
-  if (!container || container.dataset.navIndicator === "1") return;
+  if (!container) return;
   const items = navItemsOf(container);
   if (!items.length) return;
 
@@ -72,6 +72,11 @@ export function attachNavIndicator(container) {
   }
 
   ensureIndicatorStyles();
+
+  // Ré-attach idempotent : des items ajoutés après le premier attach
+  // (sous-menus construits en JS) doivent rejoindre la même bulle.
+  container.querySelector(":scope > .lumaris-nav-bubble")?.remove();
+  container._navIndicatorObserver?.disconnect();
 
   const bubble = document.createElement("span");
   bubble.className = "lumaris-nav-bubble";
@@ -111,6 +116,7 @@ export function attachNavIndicator(container) {
     subtree: true,
     attributeFilter: ["data-active", "class", "aria-current", "hidden"],
   });
+  container._navIndicatorObserver = observer;
 
   // Wrapping and font loading can move buttons without resizing the window.
   const layout = new ResizeObserver(() => {

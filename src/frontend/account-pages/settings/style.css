@@ -1730,41 +1730,14 @@ body {
 }
 .settings-hero-copy h1 { font-size: clamp(1.45rem, 2.2vw, 2rem); margin: 4px 0; }
 .settings-hero-copy p { font-size: .85rem; line-height: 1.4; }
-.settings-nav-entry { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; }
-.settings-nav-entry > .settings-nav { min-width: 0; }
-.settings-nav-entry > .settings-nav:only-child { grid-column: 1 / -1; }
-.settings-subnav-toggle {
-  width: 28px; height: 30px; border: 0; border-radius: 9px;
-  background: transparent; color: var(--settings-muted); cursor: pointer;
-  font-size: 1.05rem; transition: background .16s ease, color .16s ease, transform .16s ease;
-}
-.settings-subnav-toggle:hover, .settings-nav-entry:focus-within .settings-subnav-toggle {
-  color: var(--accent); background: var(--accent-soft);
-}
-.settings-subnav-toggle[aria-expanded="true"] { transform: rotate(180deg); color: var(--accent); }
+.settings-nav-entry { display: grid; gap: 3px; }
 .settings-subnav {
-  grid-column: 1 / -1;
   display: grid;
-  gap: 2px;
-  margin: 4px 0 4px;
-  padding: 5px;
-  max-height: min(320px, 50dvh);
-  overflow: auto;
-  border: 1px solid rgba(255,255,255,.1);
-  border-radius: 12px;
-  background: rgba(255,255,255,.04);
+  gap: 3px;
+  margin: 0 0 6px;
+  padding-left: 15px;
 }
 .settings-subnav[hidden] { display: none; }
-.settings-subnav-item {
-  display: flex; align-items: center; min-height: 38px; padding: 8px 10px;
-  border-radius: 10px; color: var(--settings-muted); text-decoration: none;
-  font-size: .8rem; line-height: 1.35; transition: background .16s ease, color .16s ease;
-}
-.settings-subnav-item::before { content: ""; width: 5px; height: 5px; margin-right: 9px; flex: none; border-radius: 50%; background: currentColor; opacity: .4; }
-.settings-subnav-item:hover, .settings-subnav-item[data-active="true"] {
-  color: var(--accent); background: var(--accent-soft);
-}
-.settings-subnav-item[data-active="true"]::before { opacity: 1; box-shadow: 0 0 10px var(--accent); }
 .settings-subpart {
   margin: 30px 4px 14px; padding: 10px 12px 10px 14px;
   border-left: 2px solid rgba(140,236,255,.42); border-radius: 0 9px 9px 0;
@@ -1781,6 +1754,12 @@ body {
 .settings-subpart + .appearance-preset-hint {
   margin: 4px 4px 0;
 }
+/* Intro de section : la marge haute négative collait la description au titre. */
+.settings-theme-head + .settings-theme-desc { margin-top: 10px; }
+/* Dans une ligne de réglage ou un panneau, pas de retrait de 56px ni de
+   marge négative — la description reste sous son libellé. */
+.set-row .settings-theme-desc,
+.settings-panel .settings-theme-desc { margin: 4px 0 0; }
 
 @media (max-width: 760px) {
   .settings-shell {
@@ -1800,10 +1779,8 @@ body {
   .settings-nav-list { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
   .settings-nav-group { display: flex; min-width: 0; padding: 7px; border: 1px solid rgba(255,255,255,.07); border-radius: 12px; }
   .settings-nav-heading { display: block; padding: 2px 5px 5px; font-size: .58rem; }
-  .settings-nav-entry { grid-template-columns: minmax(0,1fr) 24px; }
   .settings-nav { min-height: 34px; padding: 6px; gap: 6px; font-size: .68rem; }
   .settings-icon { display: none; }
-  .settings-subnav { position: fixed; top: auto; left: 10px; right: 10px; bottom: 12px; width: auto; max-height: 45dvh; }
   .settings-main { height: auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
   .settings-main > .settings-hero-copy { display: none; }
   .settings-main > .settings-theme { padding: 0 2px 22px 0; }
