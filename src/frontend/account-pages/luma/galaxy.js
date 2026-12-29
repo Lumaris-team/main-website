@@ -37,7 +37,7 @@ export function createLumaGalaxy(canvas) {
 
   // Dense surface cloud. Leaving a tiny overlap with the rounded edge cloud
   // makes the boundary feel organic instead of cut with a hard outline.
-  const bands = 27, steps = 192, halfWidth = 0.56;
+  const bands = 27, steps = 576, halfWidth = 0.56;
   for (let band = 0; band < bands; band++) {
     const across = (band + 0.5) / bands * 1.12 - 0.56;
     for (let step = 0; step < steps; step++) {
@@ -53,7 +53,7 @@ export function createLumaGalaxy(canvas) {
   // The two visible halves are one Möbius boundary. Points wrapped around
   // each edge in its local width/normal plane give that boundary a soft,
   // cylindrical volume instead of a flat cut face.
-  const edgeSteps = 160, edgeRing = 8;
+  const edgeSteps = 480, edgeRing = 8;
   for (const side of [-1, 1]) {
     for (let step = 0; step < edgeSteps; step++) {
       const u = step / edgeSteps * Math.PI * 2;
@@ -147,7 +147,10 @@ export function createLumaGalaxy(canvas) {
         : (0.75 + particle.brightness * 1.25 + activeVoice * 0.9) * (0.82 + depth * 0.2);
       context.globalAlpha = Math.min(0.98, (0.29 + particle.brightness * 0.65) * (0.72 + Math.max(0, rotatedZ) * 0.22));
       context.fillStyle = colorCache[colorIndex];
-      context.beginPath(); context.arc(px, py, Math.max(0.65, dotSize * 0.5), 0, Math.PI * 2); context.fill();
+      // fillRect plutôt qu'arc() : à ~23k particules, le coût par point
+      // devient le goulot — des points de ~1px sont visuellement identiques.
+      const r = Math.max(0.65, dotSize * 0.5);
+      context.fillRect(px - r, py - r, r * 2, r * 2);
     }
     context.globalAlpha = 1; context.globalCompositeOperation = "source-over";
     frame = requestAnimationFrame(draw);

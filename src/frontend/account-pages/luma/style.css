@@ -38,6 +38,11 @@ body {
 .luma-quiet.icon-only { width: 42px; padding: 0; font-size: 1.05rem; }
 .luma-state-button svg { width: 19px; height: 19px; display: block; margin: auto; }
 .luma-state-button[aria-pressed="true"] { color: #e6deff; border-color: #9c8bff7d; background: #8975ff25; box-shadow: inset 0 0 0 1px #8975ff14; }
+.mode-icon { display: none; width: 19px; height: 19px; }
+.mode-icon svg { width: 100%; height: 100%; display: block; }
+#mode-toggle .mode-icon-chat { display: block; }
+#mode-toggle[aria-pressed="true"] .mode-icon-chat { display: none; }
+#mode-toggle[aria-pressed="true"] .mode-icon-voice { display: block; }
 #mute-toggle .sound-off { display: none; }
 #mute-toggle[aria-pressed="true"] .sound-on { display: none; }
 #mute-toggle[aria-pressed="true"] .sound-off { display: block; }
@@ -48,7 +53,10 @@ body {
 }
 .luma-listen-preview[hidden] { display: none; }
 .luma-stage {
-  position: relative; display: grid; align-content: center; justify-items: center; min-height: 0;
+  position: relative; display: grid; justify-items: center; min-height: 0;
+  /* La galaxie occupe la zone flexible et se centre entre le haut de scène
+     et le bloc de texte du bas (phase + réponse + événements). */
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
   overflow: hidden; border: 1px solid var(--luma-line); border-radius: 34px;
   background: radial-gradient(ellipse at center, #25214c70, transparent 58%), linear-gradient(145deg, #141933b8, #090d20e8);
   box-shadow: 0 26px 90px #0005, inset 0 1px #ffffff0a;
@@ -71,7 +79,7 @@ body {
   position: absolute; width: 42%; height: 42%; border-radius: 50%; background: var(--luma-glow, #8669ff);
   opacity: .11; filter: blur(38px); animation: luma-halo 4s ease-in-out infinite alternate;
 }
-.luma-phase { z-index: 2; margin-top: -3px; color: #c3baff; font-size: .64rem; font-weight: 800; letter-spacing: .21em; text-align: center; }
+.luma-phase { z-index: 2; margin-top: 14px; color: #c3baff; font-size: .64rem; font-weight: 800; letter-spacing: .21em; text-align: center; }
 .luma-reply { z-index: 2; max-width: 620px; margin: 12px 20px 0; text-align: center; font-size: clamp(1rem, 2vw, 1.35rem); font-weight: 550; line-height: 1.5; }
 .luma-events { z-index: 2; min-height: 22px; margin-top: 8px; color: #aab8d5; font-size: .78rem; }
 .luma-conversation { max-height: min(28vh, 240px); overflow: auto; scrollbar-width: thin; }
@@ -144,7 +152,7 @@ body {
 .luma-page[data-mode="voice"] .luma-stage:before,
 .luma-page[data-mode="voice"] .luma-stage:after { display: none; }
 .luma-page[data-mode="voice"] .luma-orbit { width: min(94vw, 1000px); height: min(62svh, 650px); min-width: 0; min-height: 0; }
-.luma-page[data-mode="voice"] .luma-phase { margin-top: -10px; font-size: .67rem; letter-spacing: .16em; }
+.luma-page[data-mode="voice"] .luma-phase { margin-top: 8px; font-size: .67rem; letter-spacing: .16em; }
 .luma-page[data-mode="voice"] .luma-controls { align-self: end; padding-bottom: 2px; }
 .luma-page[data-mode="voice"] .luma-talk { width: 68px; height: 68px; }
 .luma-page[data-mode="voice"] .luma-pending { padding: 10px 12px; gap: 8px; }

@@ -1,4 +1,5 @@
 import { authedFetch } from "/lib/auth.js";
+import { loadIcons } from "/lib/icons.js";
 import { createLumaGalaxy, paletteColors } from "./galaxy.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -532,5 +533,6 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
+loadIcons("#mode-toggle [data-icon]").catch(() => undefined);
 setMode("voice");
 loadSettings(); loadHistory();
