@@ -5,13 +5,12 @@
     <link rel="stylesheet" href="/navigation.css">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080912">
-    <title>Lumaris — Parents</title>
+    <title>Lumaris — Espace parents</title>
     <meta name="robots" content="noindex, nofollow">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
-    <link rel="icon" type="image/png" sizes="512x512" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
     <style>html[data-auth-pending] body { visibility: hidden; }</style>
     <script type="module" blocking="render" src="/account-pages/init-auth.js"></script>
     <script type="module" src="/lib/settings.js"></script>
@@ -20,54 +19,66 @@
   </head>
   <body>
     <site-navbar site="parents"></site-navbar>
-
     <main class="parents">
       <header class="p-hero">
         <div class="hero-copy">
           <p class="hero-eyebrow"><span class="pulse"></span><span id="dateLabel">—</span></p>
-          <h1>Espace <em>parents</em></h1>
-          <p class="hero-sub" id="heroSub">Vue en lecture seule de la scolarité.</p>
+          <h1>Le suivi de <em>votre enfant</em></h1>
+          <p class="hero-sub" id="heroSub">Les informations scolaires utiles, réunies dans une vue claire et actualisée.</p>
         </div>
+        <div class="sync-note" id="syncStatus" role="status">Lecture seule · dernière actualisation —</div>
       </header>
 
-      <!-- Onglets internes (miroir de la navbar) -->
-      <nav class="p-tabs" role="tablist">
-        <a class="p-tab" href="#tasks" data-tab="tasks" role="tab">Tâches</a>
+      <nav class="p-tabs" role="tablist" aria-label="Espace parents">
+        <a class="p-tab" href="#home" data-tab="home" role="tab">Accueil</a>
+        <a class="p-tab" href="#timetable" data-tab="timetable" role="tab">Planning</a>
         <a class="p-tab" href="#notes" data-tab="notes" role="tab">Notes</a>
       </nav>
 
-      <!-- ==================== TASKS ==================== -->
-      <section id="tab-tasks" class="p-panel" role="tabpanel">
-        <div class="kpi-grid" id="taskKpis">
-          <div class="kpi"><span class="kpi-label">À faire aujourd'hui</span><span class="kpi-value" id="kpiToday">—</span></div>
-          <div class="kpi"><span class="kpi-label">Révision estimée aujourd'hui</span><span class="kpi-value" id="kpiTodayTime">—</span></div>
-          <div class="kpi"><span class="kpi-label">Travail restant estimé</span><span class="kpi-value" id="kpiRemaining">—</span></div>
-          <div class="kpi"><span class="kpi-label">Terminées</span><span class="kpi-value" id="kpiDone">—</span></div>
+      <section id="tab-home" class="p-panel" role="tabpanel">
+        <div class="kpi-grid parent-kpis">
+          <div class="kpi"><span class="kpi-label">Demain · début</span><span class="kpi-value" id="tomorrowStart">—</span><span class="kpi-detail" id="tomorrowDate">—</span></div>
+          <div class="kpi"><span class="kpi-label">Demain · fin</span><span class="kpi-value" id="tomorrowEnd">—</span><span class="kpi-detail" id="tomorrowCourseCount">—</span></div>
+          <div class="kpi"><span class="kpi-label">Heures de cours demain</span><span class="kpi-value" id="tomorrowHours">—</span><span class="kpi-detail">selon le planning synchronisé</span></div>
+          <div class="kpi"><span class="kpi-label">Dernière note</span><span class="kpi-value" id="latestGrade">—</span><span class="kpi-detail" id="latestGradeMeta">—</span></div>
         </div>
-
-        <div class="p-cols">
-          <div class="p-card">
-            <h2 class="p-card-title">À faire <span class="p-card-hint" id="todayCount"></span></h2>
+        <div class="dashboard-grid">
+          <article class="p-card feature-card">
+            <div class="card-heading"><div><p class="card-kicker">ÉcoleDirecte</p><h2 class="p-card-title">Les prochains changements</h2></div><span class="card-count" id="changeCount">0</span></div>
+            <div id="parentChanges" class="change-list"><p class="p-empty">Chargement du planning…</p></div>
+          </article>
+          <article class="p-card">
+            <div class="card-heading"><div><p class="card-kicker">Résultats</p><h2 class="p-card-title">Notes récentes</h2></div><span class="card-count" id="newGradeCount">0</span></div>
+            <div id="parentRecentGrades" class="compact-list"><p class="p-empty">Chargement des notes…</p></div>
+          </article>
+          <article class="p-card">
+            <div class="card-heading"><div><p class="card-kicker">Rythme de la semaine</p><h2 class="p-card-title">Jours les plus chargés</h2></div></div>
+            <div id="parentBusyDays" class="busy-days"><p class="p-empty">Calcul en cours…</p></div>
+          </article>
+          <article class="p-card">
+            <div class="card-heading"><div><p class="card-kicker">Organisation</p><h2 class="p-card-title">Travail à suivre</h2></div><a class="card-link" href="#timetable">Voir le planning</a></div>
+            <div class="kpi-inline"><span id="kpiToday">—</span><small>à faire aujourd'hui</small><span id="kpiRemaining">—</span><small>temps estimé restant</small></div>
             <div id="todayList" class="task-list"><p class="p-empty">Chargement…</p></div>
-          </div>
-          <div class="p-card">
-            <h2 class="p-card-title">Terminées <span class="p-card-hint">récemment</span></h2>
-            <div id="doneList" class="task-list"><p class="p-empty">Chargement…</p></div>
-          </div>
+          </article>
         </div>
       </section>
 
-      <!-- ==================== NOTES ==================== -->
+      <section id="tab-timetable" class="p-panel" role="tabpanel" hidden>
+        <div class="section-head"><div><p class="card-kicker">ÉcoleDirecte · 3 prochains mois</p><h2>Planning scolaire</h2></div><div class="planning-actions"><button type="button" class="ghost-btn" id="planningPrev" aria-label="Période précédente">‹</button><span id="planningRange">—</span><button type="button" class="ghost-btn" id="planningNext" aria-label="Période suivante">›</button></div></div>
+        <div id="parentPlanning" class="parent-planning"><p class="p-empty">Chargement du planning…</p></div>
+        <div class="changes-columns"><div class="p-card"><h2 class="p-card-title">Cours annulés</h2><div id="parentCancelled" class="change-list"><p class="p-empty">—</p></div></div><div class="p-card"><h2 class="p-card-title">Cours modifiés</h2><div id="parentModified" class="change-list"><p class="p-empty">—</p></div></div></div>
+      </section>
+
       <section id="tab-notes" class="p-panel" role="tabpanel" hidden>
         <div class="kpi-grid" id="notesKpis">
           <div class="kpi"><span class="kpi-label">Moyenne du trimestre</span><span class="kpi-value" id="kpiAvg">—</span></div>
           <div class="kpi"><span class="kpi-label">Notes ce trimestre</span><span class="kpi-value" id="kpiCount">—</span></div>
+          <div class="kpi"><span class="kpi-label">Notes récentes</span><span class="kpi-value" id="notesNewKpi">—</span></div>
         </div>
         <div id="notesStatus" role="status"></div>
         <div id="periodsWrap"><p class="p-empty">Chargement des notes…</p></div>
       </section>
     </main>
-
     <div id="tip" class="p-tip" hidden></div>
     <script type="module" src="/pages/parents/script.js"></script>
   </body>

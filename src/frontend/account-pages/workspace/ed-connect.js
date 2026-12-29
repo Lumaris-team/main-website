@@ -471,9 +471,15 @@ function wireRefresh(root, close, toast) {
       const session = await runEdNativeFlow({ user, pass, onStatus: setStatus, onQcm: askQcm });
       saveEdDirectSession({ token: session.token, eleveId: session.eleveId });
       setStatus("Synchronisation des données utiles…");
-      await syncEdImport(session.payloads);
+      const imported = await syncEdImport(session.payloads);
       passInput.value = "";
-      toast?.("ÉcoleDirecte actualisé — les données utiles sont synchronisées.");
+      const missing = [
+        imported.imported?.grades !== true ? "notes" : null,
+        imported.imported?.homeworks !== true ? "devoirs" : null,
+      ].filter(Boolean);
+      toast?.(missing.length
+        ? `Emploi du temps synchronisé; ${missing.join(" et ")} indisponibles.`
+        : "ÉcoleDirecte actualisé — emploi du temps, notes et devoirs synchronisés.");
       close(true);
     } catch (err) {
       setStatus(null); setError(err.message || "Actualisation impossible");
@@ -518,9 +524,15 @@ function wireNativeFlow(root, close, toast) {
       const session = await runEdNativeFlow({ user, pass, onStatus: setStatus, onQcm: askQcm });
       saveEdDirectSession({ token: session.token, eleveId: session.eleveId });
       setStatus("Synchronisation des données utiles…");
-      await syncEdImport(session.payloads);
+      const imported = await syncEdImport(session.payloads);
       passInput.value = "";
-      toast?.("ÉcoleDirecte connecté — les données utiles sont synchronisées.");
+      const missing = [
+        imported.imported?.grades !== true ? "notes" : null,
+        imported.imported?.homeworks !== true ? "devoirs" : null,
+      ].filter(Boolean);
+      toast?.(missing.length
+        ? `Emploi du temps synchronisé; ${missing.join(" et ")} indisponibles.`
+        : "ÉcoleDirecte connecté — emploi du temps, notes et devoirs synchronisés.");
       close(true);
     } catch (err) {
       setStatus(null); setError(err.message || "Connexion impossible");

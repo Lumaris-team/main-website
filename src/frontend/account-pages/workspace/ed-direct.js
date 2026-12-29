@@ -276,7 +276,17 @@ export async function syncEdImport(payloads) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ payloads: clean }),
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data?.error) throw new Error(data?.error || "Synchronisation ÉcoleDirecte impossible.");
-  return data;
+  const envelope = await res.json().catch(() => ({}));
+  // main-client-worker wraps successful API results as { resp }. Inspect the
+  // actual import result so a partial timetable failure cannot look successful.
+  const result = envelope?.resp ?? envelope;
+  if (!res.ok || result?.error || result?.ok === false) {
+    throw new Error(result?.error || envelope?.error || "Synchronisation ÉcoleDirecte impossible.");
+  }
+  if (result?.imported?.timetable !== true) {
+    const detail = result?.sync?.timetable?.error || result?.sync?.timetable?.skipped;
+    throw new Error(`La connexion ÉcoleDirecte a répondu, mais l’emploi du temps n’a pas été enregistré${detail ? ` : ${detail}` : "."}`);
+  }
+  window.dispatchEvent(new CustomEvent("lumaris-ed-imported", { detail: { timetable: true } }));
+  return result;
 }

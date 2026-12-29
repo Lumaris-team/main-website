@@ -5,7 +5,7 @@ import { initColorPickers } from "./color-picker.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
 import { initTranslationSettings } from "./translation-settings.js";
 import { initNavbarPreferences } from "./navbar-preferences.js";
-import { DEFAULT_DISPLAY_PREFERENCES, loadDisplayPreferences, saveDisplayPreferences } from "./display-preferences.js";
+import { DEFAULT_DISPLAY_PREFERENCES, loadDisplayPreferences, saveDisplayPreferences, TASK_FIELD_OPTIONS, loadTaskFieldPreferences, saveTaskFieldPreferences } from "./display-preferences.js";
 import { logWarn, errMsg } from "/lib/log.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -847,6 +847,38 @@ function wireDisplayPreferences() {
   });
 }
 
+function wireTaskFieldPreferences() {
+  const container = $("#taskFieldPreferences");
+  const status = $("#taskFieldPrefsStatus");
+  if (!container) return;
+  container.innerHTML = TASK_FIELD_OPTIONS.map(([key, label]) => `
+    <label class="pref-toggle task-field-toggle">
+      <input type="checkbox" data-task-field="${key}" checked disabled>
+      <span>${label}</span>
+    </label>`).join("");
+  const controls = [...container.querySelectorAll("[data-task-field]")];
+  let timer = 0;
+  loadTaskFieldPreferences().then((prefs) => {
+    controls.forEach((input) => { input.checked = prefs[input.dataset.taskField] !== false; });
+  }).catch(() => {
+    if (status) status.textContent = "Préférences locales utilisées.";
+  }).finally(() => controls.forEach((input) => { input.disabled = false; }));
+  const save = () => {
+    const current = Object.fromEntries(controls.map((input) => [input.dataset.taskField, input.checked]));
+    if (status) status.textContent = "Enregistrement…";
+    clearTimeout(timer);
+    timer = window.setTimeout(async () => {
+      try {
+        await saveTaskFieldPreferences(current);
+        if (status) status.textContent = "Champs synchronisés avec Lumaris.";
+      } catch (error) {
+        if (status) status.textContent = `Synchronisation impossible : ${error.message}`;
+      }
+    }, 180);
+  };
+  controls.forEach((input) => input.addEventListener("change", save));
+}
+
 // ================= Backup / restore =================
 function backupStatus(text, isError = false) {
   const row = $("#backupStatusRow");
@@ -1162,6 +1194,7 @@ async function initSettingsPage() {
   initColorPickers();
   wireSession();
   wireDisplayPreferences();
+  wireTaskFieldPreferences();
   wirePrivacy();
   wireBackup();
   wireCredentials();

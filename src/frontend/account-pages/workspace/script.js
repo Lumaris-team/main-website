@@ -1,6 +1,7 @@
 import { revealPanel } from "/lib/panel-motion.js";
 import { taskDay, taskDate, taskDone } from "/lib/task-dates.mjs";
 import { authedFetch, refreshSession, showAuthOverlay } from "/lib/auth.js";
+import { isTaskFieldVisible, loadTaskFieldPreferences } from "../settings/display-preferences.js";
 import { bindAiCopyControls, renderAiMarkup, renderCourseMarkup } from "./ai-markup.js";
 import { initAiMath } from "./ai-math.js";
 import { openImportModal, setImportTranscriber, setImportCleaner, setImportVision } from "./import-lesson.js";
@@ -878,6 +879,14 @@ const SORT_BY_OPTIONS = [
 // Sens par défaut de chaque tri : échéance et titre → croissant, priorité et
 // récent → décroissant.
 const SORT_DEFAULT_DIR = { date: 1, priority: -1, title: 1, recent: -1 };
+const GROUP_FIELD_BY_KEY = { due: "remind_date", subject: "subject_id", priority: "priority_id", label: "labels_id", type: "type_id", path: "path" };
+
+function availableTaskGroupOptions() {
+  return GROUP_BY_OPTIONS.filter(([key]) => !GROUP_FIELD_BY_KEY[key] || isTaskFieldVisible(GROUP_FIELD_BY_KEY[key]));
+}
+function availableTaskSortOptions() {
+  return SORT_BY_OPTIONS.filter(([key]) => key === "date" ? isTaskFieldVisible("remind_date") : key !== "priority" || isTaskFieldVisible("priority_id"));
+}
 
 function persistGroupSort() {
   try {
@@ -2007,7 +2016,13 @@ function rowsForView() {
   for (const t of view.tables) {
     for (const row of state.tables[t] || []) {
       if (hiddenSubs.has(Number(row.task_id))) continue;
-      if (!matchesQText(row.title, row.text_body, row.subject_id ? subjectName(row.subject_id) : "", row.path, row.comments)) continue;
+      if (!matchesQText(
+        row.title,
+        isTaskFieldVisible("text_body") ? row.text_body : "",
+        isTaskFieldVisible("subject_id") && row.subject_id ? subjectName(row.subject_id) : "",
+        isTaskFieldVisible("path") ? row.path : "",
+        isTaskFieldVisible("comments") ? row.comments : "",
+      )) continue;
       if (view.filter && !view.filter(row, t)) continue;
       if (!attrFilterMatch(row)) continue;
       if (!durMatch(row)) continue;
@@ -2047,7 +2062,13 @@ function renderDayAgenda() {
   for (const t of TASK_VIEWS[state.view].tables) {
     for (const row of state.tables[t] || []) {
       if (hiddenSubs.has(Number(row.task_id))) continue;
-      if (!matchesQText(row.title, row.text_body, row.subject_id ? subjectName(row.subject_id) : "", row.path, row.comments)) continue;
+      if (!matchesQText(
+        row.title,
+        isTaskFieldVisible("text_body") ? row.text_body : "",
+        isTaskFieldVisible("subject_id") && row.subject_id ? subjectName(row.subject_id) : "",
+        isTaskFieldVisible("path") ? row.path : "",
+        isTaskFieldVisible("comments") ? row.comments : "",
+      )) continue;
       if (TASK_VIEWS[state.view].filter && !TASK_VIEWS[state.view].filter(row, t)) continue;
       if (!attrFilterMatch(row)) continue;
       if (!durMatch(row)) continue;
@@ -2308,31 +2329,31 @@ function taskRowHTML({ table, row, occKey }) {
 
   const chips = [
     showKind ? go(isEvent ? "view:events" : "view:all", isEvent ? "événement" : "tâche", { cls: `ws-chip-kind ${isEvent ? "is-event" : ""}`, title: isEvent ? "Voir les événements" : "Voir toutes les tâches" }) : "",
-    subName ? go("subject", esc(subName), { cls: "ws-chip-subject", id: row.subject_id, title: "Ouvrir la matière" }) : "",
-    chapName ? go("chapter", esc(chapName), { cls: "ws-chip-chapter", id: row.chapter_id, title: "Ouvrir le chapitre" }) : "",
-    due && !isTrash ? `<span class="ws-chip ws-chip-due ${bucket}">${esc(due)}</span>` : "",
-    row.is_homework ? go("filter:is_homework", "DM", { cls: "ws-chip-homework", value: "1", title: "Filtrer : devoirs" }) : "",
-    row.after_class ? go("view:afterclass", "après-cours", { cls: "ws-chip-afterclass", title: "Filtrer : après-cours" }) : "",
+    isTaskFieldVisible("subject_id") && subName ? go("subject", esc(subName), { cls: "ws-chip-subject", id: row.subject_id, title: "Ouvrir la matière" }) : "",
+    isTaskFieldVisible("chapter_id") && chapName ? go("chapter", esc(chapName), { cls: "ws-chip-chapter", id: row.chapter_id, title: "Ouvrir le chapitre" }) : "",
+    isTaskFieldVisible("remind_date") && due && !isTrash ? `<span class="ws-chip ws-chip-due ${bucket}">${esc(due)}</span>` : "",
+    isTaskFieldVisible("is_homework") && row.is_homework ? go("filter:is_homework", "DM", { cls: "ws-chip-homework", value: "1", title: "Filtrer : devoirs" }) : "",
+    isTaskFieldVisible("after_class") && row.after_class ? go("view:afterclass", "après-cours", { cls: "ws-chip-afterclass", title: "Filtrer : après-cours" }) : "",
   ].join("");
 
   const attrs = [
-    labelRow ? go("filter:labels_id", esc(labelRow.name), { value: row.labels_id, style: `--chip:${esc(labelRow.color || "")}`, title: "Filtrer par cette étiquette" }) : "",
-    flagRow ? go("filter:flags_id", `${uiIcon("flag", 11)} ${esc(flagRow.name)}`, { value: row.flags_id, style: `--chip:${esc(flagRow.color || "")}`, title: "Filtrer par ce drapeau" }) : "",
-    methodRow ? go("filter:methods_id", `${uiIcon("brain", 11)} ${esc(methodRow.name)}`, { value: row.methods_id, style: `--chip:${esc(methodRow.color || "")}`, title: "Filtrer par cette méthode" }) : "",
-    typeRow ? go("filter:type_id", esc(typeRow.name), { value: row.type_id, style: `--chip:${esc(typeRow.color || "")}`, title: "Filtrer par ce type" }) : "",
-    attRow ? go("filter:attention_level_id", `${uiIcon("warning", 11)} ${esc(attRow.name)}`, { value: row.attention_level_id, style: `--chip:${esc(attRow.color || "")}`, title: "Filtrer par ce niveau d'attention" }) : "",
-    priRow?.name ? go("filter:priority_id", esc(priRow.name), { value: row.priority_id, style: `--chip:${esc(priRow.color || priColor || "")}`, title: "Filtrer par cette priorité" }) : "",
-    folderRow ? go("filter:path", esc(folderRow.name || row.path), { value: row.path, style: `--chip:${esc(folderRow.color || "")}`, title: `Filtrer le dossier ${esc(row.path)}` }) : "",
+    isTaskFieldVisible("labels_id") && labelRow ? go("filter:labels_id", esc(labelRow.name), { value: row.labels_id, style: `--chip:${esc(labelRow.color || "")}`, title: "Filtrer par cette étiquette" }) : "",
+    isTaskFieldVisible("flags_id") && flagRow ? go("filter:flags_id", `${uiIcon("flag", 11)} ${esc(flagRow.name)}`, { value: row.flags_id, style: `--chip:${esc(flagRow.color || "")}`, title: "Filtrer par ce drapeau" }) : "",
+    isTaskFieldVisible("methods_id") && methodRow ? go("filter:methods_id", `${uiIcon("brain", 11)} ${esc(methodRow.name)}`, { value: row.methods_id, style: `--chip:${esc(methodRow.color || "")}`, title: "Filtrer par cette méthode" }) : "",
+    isTaskFieldVisible("type_id") && typeRow ? go("filter:type_id", esc(typeRow.name), { value: row.type_id, style: `--chip:${esc(typeRow.color || "")}`, title: "Filtrer par ce type" }) : "",
+    isTaskFieldVisible("attention_level_id") && attRow ? go("filter:attention_level_id", `${uiIcon("warning", 11)} ${esc(attRow.name)}`, { value: row.attention_level_id, style: `--chip:${esc(attRow.color || "")}`, title: "Filtrer par ce niveau d'attention" }) : "",
+    isTaskFieldVisible("priority_id") && priRow?.name ? go("filter:priority_id", esc(priRow.name), { value: row.priority_id, style: `--chip:${esc(priRow.color || priColor || "")}`, title: "Filtrer par cette priorité" }) : "",
+    isTaskFieldVisible("path") && folderRow ? go("filter:path", esc(folderRow.name || row.path), { value: row.path, style: `--chip:${esc(folderRow.color || "")}`, title: `Filtrer le dossier ${esc(row.path)}` }) : "",
   ].join("");
 
   const counters = [
-    stepsCount ? go("detail", `${uiIcon("list", 11)} ${stepsCount}`, { cls: "ws-chip-count", title: `${stepsCount} étape${stepsCount > 1 ? "s" : ""} — ouvrir le détail` }) : "",
-    attCount ? go("detail", `${uiIcon("paperclip", 11)} ${attCount}`, { cls: "ws-chip-count", title: `${attCount} pièce${attCount > 1 ? "s" : ""} jointe${attCount > 1 ? "s" : ""} — ouvrir le détail` }) : "",
-    urlCount ? go("links", `${uiIcon("link", 11)} ${urlCount}`, { cls: "ws-chip-link", title: `${urlCount} lien${urlCount > 1 ? "s" : ""} — ouvrir${urlCount > 1 ? "s" : ""}` }) : "",
-    edCount ? go("detail", `ED ${edCount}`, { cls: "ws-chip-ed", title: `${edCount} interaction${edCount > 1 ? "s" : ""} ÉcoleDirecte — ouvrir le détail` }) : "",
-    row.remind ? go("detail", uiIcon("bell", 12), { cls: "ws-chip-remind", title: "Rappel actif — ouvrir le détail" }) : "",
-    row.push_tasks ? go("detail", uiIcon("smartphone", 12), { cls: "ws-chip-push", title: "Notification push — ouvrir le détail" }) : "",
-    row.duration ? go("detail", `${uiIcon("timer", 11)} ${fmtDur(row.duration)}`, { cls: "ws-chip-dur", title: `Durée estimée ${fmtDur(row.duration)} — ouvrir le détail` }) : "",
+    isTaskFieldVisible("steps") && stepsCount ? go("detail", `${uiIcon("list", 11)} ${stepsCount}`, { cls: "ws-chip-count", title: `${stepsCount} étape${stepsCount > 1 ? "s" : ""} — ouvrir le détail` }) : "",
+    isTaskFieldVisible("attachements_id") && attCount ? go("detail", `${uiIcon("paperclip", 11)} ${attCount}`, { cls: "ws-chip-count", title: `${attCount} pièce${attCount > 1 ? "s" : ""} jointe${attCount > 1 ? "s" : ""} — ouvrir le détail` }) : "",
+    isTaskFieldVisible("urls") && urlCount ? go("links", `${uiIcon("link", 11)} ${urlCount}`, { cls: "ws-chip-link", title: `${urlCount} lien${urlCount > 1 ? "s" : ""} — ouvrir${urlCount > 1 ? "s" : ""}` }) : "",
+    isTaskFieldVisible("ed_blocks") && edCount ? go("detail", `ED ${edCount}`, { cls: "ws-chip-ed", title: `${edCount} interaction${edCount > 1 ? "s" : ""} ÉcoleDirecte — ouvrir le détail` }) : "",
+    isTaskFieldVisible("reminder") && row.remind ? go("detail", uiIcon("bell", 12), { cls: "ws-chip-remind", title: "Rappel actif — ouvrir le détail" }) : "",
+    isTaskFieldVisible("push_tasks") && row.push_tasks ? go("detail", uiIcon("smartphone", 12), { cls: "ws-chip-push", title: "Notification push — ouvrir le détail" }) : "",
+    isTaskFieldVisible("duration") && row.duration ? go("detail", `${uiIcon("timer", 11)} ${fmtDur(row.duration)}`, { cls: "ws-chip-dur", title: `Durée estimée ${fmtDur(row.duration)} — ouvrir le détail` }) : "",
   ].join("");
 
   return `
@@ -3107,6 +3128,7 @@ function renderDetail() {
   let html = cfg.sections.map((sec) => {
     const items = sec.fields.filter((f) =>
       detailHasValue(f, row) &&
+      isTaskFieldVisible(f.key) &&
       (f.key in row || f.type === "reminder" || f.type === "recurrence" || f.type === "edblocks") &&
       (!f.tables || f.tables.includes(sel.table)) &&
       !(f.scope === "school" && row.scope === "extra") &&
@@ -3506,7 +3528,7 @@ function applyFieldVisibility(container) {
     const ft = w.dataset.ftables ? w.dataset.ftables.split(",").filter(Boolean) : [];
     const tableOk = ft.length === 0 || ft.includes(table);
     const scopeOk = !(w.dataset.fscope === "school" && scopeVal === "extra");
-    w.hidden = !(tableOk && scopeOk);
+    w.hidden = !(tableOk && scopeOk && isTaskFieldVisible(w.dataset.fkey));
   });
 }
 
@@ -4735,6 +4757,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
     initialTable;
 
   const fieldVisible = (f, table, scopeVal) =>
+    isTaskFieldVisible(f.key) &&
     (!f.tables || f.tables.includes(table)) &&
     !(f.scope === "school" && scopeVal === "extra");
 
@@ -6170,11 +6193,15 @@ function bindUI() {
   const groupSel = $("#groupSelect");
   const sortSel = $("#sortSelect");
   if (groupSel) {
-    groupSel.innerHTML = GROUP_BY_OPTIONS.map(([v, l]) => `<option value="${v}" ${v === state.groupBy ? "selected" : ""}>${l}</option>`).join("");
+    const options = availableTaskGroupOptions();
+    if (!options.some(([key]) => key === state.groupBy)) state.groupBy = "none";
+    groupSel.innerHTML = options.map(([v, l]) => `<option value="${v}" ${v === state.groupBy ? "selected" : ""}>${l}</option>`).join("");
     groupSel.onchange = () => { state.groupBy = groupSel.value; persistGroupSort(); renderContent(); };
   }
   if (sortSel) {
-    sortSel.innerHTML = SORT_BY_OPTIONS.map(([v, l]) => `<option value="${v}" ${v === state.sortBy ? "selected" : ""}>${l}</option>`).join("");
+    const options = availableTaskSortOptions();
+    if (!options.some(([key]) => key === state.sortBy)) state.sortBy = "title";
+    sortSel.innerHTML = options.map(([v, l]) => `<option value="${v}" ${v === state.sortBy ? "selected" : ""}>${l}</option>`).join("");
     sortSel.onchange = () => {
       state.sortBy = sortSel.value;
       state.sortDir = SORT_DEFAULT_DIR[sortSel.value] ?? 1;
@@ -6351,7 +6378,18 @@ function init() {
   initAiMath();
   bindUI();
   bindFieldInteractions();
-  loadAll().finally(prefetchWorkspace);
+  loadTaskFieldPreferences().then((fields) => {
+    const groupField = GROUP_FIELD_BY_KEY[state.groupBy];
+    let repaired = false;
+    if (groupField && fields[groupField] === false) { state.groupBy = "none"; repaired = true; }
+    if ((state.sortBy === "priority" && fields.priority_id === false) || (state.sortBy === "date" && fields.remind_date === false)) { state.sortBy = "title"; repaired = true; }
+    if (repaired) persistGroupSort();
+    const groupSel = $("#groupSelect");
+    const sortSel = $("#sortSelect");
+    if (groupSel) groupSel.innerHTML = availableTaskGroupOptions().map(([v, l]) => `<option value="${v}" ${v === state.groupBy ? "selected" : ""}>${l}</option>`).join("");
+    if (sortSel) sortSel.innerHTML = availableTaskSortOptions().map(([v, l]) => `<option value="${v}" ${v === state.sortBy ? "selected" : ""}>${l}</option>`).join("");
+    loadAll().finally(prefetchWorkspace);
+  });
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

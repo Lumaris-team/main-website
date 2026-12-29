@@ -78,6 +78,13 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
                 <label class="ws-field-check"><input type="checkbox" value="${v}" checked> ${label}</label>`).join("")}
             </div>
           </div>
+          <section class="lq-commentary" aria-labelledby="lqReportTitle">
+            <div class="lq-commentary-head">
+              <div><h3 id="lqReportTitle">Bilan individuel de fin</h3>
+                <p class="ws-tools-hint">L’IA repère les notions à revoir à partir des réponses de chaque joueur. À la fin, tu pourras choisir qui le reçoit dans l’écran de contrôle.</p></div>
+              <label class="lq-commentary-enable"><input id="lqReportEnabled" type="checkbox"> Activer</label>
+            </div>
+          </section>
           <section class="lq-commentary" aria-labelledby="lqCommentaryTitle">
             <div class="lq-commentary-head">
               <div><h3 id="lqCommentaryTitle">Commentaires de Luma</h3>
@@ -106,7 +113,7 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
               </div>
             </div>
           </section>
-          <div class="ws-field" id="lqGraderWrap"><span class="ws-field-label">Correcteur IA (réponses rédigées)</span>
+          <div class="ws-field" id="lqGraderWrap"><span class="ws-field-label" id="lqGraderLabel">IA de correction</span>
             <select id="lqGrader" aria-label="Fournisseur du correcteur">
               <option value="">Chargement des fournisseurs…</option>
             </select>
@@ -133,11 +140,15 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
   const provider = graderWrap.querySelector("#lqGrader");
   const model = graderWrap.querySelector("#lqGraderModel");
   const quota = graderWrap.querySelector(".model-quota");
+  const reportEnabled = root.querySelector("#lqReportEnabled");
+  const graderLabel = root.querySelector("#lqGraderLabel");
   let generation = 0;
   const syncGrader = async () => {
     const written = formatsEl.querySelector('input[value="written"]')?.checked;
-    graderWrap.style.display = written ? "" : "none";
-    if (!written || model.dataset.provider === provider.value) return;
+    const needed = written || reportEnabled.checked;
+    graderWrap.style.display = needed ? "" : "none";
+    graderLabel.textContent = written && reportEnabled.checked ? "IA de correction et de bilan" : written ? "Correcteur IA (réponses rédigées)" : "IA du bilan individuel";
+    if (!needed || model.dataset.provider === provider.value) return;
     const ticket = ++generation;
     model.dataset.provider = provider.value;
     model.disabled = true;
@@ -158,6 +169,7 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
   };
   provider.addEventListener("change", syncGrader);
   formatsEl.addEventListener("change", syncGrader);
+  reportEnabled.addEventListener("change", syncGrader);
   loadProviderDirectory().then(directory => {
     const active = directory.filter(item => item.enabled);
     provider.replaceChildren(...active.map(item => new Option(item.name || item.provider_id, item.provider_id)));
@@ -266,8 +278,9 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
         payload.scope = "subject";
         payload.subject_id = Number(subject.subject_id);
       }
-      if (formats.includes("written")) {
-        if (!model.value) throw new Error("Choisis un modèle de correction disponible.");
+      payload.knowledge_report = { enabled: reportEnabled.checked };
+      if (formats.includes("written") || reportEnabled.checked) {
+        if (!model.value) throw new Error("Choisis un modèle IA disponible pour la correction ou le bilan.");
         payload.grader_provider = provider.value;
         payload.grader_model = model.value;
       }

@@ -608,6 +608,16 @@ export async function renderTimetable() {
   }
 }
 
+// Reconnection depuis une autre sous-partie (par ex. Notes) : invalider le
+// miroir en mémoire pour que le prochain affichage lise immédiatement le
+// nouvel emploi du temps importé.
+window.addEventListener("lumaris-ed-imported", () => {
+  lastData = null;
+  lastDataAt = 0;
+  const view = document.getElementById("timetableView");
+  if (view && !view.hidden) renderTimetable().catch(() => {});
+});
+
 function bindTimetableControls(view) {
   view.querySelectorAll("[data-tt-mode]").forEach((button) => button.addEventListener("click", () => {
     const nextMode = button.dataset.ttMode;
