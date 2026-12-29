@@ -60,9 +60,12 @@ body {
 .luma-stage:after { width: 500px; height: 500px; border-color: #76deff0b; }
 .luma-orbit {
   position: relative; width: min(48vw, 340px); height: min(38vw, 260px); min-width: 220px; min-height: 170px;
-  display: grid; place-items: center; cursor: pointer; transition: transform .28s cubic-bezier(.2, 1.5, .4, 1);
+  display: grid; place-items: center; align-self: center; justify-self: center; cursor: pointer;
+  transform-origin: center; touch-action: manipulation; user-select: none;
+  transition: transform .42s cubic-bezier(.2, .78, .2, 1), filter .42s ease;
 }
-.luma-orbit.is-bumping { transform: scale(1.07); }
+.luma-orbit.is-pressed { transform: translateY(2px) scale(.976); filter: brightness(.94); }
+.luma-orbit:focus-visible { outline: 2px solid #b2a3ff; outline-offset: 5px; border-radius: 28px; }
 .luma-orbit canvas { position: relative; z-index: 2; width: 100%; height: 100%; filter: drop-shadow(0 0 18px var(--luma-glow, #8d7cff55)); }
 .luma-halo {
   position: absolute; width: 42%; height: 42%; border-radius: 50%; background: var(--luma-glow, #8669ff);

@@ -1,4 +1,4 @@
-import { providerNames, loadCatalog, showQuota } from "/lib/ai-models.js";
+import { providerNames, loadCatalog, loadProviderDirectory, showQuota } from "/lib/ai-models.js";
 // LumaQuiz — création d'un quiz en direct depuis la page d'une matière.
 // POST /api/quiz/create sur main-client-worker → questions générées par IA,
 // code 6 chiffres + clé de partie. L'hôte ouvre ensuite la page /host du
@@ -14,7 +14,6 @@ const FORMAT_OPTIONS = [
   ["truefalse", "Vrai / faux"],
   ["written", "Réponse rédigée (IA)"],
 ];
-const GRADER_PROVIDERS = Object.entries(providerNames);
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -109,7 +108,7 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
           </section>
           <div class="ws-field" id="lqGraderWrap"><span class="ws-field-label">Correcteur IA (réponses rédigées)</span>
             <select id="lqGrader" aria-label="Fournisseur du correcteur">
-              ${GRADER_PROVIDERS.map(([v, label]) => `<option value="${v}">${label}</option>`).join("")}
+              <option value="">Chargement des fournisseurs…</option>
             </select>
             <select id="lqGraderModel" data-lum-select="native" aria-label="Modèle de correction"></select>
             <div class="model-quota" role="status"></div>
@@ -159,7 +158,19 @@ export function openLumaQuizModal({ subject, chapters = [], chapter = null }) {
   };
   provider.addEventListener("change", syncGrader);
   formatsEl.addEventListener("change", syncGrader);
-  syncGrader();
+  loadProviderDirectory().then(directory => {
+    const active = directory.filter(item => item.enabled);
+    provider.replaceChildren(...active.map(item => new Option(item.name || item.provider_id, item.provider_id)));
+    if (!active.length) throw new Error("Aucun fournisseur actif");
+    provider.value = active.find(item => item.provider_id === "gemini")?.provider_id || active[0].provider_id;
+    delete model.dataset.provider;
+    syncGrader();
+  }).catch(() => {
+    provider.replaceChildren(...Object.entries(providerNames).map(([id, name]) => new Option(name, id)));
+    provider.value = "gemini";
+    delete model.dataset.provider;
+    syncGrader();
+  });
 
   const commentsEnabled = root.querySelector("#lqCommentsEnabled");
   const commentaryOptions = root.querySelector("#lqCommentaryOptions");

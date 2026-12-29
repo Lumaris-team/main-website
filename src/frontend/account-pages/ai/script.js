@@ -101,6 +101,18 @@ const categoryModels = () => state.categorizedModels[state.selectedCategory] || 
 function updateQuota() {
   const item = categoryModels().find(m => m.id === state.selectedModel);
   showQuota(document.getElementById("consumption-display"), item?.provider, item);
+  updateModelSummary();
+}
+
+function updateModelSummary() {
+  const categorySelect = document.getElementById("category-select");
+  const categoryLabel = document.getElementById("ai-category-label");
+  const modelLabel = document.getElementById("ai-selected-model");
+  if (!categorySelect || !categoryLabel || !modelLabel) return;
+  categoryLabel.textContent = categorySelect.selectedOptions[0]?.textContent?.split(" · ")[0] || "Discussion";
+  const item = categoryModels().find(model => model.id === state.selectedModel);
+  modelLabel.textContent = item ? `${item.brand} · ${item.name}` : "Choisis un modèle";
+  document.querySelector(".ai-shell")?.setAttribute("data-category", state.selectedCategory);
 }
 
 function fillSelect(id, entries, value) {
@@ -255,6 +267,7 @@ function updateSubmitButton() {
 function setupPromptBar() {
   const promptInput = document.getElementById("prompt-input");
   const submitButton = document.getElementById("prompt-submit");
+  const chatContainer = document.getElementById("chat-container");
 
   if (!promptInput || !submitButton) return;
 
@@ -291,8 +304,15 @@ function setupPromptBar() {
     sendMessage(message);
   });
 
+  chatContainer?.addEventListener("click", event => {
+    const suggestion = event.target.closest?.("[data-ai-prompt]");
+    if (!suggestion) return;
+    promptInput.value = suggestion.dataset.aiPrompt || "";
+    promptInput.dispatchEvent(new Event("input", { bubbles: true }));
+    promptInput.focus();
+  });
+
   // Édition / annulation déléguées (les bulles sont re-rendues en innerHTML)
-  const chatContainer = document.getElementById("chat-container");
   bindAiCopyControls(chatContainer);
   chatContainer?.addEventListener("click", (e) => {
     const copyButton = e.target.closest?.("[data-copy-response]");
@@ -335,7 +355,10 @@ function msgTimeHtml(ts) {
 function userMessageHtml(text, ts) {
   return `
     <div class="chat-message user" data-msg-role="user" data-msg-text="${encodeURIComponent(text)}">
-      <div class="chat-bubble">${escapeHtml(text)}${msgTimeHtml(ts)}<button type="button" class="msg-edit" title="Modifier et renvoyer" aria-label="Modifier le message">✎</button></div>
+      <div class="chat-message-body">
+        <div class="chat-message-meta"><span class="chat-author">Toi</span></div>
+        <div class="chat-bubble">${escapeHtml(text)}${msgTimeHtml(ts)}<button type="button" class="msg-edit" title="Modifier et renvoyer" aria-label="Modifier le message">✎</button></div>
+      </div>
     </div>
   `;
 }
@@ -358,6 +381,7 @@ async function sendMessage(message) {
   state.loading = true;
   state.abort = new AbortController();
   updateSubmitButton();
+  chatContainer.querySelector(".ai-welcome")?.remove();
   // Add user message
   chatContainer.insertAdjacentHTML("beforeend", userMessageHtml(message, new Date().toISOString()));
   const userMsgEl = chatContainer.lastElementChild;
@@ -365,16 +389,17 @@ async function sendMessage(message) {
   // Add loading message
   const loadingHtml = `
     <div class="chat-message ai loading">
-      <div class="chat-bubble">
-        <div class="loading-dot"></div>
-        <div class="loading-dot" style="animation-delay: 0.2s;"></div>
-        <div class="loading-dot" style="animation-delay: 0.4s;"></div>
+      <div class="chat-avatar" aria-hidden="true">✦</div>
+      <div class="chat-message-body">
+        <div class="chat-message-meta"><span class="chat-author">Lumaris</span><span class="chat-thinking">Réfléchit</span></div>
+        <div class="chat-bubble" role="status" aria-label="Réponse en préparation">
+          <div class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        </div>
       </div>
     </div>
   `;
   chatContainer.insertAdjacentHTML("beforeend", loadingHtml);
-
-  document.querySelector(".ai-prompt-bar").scrollIntoView({ block: "end" });
+  scrollChatToBottom(chatContainer);
 
   try {
     const category = CATEGORY_ALIASES[state.selectedCategory] || state.selectedCategory;
@@ -484,7 +509,11 @@ function displayAIMessage(content, ts) {
   if (!chatContainer) return;
 
   chatContainer.insertAdjacentHTML("beforeend", assistantMessageHtml(content, ts));
-  chatContainer.lastElementChild.scrollIntoView({ block: "start" });
+  scrollChatToBottom(chatContainer);
+}
+
+function scrollChatToBottom(container, behavior = "smooth") {
+  requestAnimationFrame(() => container.scrollTo({ top: container.scrollHeight, behavior }));
 }
 
 function assistantMessageHtml(content, ts) {
@@ -495,10 +524,16 @@ function assistantMessageHtml(content, ts) {
     : formatMessage(text);
   const copyAction = isImage ? "" : `<button type="button" class="ai-copy-response" data-copy-response aria-label="Copier la réponse"><span aria-hidden="true">⧉</span> Copier la réponse</button>`;
   const encodedText = isImage ? "" : encodeURIComponent(text);
+  const model = categoryModels().find(item => item.id === state.selectedModel);
+  const modelName = model ? `${model.brand} · ${model.name}` : "Assistant IA";
   return `
     <div class="chat-message ai" data-msg-role="assistant" data-msg-text="${encodedText}">
-      <div class="chat-bubble"><div class="ai-message-content">${messageContent}</div>
-        <div class="ai-message-footer">${copyAction}${msgTimeHtml(ts)}</div>
+      <div class="chat-avatar" aria-hidden="true">✦</div>
+      <div class="chat-message-body">
+        <div class="chat-message-meta"><span class="chat-author">Lumaris</span><span class="chat-model-tag">${escapeHtml(modelName)}</span></div>
+        <div class="chat-bubble"><div class="ai-message-content">${messageContent}</div>
+          <div class="ai-message-footer">${copyAction}${msgTimeHtml(ts)}</div>
+        </div>
       </div>
     </div>`;
 }
@@ -569,13 +604,48 @@ function showError(message) {
   const chatContainer = document.getElementById("chat-container");
   if (!chatContainer) return;
 
+  chatContainer.querySelector(".ai-welcome")?.remove();
   const errorHtml = `
-    <div class="chat-message ai">
-      <div class="chat-bubble" style="color: #ff6b6b;">${escapeHtml(message)}</div>
+    <div class="chat-message ai is-error">
+      <div class="chat-avatar" aria-hidden="true">!</div>
+      <div class="chat-message-body">
+        <div class="chat-message-meta"><span class="chat-author">Lumaris</span><span class="chat-thinking">Erreur</span></div>
+        <div class="chat-bubble">${escapeHtml(message)}</div>
+      </div>
     </div>
   `;
   chatContainer.insertAdjacentHTML("beforeend", errorHtml);
-  if (chatContainer.childElementCount > 1) chatContainer.lastElementChild.scrollIntoView({ block: "nearest" });
+  scrollChatToBottom(chatContainer);
+}
+
+function renderWelcome() {
+  const chatContainer = document.getElementById("chat-container");
+  if (!chatContainer) return;
+  const welcome = document.createElement("section");
+  welcome.className = "ai-welcome";
+  welcome.innerHTML = `
+    <div class="ai-welcome-mark" aria-hidden="true"><span>✦</span></div>
+    <span class="ai-eyebrow">TON ESPACE DE CONVERSATION</span>
+    <h2>Qu’est-ce qu’on explore&nbsp;?</h2>
+    <p>Pose une question, partage une idée ou demande une explication. On avance ensemble, à ton rythme.</p>
+    <div class="ai-suggestions" aria-label="Idées pour démarrer"></div>
+  `;
+  const ideas = [
+    ["✧", "Explique-moi une notion", "Explique-moi les dérivées avec un exemple simple."],
+    ["≡", "Structure mes idées", "Aide-moi à structurer mes idées pour un exposé."],
+    ["?", "Fais-moi réviser", "Pose-moi cinq questions pour réviser un cours."],
+    ["↗", "Résume un texte", "Aide-moi à résumer un texte en points clés."],
+  ];
+  const suggestions = welcome.querySelector(".ai-suggestions");
+  for (const [icon, title, prompt] of ideas) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ai-suggestion";
+    button.dataset.aiPrompt = prompt;
+    button.innerHTML = `<span class="ai-suggestion-icon" aria-hidden="true">${icon}</span><span>${title}</span><span class="ai-suggestion-arrow" aria-hidden="true">↗</span>`;
+    suggestions.append(button);
+  }
+  chatContainer.replaceChildren(welcome);
 }
 
 /* ===================== SIDEBAR BUTTONS ===================== */
@@ -680,7 +750,7 @@ function startNewConversation() {
   const chatContainer = document.getElementById("chat-container");
   if (!chatContainer) return;
 
-  chatContainer.innerHTML = "";
+  renderWelcome();
 
   // Show selector when starting new conversation
   state.selectorVisible = true;
@@ -695,7 +765,7 @@ function startNewConversation() {
   }
 
   // Show prompt bar
-  const promptBar = document.querySelector(".ai-prompt-bar");
+  const promptBar = document.querySelector(".ai-composer-wrap");
   if (promptBar) {
     promptBar.style.display = "flex";
   }
@@ -714,7 +784,7 @@ async function showConversations(offset = 0) {
   }
 
   // Hide prompt bar when showing conversations
-  const promptBar = document.querySelector(".ai-prompt-bar");
+  const promptBar = document.querySelector(".ai-composer-wrap");
   if (promptBar) {
     promptBar.style.display = "none";
   }
@@ -925,7 +995,7 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
       }
 
       // Show prompt bar when in a conversation
-      const promptBar = document.querySelector(".ai-prompt-bar");
+      const promptBar = document.querySelector(".ai-composer-wrap");
       if (promptBar) {
         promptBar.style.display = "flex";
       }
@@ -977,7 +1047,7 @@ async function showLimits() {
   }
 
   // Hide prompt bar
-  const promptBar = document.querySelector(".ai-prompt-bar");
+  const promptBar = document.querySelector(".ai-composer-wrap");
   if (promptBar) {
     promptBar.style.display = "none";
   }

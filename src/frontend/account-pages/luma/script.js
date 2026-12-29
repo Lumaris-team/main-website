@@ -69,8 +69,8 @@ function speak(text, enabled = state.mode === "voice", { final = false } = {}) {
   const french = speechSynthesis.getVoices().filter(voice => /^fr(?:-|_)/i.test(voice.lang));
   utterance.voice = french.find(voice => /female|am[eé]lie|julie|audrey|marie|samantha|denise|hortense|elo[iï]se|sophie|h[eé]l[eè]ne|catherine|claire|c[eé]line|virginie/i.test(voice.name)) || french.find(voice => /fr-FR/i.test(voice.lang)) || french[0] || null;
   utterance.lang = "fr-FR"; utterance.rate = 0.96; utterance.pitch = 1.08;
-  utterance.onstart = () => setPhase("speaking", "JE TE RÉPONDS");
   if (final) {
+    utterance.onstart = () => setPhase("speaking", "JE TE RÉPONDS");
     const epoch = state.speechEpoch;
     utterance.onend = () => waitForSpeechQueue(epoch);
     utterance.onerror = () => waitForSpeechQueue(epoch);
@@ -406,6 +406,7 @@ async function send(raw, fromVoice = false) {
     }
     const reply = result.text || "Je n’ai pas pu répondre pour le moment.";
     $("#luma-reply").textContent = reply; appendMessage("assistant", reply);
+    if (state.mode === "chat") setPhase("speaking", "RÉPONSE PRÊTE");
     if (result.pending) displayPending(result.pending); else displayPending(null);
     speak(reply, state.mode === "voice", { final: state.mode === "voice" });
   } catch (error) {
@@ -430,6 +431,7 @@ async function confirmPending(confirm) {
     const data = await api("/api/luma/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: state.pending.id, confirm }) });
     const line = confirm && data.confirmed ? "C’est fait." : "D’accord, je n’ai rien changé.";
     appendMessage("assistant", line); $("#luma-reply").textContent = line; displayPending(null);
+    if (state.mode === "chat") setPhase("speaking", "RÉPONSE PRÊTE");
     if (state.mode === "voice" && !state.listenOnly) {
       state.responseActive = true; state.responseSpeechDone = false;
       speak(line, true, { final: true });
@@ -498,8 +500,26 @@ $("#reset-chat").addEventListener("click", async () => {
 });
 $("#pending-confirm").addEventListener("click", () => confirmPending(true));
 $("#pending-cancel").addEventListener("click", () => confirmPending(false));
-$("#luma-orbit").addEventListener("click", event => { if (event.target.closest("button")) return; const orbit = $("#luma-orbit"); orbit.classList.add("is-bumping"); setTimeout(() => orbit.classList.remove("is-bumping"), 300); });
-$("#luma-orbit").addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); $("#luma-orbit").click(); } });
+const orbit = $("#luma-orbit");
+const setOrbitPressed = pressed => orbit.classList.toggle("is-pressed", pressed);
+orbit.addEventListener("pointerdown", event => {
+  if (event.target.closest("button") || (event.pointerType === "mouse" && event.button !== 0)) return;
+  orbit.setPointerCapture?.(event.pointerId);
+  setOrbitPressed(true);
+});
+for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  orbit.addEventListener(name, () => setOrbitPressed(false));
+}
+orbit.addEventListener("keydown", event => {
+  if ((event.key === "Enter" || event.key === " ") && !event.repeat) {
+    event.preventDefault();
+    setOrbitPressed(true);
+  }
+});
+orbit.addEventListener("keyup", event => {
+  if (event.key === "Enter" || event.key === " ") setOrbitPressed(false);
+});
+orbit.addEventListener("blur", () => setOrbitPressed(false));
 document.addEventListener("keydown", event => {
   if (event.code === "Space" && !event.repeat && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) { event.preventDefault(); setMode("chat"); cancelSpeech(); }
   if (event.key === "Escape" && $("#luma-settings").open) $("#luma-settings").close();

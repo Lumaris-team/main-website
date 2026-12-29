@@ -7,21 +7,88 @@ const rgb = (hex) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 export const paletteColors = (key) => PALETTES[key] || PALETTES.aurora;
 
 const interpolate = (a, b, t) => a.map((value, i) => Math.round(value + (b[i] - value) * t));
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+function smoothNoise(time, seed) {
+  const segment = Math.floor(time), blend = time - segment;
+  const ease = blend * blend * (3 - 2 * blend);
+  const sample = (index) => {
+    const raw = Math.sin((index + seed) * 127.1 + seed * 311.7) * 43758.5453;
+    return (raw - Math.floor(raw)) * 2 - 1;
+  };
+  return sample(segment) + (sample(segment + 1) - sample(segment)) * ease;
+}
+
+function mobiusPoint(u, v) {
+  const radius = 1 + v * Math.cos(u / 2);
+  return [radius * Math.cos(u), radius * Math.sin(u), -v * Math.sin(u / 2)];
+}
+
+function normalized(vector) {
+  const length = Math.hypot(vector[0], vector[1], vector[2]) || 1;
+  return vector.map(value => value / length);
+}
 
 export function createLumaGalaxy(canvas) {
   const context = canvas.getContext("2d", { alpha: true });
   let palette = "aurora", phase = "ready", frame = 0, width = 0, height = 0, ratio = 1, voiceLevel = 0;
-  let motionTime = 0, lastStamp = 0;
-  const bands = 27, steps = 192;
+  let motionTime = 0, lastStamp = 0, thinkingBlend = 0, facingBlend = 0, rotationAngle = 0;
   const particles = [];
+
+  // Dense surface cloud. Leaving a tiny overlap with the rounded edge cloud
+  // makes the boundary feel organic instead of cut with a hard outline.
+  const bands = 27, steps = 192, halfWidth = 0.56;
   for (let band = 0; band < bands; band++) {
     const across = (band + 0.5) / bands * 1.12 - 0.56;
     for (let step = 0; step < steps; step++) {
       const noise = Math.sin((band + 1) * 127.1 + (step + 1) * 311.7) * 43758.5453;
-      particles.push({ u: step / steps * Math.PI * 2, v: across + (noise - Math.floor(noise) - 0.5) * 0.018,
-        brightness: 0.46 + 0.54 * (noise - Math.floor(noise)) });
+      const random = noise - Math.floor(noise);
+      const u = step / steps * Math.PI * 2;
+      const point = mobiusPoint(u, across);
+      particles.push({ u, v: across, x: point[0], y: point[1], z: point[2],
+        brightness: 0.46 + 0.54 * random, edge: false });
     }
   }
+
+  // The two visible halves are one Möbius boundary. Points wrapped around
+  // each edge in its local width/normal plane give that boundary a soft,
+  // cylindrical volume instead of a flat cut face.
+  const edgeSteps = 160, edgeRing = 8;
+  for (const side of [-1, 1]) {
+    for (let step = 0; step < edgeSteps; step++) {
+      const u = step / edgeSteps * Math.PI * 2;
+      const v = side * halfWidth;
+      const center = mobiusPoint(u, v);
+      const before = mobiusPoint(u - 0.012, v);
+      const after = mobiusPoint(u + 0.012, v);
+      const tangent = normalized(after.map((value, axis) => value - before[axis]));
+      const widthDirection = normalized([
+        Math.cos(u / 2) * Math.cos(u),
+        Math.cos(u / 2) * Math.sin(u),
+        -Math.sin(u / 2),
+      ]);
+      const normal = normalized([
+        tangent[1] * widthDirection[2] - tangent[2] * widthDirection[1],
+        tangent[2] * widthDirection[0] - tangent[0] * widthDirection[2],
+        tangent[0] * widthDirection[1] - tangent[1] * widthDirection[0],
+      ]);
+      for (let around = 0; around < edgeRing; around++) {
+        const noise = Math.sin((side + 2) * 71.9 + (step + 1) * 19.19 + (around + 1) * 91.73) * 43758.5453;
+        const random = noise - Math.floor(noise);
+        const ca = Math.cos(around / edgeRing * Math.PI * 2 + (random - 0.5) * 0.28);
+        const sa = Math.sin(around / edgeRing * Math.PI * 2 + (random - 0.5) * 0.28);
+        const edgeRadius = 0.044 + random * 0.034;
+        const point = center.map((value, axis) => value + edgeRadius * (ca * widthDirection[axis] + sa * normal[axis]));
+        particles.push({
+          u, v,
+          x: point[0], y: point[1], z: point[2],
+          edge: true,
+          brightness: 0.38 + random * 0.62,
+        });
+      }
+    }
+  }
+
   let colorCache = [];
   function makeColors() {
     const colors = paletteColors(palette).map(rgb);
@@ -37,31 +104,50 @@ export function createLumaGalaxy(canvas) {
     canvas.width = Math.max(1, Math.round(width * ratio)); canvas.height = Math.max(1, Math.round(height * ratio));
   };
   const observer = new ResizeObserver(resize); observer.observe(canvas); resize(); makeColors();
+
   const draw = (stamp) => {
+    const delta = lastStamp ? Math.min(0.1, Math.max(0, stamp - lastStamp) * 0.001) : 0;
     context.setTransform(ratio, 0, 0, ratio, 0, 0); context.clearRect(0, 0, width, height);
     context.globalCompositeOperation = "lighter";
-    const speed = phase === "thinking" ? 1.55 : phase === "speaking" ? 0.92 : 0.34 + voiceLevel * 2.2;
-    if (lastStamp) motionTime += Math.min(0.1, Math.max(0, stamp - lastStamp) * 0.001) * speed;
+    const activeVoice = clamp(voiceLevel, 0, 1);
+    const speed = phase === "thinking" ? 1.3 : phase === "speaking" ? 0.38 : 0.32 + activeVoice * 2.15;
+    motionTime += delta * speed;
+    thinkingBlend += ((phase === "thinking" ? 1 : 0) - thinkingBlend) * Math.min(1, delta * 2.7);
+    facingBlend += ((phase === "speaking" ? 1 : 0) - facingBlend) * Math.min(1, delta * 4.2);
+    if (phase === "speaking") rotationAngle *= Math.exp(-delta * 4.4);
+    else rotationAngle = (rotationAngle + delta * (phase === "thinking" ? 0.62 : 0.10 + activeVoice * 0.44)) % (Math.PI * 2);
     lastStamp = stamp;
     const t = motionTime;
-    const pulse = 1 + voiceLevel * 0.14 + Math.sin(t * 1.6) * 0.012;
-    const scale = Math.min(width, height) * 0.405 * pulse;
-    const tilt = Math.sin(t * 0.32) * 0.24 + voiceLevel * 0.16;
+    const exploratory = 1 - facingBlend;
+    const yaw = (rotationAngle + Math.sin(t * 0.21) * 0.045 + smoothNoise(t * 0.78, 4.1) * 0.48 * thinkingBlend + activeVoice * 0.12) * exploratory;
+    const pitch = (Math.sin(t * 0.17) * 0.032 + smoothNoise(t * 1.07, 8.7) * 0.28 * thinkingBlend + activeVoice * 0.10) * exploratory;
+    const roll = (Math.sin(t * 0.13) * 0.025 + smoothNoise(t * 0.56, 13.2) * 0.22 * thinkingBlend) * exploratory;
+    const driftX = smoothNoise(t * 1.18, 19.4) * 0.028 * thinkingBlend * exploratory;
+    const driftY = smoothNoise(t * 0.91, 23.8) * 0.020 * thinkingBlend * exploratory;
+    const pulse = 1 + activeVoice * 0.07 + Math.sin(t * 1.6) * 0.012;
+    const scale = Math.min(width / 3.72, height / 2.48) * pulse;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const cr = Math.cos(roll), sr = Math.sin(roll);
+
     for (const particle of particles) {
-      const { u: baseU, v, brightness } = particle;
-      const u = baseU + t * (0.055 + voiceLevel * 0.12);
-      const radius = 1 + v * Math.cos(u / 2);
-      const x = radius * Math.cos(u), y = radius * Math.sin(u), z = -v * Math.sin(u / 2);
-      const xx = x * Math.cos(tilt) - z * Math.sin(tilt);
-      const zz = x * Math.sin(tilt) + z * Math.cos(tilt);
-      const depth = 1 / (1 + zz * 0.16);
-      const px = width / 2 + xx * scale * depth;
-      const py = height / 2 + y * scale * depth * 0.72;
-      const colorIndex = Math.max(0, Math.min(63, Math.round(((baseU / (Math.PI * 2) + (v + .56) * .14 + t * .025) % 1) * 63)));
-      const size = Math.max(0.65, (0.75 + brightness * 1.25 + voiceLevel * 0.9) * (0.82 + depth * 0.2));
-      context.globalAlpha = Math.min(0.98, (0.30 + brightness * 0.64) * (0.72 + Math.max(0, zz) * .22));
+      const x = particle.x * cy + particle.z * sy;
+      const z = -particle.x * sy + particle.z * cy;
+      const y2 = particle.y * cp - z * sp;
+      const z2 = particle.y * sp + z * cp;
+      const rotatedX = x * cr - y2 * sr;
+      const rotatedY = x * sr + y2 * cr;
+      const rotatedZ = z2;
+      const depth = 1 / (1 + rotatedZ * 0.16);
+      const px = width / 2 + (driftX + rotatedX * pulse) * scale * depth;
+      const py = height / 2 + (driftY + rotatedY * pulse * 0.70) * scale * depth;
+      const colorIndex = Math.max(0, Math.min(63, Math.round(((particle.u / (Math.PI * 2) + (particle.v + 0.56) * 0.14 + t * 0.025) % 1) * 63)));
+      const dotSize = particle.edge
+        ? (0.95 + particle.brightness * 1.25 + activeVoice * 0.8) * (0.82 + depth * 0.2)
+        : (0.75 + particle.brightness * 1.25 + activeVoice * 0.9) * (0.82 + depth * 0.2);
+      context.globalAlpha = Math.min(0.98, (0.29 + particle.brightness * 0.65) * (0.72 + Math.max(0, rotatedZ) * 0.22));
       context.fillStyle = colorCache[colorIndex];
-      context.beginPath(); context.arc(px, py, size * 0.5, 0, Math.PI * 2); context.fill();
+      context.beginPath(); context.arc(px, py, Math.max(0.65, dotSize * 0.5), 0, Math.PI * 2); context.fill();
     }
     context.globalAlpha = 1; context.globalCompositeOperation = "source-over";
     frame = requestAnimationFrame(draw);
@@ -70,7 +156,7 @@ export function createLumaGalaxy(canvas) {
   return {
     setPalette(value) { palette = value; makeColors(); },
     setPhase(value) { phase = value; },
-    setVoiceLevel(value) { voiceLevel = Math.max(0, Math.min(1, Number(value) || 0)); },
+    setVoiceLevel(value) { voiceLevel = clamp(Number(value) || 0, 0, 1); },
     stop() { cancelAnimationFrame(frame); observer.disconnect(); },
   };
 }

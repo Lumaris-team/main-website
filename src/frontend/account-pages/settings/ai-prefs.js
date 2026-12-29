@@ -17,6 +17,7 @@ const CONTEXTS = [
   { key: "luma", label: "Luma · assistant vocal", hint: "Ordre des modèles et recherche IA pour la conversation vocale" },
   { key: "luma_guard", label: "Luma · vérification des actions", hint: "Modèle indépendant qui contrôle chaque modification avant confirmation" },
 ];
+const MAX_PLAN_ENTRIES = 24;
 
 let PROVIDERS = Object.keys(providerNames);
 const PROVIDER_LABELS = { ...providerNames };
@@ -82,6 +83,8 @@ function planOf(ctxKey) {
 // présent dans celui-ci.
 function isAvailable(entry) {
   if (!entry.model) return false;
+  const provider = state.directory.find((item) => item.provider_id === entry.provider);
+  if (provider && !provider.enabled) return false;
   const models = modelsOf(entry.provider);
   return !models.length || models.some((m) => m.id === entry.model);
 }
@@ -183,16 +186,17 @@ function buildRow(entry, index, plan, busy) {
   select.dataset.field = "model";
   select.setAttribute("aria-label", `Modèle ${label(entry.provider)}`);
   select.disabled = busy;
+  const selectableModels = models.filter((model) => !plan.some((other, otherIndex) => otherIndex !== index && other.provider === entry.provider && other.model === model.id));
   if (!models.length) {
     select.append(new Option("Catalogue indisponible", ""));
     select.disabled = true;
   } else {
-    if (entry.model && !models.some((m) => m.id === entry.model)) {
+    if (entry.model && !selectableModels.some((m) => m.id === entry.model)) {
       const stale = new Option(`${entry.model} — indisponible`, entry.model);
-      stale.title = "Ce modèle n'est plus proposé. Choisissez-en un autre.";
+      stale.title = "Ce modèle n’est plus disponible pour cette ligne. Choisissez un autre modèle.";
       select.append(stale);
     }
-    for (const m of models) {
+    for (const m of selectableModels) {
       const opt = new Option(`${m.label || m.id}${m.cost ? ` · ${m.cost}` : ""}`, m.id);
       opt.title = [m.description, m.quality ? `Qualité : ${m.quality}` : ""].filter(Boolean).join(" — ");
       select.append(opt);
@@ -228,7 +232,7 @@ function buildRow(entry, index, plan, busy) {
   tools.append(
     iconButton({ action: "move", dir: "-1", title: `Monter ${name}`, icon: "chevron-up", disabled: busy || index === 0 }),
     iconButton({ action: "move", dir: "1", title: `Descendre ${name}`, icon: "chevron-down", disabled: busy || index === plan.length - 1 }),
-    iconButton({ action: "duplicate", title: `Ajouter ${name} avec un autre modèle`, icon: "copy", disabled: busy || models.length < 2 || !unusedModels.some((model) => model.id !== entry.model) }),
+    iconButton({ action: "duplicate", title: `Ajouter ${name} avec un autre modèle`, icon: "copy", disabled: busy || plan.length >= MAX_PLAN_ENTRIES || models.length < 2 || !unusedModels.some((model) => model.id !== entry.model) }),
     iconButton({ action: "remove", title: `Retirer ${name}`, icon: "x", danger: true, disabled: busy }),
   );
 
@@ -265,7 +269,7 @@ function buildCard(ctx) {
     btn.dataset.action = "add";
     btn.dataset.provider = p;
     btn.dataset.model = available[0].id;
-    btn.disabled = busy;
+    btn.disabled = busy || plan.length >= MAX_PLAN_ENTRIES;
     add.append(btn);
   }
 
@@ -493,6 +497,7 @@ async function save(ctxKey) {
   const ctx = CONTEXTS.find((c) => c.key === ctxKey);
   const plan = planOf(ctxKey);
   if (!plan.length) return setStatus(ctxKey, "Ajoutez au moins un fournisseur.", true);
+  if (plan.length > MAX_PLAN_ENTRIES) return setStatus(ctxKey, `Limite de ${MAX_PLAN_ENTRIES} modèles par priorité.`, true);
   const bad = plan.find((e) => !isAvailable(e));
   if (bad) {
     return setStatus(ctxKey, `Modèle indisponible pour ${label(bad.provider)} — choisissez-en un autre.`, true);

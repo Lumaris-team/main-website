@@ -9,7 +9,7 @@ const DEFAULT_FORMAT = {
 };
 
 let root, providers = [], reviewerModels = [];
-const state = { draft: null, targetId: "", models: [], reviewerKey: "", diagnostic: "", suggestion: null, busy: false, status: "" };
+const state = { draft: null, targetId: "", models: [], selectedTestModel: "", reviewerKey: "", diagnostic: "", suggestion: null, busy: false, status: "" };
 
 function node(tag, className = "", text = "") {
   const element = document.createElement(tag);
@@ -89,7 +89,7 @@ function renderList() {
     const card = node("article", "aip-provider-card");
     const head = node("div", "aip-provider-card-head");
     const info = node("div");
-    info.append(node("strong", "", provider.name), node("small", "", `${provider.provider_id} · ${provider.models?.length || 0} modèle(s) en cache${provider.has_token ? " · clé configurée" : " · clé absente"}`));
+    info.append(node("strong", "", provider.name), node("small", "", `${provider.provider_id} · ${provider.enabled ? "activé" : "désactivé"} · ${provider.models?.length || 0} modèle(s) en cache${provider.has_token ? " · clé configurée" : provider.public_models ? " · sans clé" : " · clé absente"}`));
     const badge = node("span", `aip-provider-badge${provider.cloudflare_managed ? " is-locked" : ""}`, provider.cloudflare_managed ? "Géré par Cloudflare" : provider.is_builtin ? "Intégré" : "Personnalisé");
     head.append(info, badge);
     const details = node("p", "", `${provider.provider_url || "Endpoint Cloudflare"}${provider.supports_reasoning ? " · raisonnement" : ""}${provider.supports_web_search ? " · recherche web" : ""}`);
@@ -135,7 +135,7 @@ function renderForm() {
     field("URL des quotas/crédits (facultative)", "quota_url", draft.quota_url, "url"),
   );
   const checkboxes = node("div", "aip-admin-checks");
-  for (const [key, text] of [["supports_reasoning", "Prend en charge le raisonnement"], ["supports_web_search", "Prend en charge la recherche web"], ["public_models", "Catalogue de modèles accessible sans clé"]]) {
+  for (const [key, text] of [["supports_reasoning", "Prend en charge le raisonnement"], ["supports_web_search", "Prend en charge la recherche web"], ["public_models", "Catalogue et appels accessibles sans clé"], ["enabled", "Activer après un test réussi"]]) {
     const label = node("label", "aip-admin-check");
     const input = document.createElement("input"); input.type = "checkbox"; input.checked = !!draft[key]; input.dataset.providerField = key;
     label.append(input, node("span", "", text)); checkboxes.append(label);
@@ -153,6 +153,7 @@ function renderForm() {
   const modelSelect = document.createElement("select"); modelSelect.className = "field-input"; modelSelect.dataset.testModel = "";
   modelSelect.append(new Option(state.models.length ? "Choisir le modèle de test…" : "Le test découvrira le premier modèle", ""));
   for (const model of state.models) modelSelect.append(new Option(model.label || model.id, model.id));
+  modelSelect.value = state.selectedTestModel;
   modelWrap.append(modelSelect);
   const actions = node("div", "aip-provider-form-actions");
   actions.append(button("Compléter avec l’IA", "assist"), button("Tester l’API", "test"), button("Enregistrer après test réussi", "save"), button("Annuler", "cancel"));
@@ -169,9 +170,12 @@ function render() {
 
 async function ensureReviewerModels() {
   if (reviewerModels.length) return;
-  const candidates = providers.filter((provider) => provider.enabled && provider.has_token);
+  const candidates = providers.filter((provider) => provider.enabled && (provider.has_token || provider.public_models));
   const catalogs = await Promise.all(candidates.map(async (provider) => {
-    try { return await loadCatalog(provider.provider_id); } catch { return []; }
+    try { return (await loadCatalog(provider.provider_id)).map((model) => ({
+      ...model, provider: provider.provider_id, brand: provider.name, nativeId: model.id,
+      name: model.label || model.id,
+    })); } catch { return []; }
   }));
   reviewerModels = catalogs.flat().filter((model) => model.type !== "text-to-image");
 }
@@ -182,10 +186,10 @@ async function openForm(id = "") {
   state.draft = provider ? {
     name: provider.name, provider_url: provider.provider_url, models_url: provider.models_url, quota_url: provider.quota_url,
     supports_reasoning: provider.supports_reasoning, supports_web_search: provider.supports_web_search,
-    public_models: provider.public_models, request_format: provider.request_format,
-  } : { name: "", provider_url: "", models_url: "", quota_url: "", supports_reasoning: false, supports_web_search: false, public_models: false, request_format: DEFAULT_FORMAT };
+    public_models: provider.public_models, enabled: provider.enabled, request_format: provider.request_format,
+  } : { name: "", provider_url: "", models_url: "", quota_url: "", supports_reasoning: false, supports_web_search: false, public_models: false, enabled: true, request_format: DEFAULT_FORMAT };
   state.models = provider?.models || [];
-  state.suggestion = null; state.status = ""; state.reviewerKey = "";
+  state.suggestion = null; state.status = ""; state.reviewerKey = ""; state.selectedTestModel = "";
   await ensureReviewerModels();
   renderForm();
   root.querySelector("[data-provider-form]")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -233,16 +237,17 @@ async function handleAction(button) {
         draft, token, model: root.querySelector("[data-test-model]")?.value || "", reviewer,
       }, true);
       state.models = result.models || [];
+      state.selectedTestModel = result.model || state.selectedTestModel;
       if (result.repair?.suggestion) state.suggestion = result.repair.suggestion;
       status(result.ok ? `Test réussi : réponse exacte « ok » · ${result.model}` : `${result.error}${result.repair?.suggestion ? " Une correction IA est proposée ci-dessous." : ""}`, !result.ok);
       renderForm();
     } else if (action === "save") {
       const result = await request(`/api/settings/ai-providers/save${state.targetId ? "/" + encodeURIComponent(state.targetId) : ""}`, "POST", {
-        draft, token, model: root.querySelector("[data-test-model]")?.value || "", reviewer,
+        draft, token, model: root.querySelector("[data-test-model]")?.value || state.selectedTestModel, reviewer,
       });
       state.draft = null; state.targetId = ""; state.status = "";
       await loadProviders();
-      status("Fournisseur enregistré et test exact validé.");
+      status(result.active === false ? "Fournisseur désactivé." : "Fournisseur enregistré et test exact validé.");
     }
   } catch (error) {
     state.suggestion = error?.data?.repair?.suggestion || error?.repair?.suggestion || state.suggestion;
@@ -260,6 +265,9 @@ export async function initAIProviders() {
   root.addEventListener("click", (event) => {
     const button = event.target.closest("[data-provider-action]");
     if (button && root.contains(button)) handleAction(button);
+  });
+  root.addEventListener("change", (event) => {
+    if (event.target.matches("[data-test-model]")) state.selectedTestModel = event.target.value;
   });
   const add = button("Ajouter un fournisseur API", "add");
   add.classList.add("aip-provider-add");

@@ -318,12 +318,22 @@ test('AI picker keeps provider IDs distinct, ignores stale quotas and refreshes 
   await page.click('#signin-form button[type=submit]');
   await page.waitForURL('https://lumaris.test/account/Camille/');
   await page.goto('https://lumaris.test/account/Camille/pages/ai');
+  await page.locator('.ai-welcome').waitFor();
+  assert.equal(await page.locator('.ai-suggestion').count(), 4);
+  await page.locator('.ai-suggestion').first().click();
+  assert.match(await page.inputValue('#prompt-input'), /dérivées/);
+  for (const width of [320,390,680,681,768,900,1280]) {
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `the chat layout must fit ${width}px`);
+  }
+  await page.setViewportSize({width:390,height:844});
   await page.selectOption('#company-select', 'OpenRouter');
   await page.locator('#consumption-display').filter({hasText:'1 / 10 restants'}).waitFor();
   release();
   assert.equal(await page.inputValue('#model-select'),models[1].id);
   await page.fill('#prompt-input', 'Bonjour');
   await page.click('#prompt-submit');
+  await page.locator('.chat-message.ai .chat-avatar').waitFor();
   await page.locator('#consumption-display').filter({hasText:'0 / 10 restants'}).waitFor();
   assert.equal(sent.model,models[1].id);
   assert.match(await page.innerText('#consumption-display'),/Contexte 8192 tokens/);

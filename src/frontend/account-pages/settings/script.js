@@ -565,6 +565,7 @@ function renderStats(stats) {
   const storage = stats?.storage || { totalBytes: 0, capacityGB: 20, items: [] };
   const ai = stats?.ai?.daily || {};
   const d1 = stats?.d1 || { totalBytes: 0, capacityGB: 5, items: [] };
+  const workers = stats?.workers || { available: false, daily: [] };
 
   const capacityGB = storage.capacityGB || 20;
   const totalBytes = storage.totalBytes || 0;
@@ -598,23 +599,24 @@ function renderStats(stats) {
   }
 
   const providers = stats?.ai?.providers || {};
-  const labels = {workers_ai:"Workers AI", gemini:"Gemini", groq:"Groq", openrouter:"OpenRouter", openai:"OpenAI", anthropic:"Claude"};
+  const labels = {workers_ai:"Workers AI", gemini:"Gemini", groq:"Groq", hackclub:"Hack Club AI", openrouter:"OpenRouter", openai:"GPT", anthropic:"Claude"};
+  const providerDirectory = stats?.ai?.providerConfiguration || [];
   $("#aiUsage").textContent = ai.used == null ? "Statistiques indisponibles" : ai.used.toLocaleString("fr-FR")+" tokens aujourd’hui"+
     (ai.resetsAt ? ` · réinitialisation ${new Date(ai.resetsAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}` : "");
   $("#aiProviderUsage").replaceChildren(...Object.entries(providers).map(([key, data]) => {
     const row = document.createElement("span");
     const share = ai.used ? Math.round(data.used / ai.used * 100) : 0;
-    row.textContent = (labels[key] || key)+" · "+data.used.toLocaleString("fr-FR")+" tokens ("+share+" %)";
+    row.textContent = (providerDirectory.find((item) => item.provider === key)?.name || labels[key] || key)+" · "+data.used.toLocaleString("fr-FR")+" tokens ("+share+" %)";
     return row;
   }), ...((stats?.ai?.directUsage || []).map((usage) => {
-    const config = (stats?.ai?.providerConfiguration || []).find((item) => item.provider === usage.provider);
+    const config = providerDirectory.find((item) => item.provider === usage.provider);
     const row = document.createElement("span");
     row.className = "ai-usage-detail";
     row.textContent = `${config?.name || usage.provider} · ${usage.requests.toLocaleString("fr-FR")} appels · ${(usage.totalTokens || 0).toLocaleString("fr-FR")} tokens comptés en D1`;
     return row;
-  })), ...((stats?.ai?.providerConfiguration || []).map((config) => {
+  })), ...(providerDirectory.map((config) => {
     const row = document.createElement("small");
-    row.textContent = `${config.name} · ${config.cloudflareGateway && config.gatewayRoute ? `AI Gateway ${config.gatewayRoute}` : "endpoint direct"} · ${config.quotaUrl ? "lecture de quota configurée" : "quota sur les réponses"}`;
+    row.textContent = `${config.name} · ${config.gatewayConfigured ? `AI Gateway ${config.gatewayRoute}` : "endpoint direct"} · ${config.quotaUrl ? "lecture de quota configurée" : "quota sur les réponses"}`;
     return row;
   })));
 
@@ -646,19 +648,107 @@ function renderStats(stats) {
   const d1ItemsRow = $("#d1ItemsRow");
   const d1ItemsEl = $("#d1Items");
   if (d1ItemsEl && d1ItemsRow) {
-    const dbs = (d1.items || []).filter((i) => (i.bytes || 0) > 0);
+    const dbs = d1.items || [];
     if (dbs.length) {
       d1ItemsRow.hidden = false;
-      d1ItemsEl.innerHTML = dbs.map((i) => `
-        <div class="storage-item">
-          <span class="storage-item-name">${i.label || i.key}</span>
-          <span class="storage-item-size">${formatBytes(i.bytes)}</span>
-        </div>`).join("");
+      d1ItemsEl.replaceChildren(...dbs.map((item) => {
+        const row = document.createElement("div"); row.className = "storage-item";
+        const name = document.createElement("span"); name.className = "storage-item-name"; name.textContent = item.label || item.key;
+        const size = document.createElement("span"); size.className = "storage-item-size";
+        size.textContent = item.available === false ? "base non reliée" : formatBytes(item.bytes);
+        row.append(name, size); return row;
+      }));
     } else {
       d1ItemsRow.hidden = true;
-      d1ItemsEl.innerHTML = "";
+      d1ItemsEl.replaceChildren();
     }
   }
+  const d1LimitNote = $("#d1LimitNote");
+  if (d1LimitNote) {
+    const connected = Number(d1.availableDatabaseCount);
+    const configured = Number(d1.databaseCount);
+    const inventory = Number.isFinite(connected) && Number.isFinite(configured)
+      ? ` · ${connected}/${configured} bases reliées` : "";
+    d1LimitNote.textContent = `${d1.limitLabel || "Référence Workers Free : 5 Go cumulés par compte."}${inventory}`;
+  }
+  renderWorkerRequestStats(workers);
+}
+
+function renderWorkerRequestStats(stats) {
+  const metrics = $("#workerUsageMetrics");
+  const chart = $("#workerRequestChart");
+  const status = $("#workerUsageStatus");
+  const startLabel = $("#workerChartStart");
+  const endLabel = $("#workerChartEnd");
+  if (!metrics || !chart || !status) return;
+  metrics.replaceChildren();
+  chart.replaceChildren();
+
+  const unavailableMessages = {
+    updater_unavailable: "La passerelle de statistiques Cloudflare n’est pas disponible.",
+    analytics_credentials_missing: "Le Worker updater n’a pas de jeton Cloudflare configuré.",
+    analytics_permission_or_query_error: "Le jeton du Worker updater doit avoir le droit de lecture Analytics.",
+    analytics_api_unavailable: "L’API Analytics Cloudflare n’a pas répondu.",
+    analytics_data_unavailable: "Cloudflare n’a pas renvoyé les données de requêtes.",
+    stats_unavailable: "Les statistiques de requêtes sont indisponibles.",
+  };
+  if (!stats?.available || !Array.isArray(stats.daily)) {
+    const empty = document.createElement("p");
+    empty.className = "worker-chart-empty";
+    empty.textContent = "Le graphique apparaîtra dès que les statistiques Cloudflare seront accessibles.";
+    chart.append(empty);
+    status.textContent = unavailableMessages[stats?.reason] || "Statistiques Worker indisponibles pour le moment.";
+    if (startLabel) startLabel.textContent = "—";
+    if (endLabel) endLabel.textContent = "—";
+    for (const [title, value] of [["Requêtes aujourd’hui", "—"], ["Repère gratuit / jour", "100 000"], ["Total sur 30 jours", "—"], ["Erreurs sur 30 jours", "—"]]) {
+      const item = document.createElement("span"); item.className = "worker-usage-metric";
+      const label = document.createElement("small"); label.textContent = title;
+      const number = document.createElement("strong"); number.textContent = value;
+      item.append(label, number); metrics.append(item);
+    }
+    return;
+  }
+
+  const daily = stats.daily.slice(-30);
+  const today = Number(stats.requestsToday) || 0;
+  const dailyReference = Number(stats.dailyLimitReference) || 100_000;
+  const errors = Number(stats.errors30d) || 0;
+  const requestTotal = Number(stats.requests30d) || 0;
+  const metric = (title, value, extra = "") => {
+    const item = document.createElement("span"); item.className = "worker-usage-metric";
+    const label = document.createElement("small"); label.textContent = title;
+    const number = document.createElement("strong"); number.textContent = value;
+    item.append(label, number);
+    if (extra) { const note = document.createElement("small"); note.className = "worker-usage-extra"; note.textContent = extra; item.append(note); }
+    metrics.append(item);
+    return item;
+  };
+  const todayMetric = metric("Requêtes aujourd’hui", today.toLocaleString("fr-FR"), "tous les Workers du compte");
+  const limitMetric = metric("Repère gratuit / jour", dailyReference.toLocaleString("fr-FR"), "quota global du forfait Workers Free");
+  const meter = document.createElement("span"); meter.className = "worker-limit-track";
+  meter.setAttribute("role", "meter"); meter.setAttribute("aria-label", "Part du repère journalier du forfait gratuit");
+  meter.setAttribute("aria-valuemin", "0"); meter.setAttribute("aria-valuemax", String(dailyReference));
+  meter.setAttribute("aria-valuenow", String(Math.min(today, dailyReference)));
+  const fill = document.createElement("span"); fill.style.width = `${Math.min(100, today / dailyReference * 100)}%`;
+  meter.append(fill); limitMetric.append(meter);
+  metric("Total sur 30 jours", requestTotal.toLocaleString("fr-FR"), "invocations Worker");
+  metric("Erreurs sur 30 jours", errors.toLocaleString("fr-FR"), "toutes les invocations agrégées");
+
+  const maximum = Math.max(0, ...daily.map((point) => Number(point.requests) || 0));
+  for (const point of daily) {
+    const requests = Number(point.requests) || 0;
+    const date = new Date(`${point.date}T00:00:00.000Z`);
+    const item = document.createElement("div"); item.className = "worker-request-day"; item.setAttribute("role", "listitem");
+    const bar = document.createElement("span"); bar.className = "worker-request-bar";
+    bar.style.height = `${maximum ? Math.max(3, requests / maximum * 100) : 3}%`;
+    const formattedDate = Number.isFinite(date.getTime()) ? date.toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" }) : point.date;
+    const label = `${formattedDate} : ${requests.toLocaleString("fr-FR")} requêtes`;
+    item.title = label; item.setAttribute("aria-label", label);
+    item.append(bar); chart.append(item);
+  }
+  if (startLabel && daily.length) startLabel.textContent = new Date(`${daily[0].date}T00:00:00.000Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
+  if (endLabel && daily.length) endLabel.textContent = new Date(`${daily[daily.length - 1].date}T00:00:00.000Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
+  status.textContent = `${stats.estimated ? "Volumes agrégés par Cloudflare, susceptibles d’être estimés. " : ""}${stats.incomplete ? "Cloudflare a limité le nombre de points renvoyés; le graphique peut être incomplet." : "Le repère affiché correspond au forfait gratuit, partagé au niveau du compte; le forfait du compte peut avoir une autre limite."}`;
 }
 
 // ================= Session =================

@@ -82,6 +82,14 @@ test('Luma buffers while locked, never records over speech, and mute skips speec
   await page.goto('https://lumaris.test/__luma-test');
   await page.waitForFunction(() => !document.querySelector('#talk-button').disabled);
 
+  const orbit = page.locator('#luma-orbit');
+  const orbitBounds = await orbit.boundingBox();
+  await page.mouse.move(orbitBounds.x + orbitBounds.width / 2, orbitBounds.y + orbitBounds.height / 2);
+  await page.mouse.down();
+  await page.waitForFunction(() => document.querySelector('#luma-orbit').classList.contains('is-pressed'));
+  await page.mouse.up();
+  await page.waitForFunction(() => !document.querySelector('#luma-orbit').classList.contains('is-pressed'));
+
   await page.locator('#lock-toggle').click();
   await page.waitForFunction(() => window.__recognitions.length === 1);
   await page.evaluate(() => window.__recognitions.at(-1).emit('Garde ces notes'));
@@ -110,4 +118,9 @@ test('Luma buffers while locked, never records over speech, and mute skips speec
   assert.equal(calls.turns, 2);
   assert.equal(await page.locator('#mute-toggle').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.evaluate(() => window.__speechQueue.length), 0, 'muted replies must not enter speech synthesis');
+
+  await page.locator('#mode-toggle').click();
+  await page.locator('#chat-input').fill('Salut Luma');
+  await page.locator('#chat-form button[type="submit"]').click();
+  await page.waitForFunction(() => document.querySelector('#luma-phase').textContent === 'RÉPONSE PRÊTE');
 });

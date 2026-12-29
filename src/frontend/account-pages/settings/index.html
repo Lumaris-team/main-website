@@ -307,7 +307,7 @@
               <h2>Stockage</h2>
             </div>
           </div>
-          <p class="settings-theme-desc">Quota de stockage de vos fichiers et espace utilisé aujourd'hui.</p>
+          <p class="settings-theme-desc">Taille des fichiers, occupation des bases D1 et activité des Workers rattachés au compte.</p>
 
           <h3 class="ws-subhead settings-subpart" id="storage-files">Fichiers</h3>
           <div class="settings-list bento-block">
@@ -358,6 +358,20 @@
               <span class="set-label">Répartition par base</span>
               <div class="storage-items" id="d1Items"></div>
             </div>
+            <p class="usage-limit-note" id="d1LimitNote">Référence Workers Free : 5 Go cumulés par compte.</p>
+
+            <h3 class="ws-subhead settings-subpart" id="worker-requests">Requêtes des Workers</h3>
+            <p class="settings-theme-desc worker-usage-intro">Vue globale du compte sur les 30 derniers jours. Le repère gratuit Cloudflare est partagé entre les Workers.</p>
+            <div class="worker-usage-card" aria-live="polite">
+              <div class="worker-usage-metrics" id="workerUsageMetrics">
+                <span class="worker-usage-metric"><small>Chargement</small><strong>—</strong></span>
+              </div>
+              <div class="worker-request-chart" id="workerRequestChart" role="list" aria-label="Requêtes Cloudflare par jour sur les 30 derniers jours">
+                <p class="worker-chart-empty">Chargement des statistiques Cloudflare…</p>
+              </div>
+              <div class="worker-chart-axis" aria-hidden="true"><span id="workerChartStart">—</span><span>30 derniers jours · UTC</span><span id="workerChartEnd">—</span></div>
+              <p class="usage-limit-note" id="workerUsageStatus" role="status">Les statistiques de requêtes seront chargées avec le reste des données.</p>
+            </div>
           </div>
         </section>
 
@@ -370,7 +384,7 @@
               <h2>Intelligence artificielle</h2>
             </div>
           </div>
-          <p class="settings-theme-desc">Tokens enregistrés aujourd’hui par AI Gateway. Les pourcentages indiquent la part de chaque fournisseur. Les quotas sont affichés sous chaque modèle.</p>
+          <p class="settings-theme-desc">Usage observé via AI Gateway et, pour les endpoints directs, estimé d’après les réponses des fournisseurs. Les quotas affichent leur prochaine réinitialisation quand elle est communiquée.</p>
 
           <h3 class="ws-subhead settings-subpart" id="ai-usage">Utilisation IA</h3>
           <div class="settings-list bento-block">
@@ -394,6 +408,7 @@
               <div id="aiProvidersRoot"><p class="state-msg">Chargement des fournisseurs…</p></div>
             </div>
             <h3 class="ws-subhead settings-subpart" id="ai-credentials">Clés des fournisseurs</h3>
+            <p class="settings-theme-desc">Les clés saisies dans l’éditeur d’un fournisseur sont chiffrées dans la D1 et priment sur les secrets Cloudflare de repli gérés ci-dessous. Les valeurs existantes ne sont jamais relues dans le navigateur.</p>
             <div class="set-row set-row-col">
               <span class="set-label">Clés API des fournisseurs</span>
               <div class="cred-grid">
