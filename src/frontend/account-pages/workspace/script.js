@@ -9,6 +9,7 @@ import {
   setChapterApi, openCreateChooser, confirmGenerate, openReviewMenu,
   openFlashcardReview, openSpacedReview, openAskAI, toggleEvaluation, estimateMinutes,
   openTestSimulation, openExamPlan, openEditCourseModal, openGlobalSynthesis,
+  openSubjectErrorLog, subjectErrorSummaryHTML,
   openLearningDashboard, openLearningSession, openLearnSession,
   openChapterEvaluations,
   REVIEW_CATEGORIES, startReviewMethod,
@@ -33,6 +34,7 @@ import { showLoadingOverlay, hideLoadingOverlay } from "/lib/loading.js";
 import { lumarisAlert, lumarisConfirm, lumarisPrompt, lumarisTypeConfirm } from "/lib/dialog.js";
 import "/lib/select.js"; // auto-enhances every native <select> into a Lumaris dropdown
 import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateEdBlocks, newEdBlock, hwFields, prefetchHomeworks, parseEdBlocks, presetLabel, edHomeworkOptions, classDaysFor } from "./ed-blocks.js";
+import { edDirectSetHomeworkDone } from "./ed-direct.js";
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
 import { SUBJECT_ICON_CANON, SUBJECT_ICON_PICKER, SUBJECT_ICON_MAX } from "./subject-icon-map.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
@@ -56,6 +58,7 @@ function settleBoot() {
 initTimetable({
   onOpenTask: (table, row) => openDetail({ kind: "task", table, row: { ...row } }),
   onChanged: () => { loadAll().catch(() => {}); },
+  onToggleTask: toggleTaskAndSyncEd,
 });
 
 async function apiTasks(action, payload = {}) {
@@ -68,7 +71,23 @@ async function apiTasks(action, payload = {}) {
   if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
   const resp = data?.resp ?? data;
   if (resp?.error) throw new Error(resp.error);
+  await syncTaskHomework(resp);
   return resp;
+}
+
+async function syncTaskHomework(result) {
+  const sync = result?.ed_homework_sync;
+  if (!sync?.id || typeof sync.done !== "boolean") return;
+  try {
+    const outcome = await edDirectSetHomeworkDone(sync.id, sync.done);
+    if (outcome.pending) toast("Le changement ÉcoleDirecte est enregistré et sera envoyé à la prochaine synchro de l’iPhone.");
+  } catch (error) {
+    toast(`Tâche enregistrée, synchronisation ÉcoleDirecte indisponible : ${error?.message || "réessaie plus tard"}`);
+  }
+}
+
+async function toggleTaskAndSyncEd(payload) {
+  return apiTasks("toggle", payload);
 }
 
 async function apiSubjects(action, payload = {}) {
@@ -106,6 +125,7 @@ async function apiLearning(action, payload = {}) {
   if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
   const resp = data?.resp ?? data;
   if (resp?.error) throw new Error(resp.error);
+  if (resp?.linked_task?.ed_homework_sync) await syncTaskHomework(resp.linked_task);
   if (Array.isArray(resp?.ai_providers) && resp.ai_providers.length) {
     aiProviderNotice(resp.ai_providers);
   }
@@ -153,6 +173,7 @@ setChapterApi({
   reload: () => loadAll(),
   getMethods: () => state.meta.methods || [],
   getSubjectName: (id) => state.subjects.find((subject) => Number(subject.subject_id) === Number(id))?.subject_name || "",
+  getSubjects: () => state.subjects,
   getChapters: () => state.chapters,
   get linkedActions() { return LINKED_ACTIONS; },
   onRunTest: (activities, chapter, cfg = {}) => {
@@ -317,6 +338,56 @@ const FREQ_OPTIONS = [
 const REC_WEEKDAYS = [["L", 1], ["M", 2], ["M", 3], ["J", 4], ["V", 5], ["S", 6], ["D", 0]];
 const REC_MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
+function parsePeriodRangeItem(value) {
+  let start = "", end = "";
+  if (Array.isArray(value)) [start, end] = value.map(String);
+  else if (value && typeof value === "object") {
+    start = String(value.start ?? value.from ?? value.start_date ?? "");
+    end = String(value.end ?? value.to ?? value.end_date ?? "");
+  } else {
+    const match = String(value ?? "").match(/(\d{4}-\d{2}-\d{2})\s*(?:→|->|–|—|\.\.)\s*(\d{4}-\d{2}-\d{2})/);
+    if (match) [, start, end] = match;
+  }
+  start = validCourseDay(start);
+  end = validCourseDay(end);
+  if (!start || !end) return null;
+  return start <= end ? { start, end } : { start: end, end: start };
+}
+
+function periodRangeData(value) {
+  const parsed = parseMaybeJSON(value);
+  let entries = Array.isArray(parsed) ? parsed : typeof value === "string" && value.trim() ? value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : [];
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) entries = [parsed];
+  const ranges = [];
+  const legacy = [];
+  for (const entry of entries) {
+    const range = parsePeriodRangeItem(entry);
+    if (range) ranges.push(range);
+    else if (typeof entry === "string") legacy.push(entry);
+    else if (entry != null) legacy.push(JSON.stringify(entry));
+  }
+  return { ranges, legacy };
+}
+
+function periodRangeRowHTML(range = {}) {
+  return `<div class="ws-period-range">
+    <div class="ws-period-range-fields">
+      <label class="ws-period-date"><span>Du</span>${lumarisDateField({ value: range.start || "", mode: "date", attrs: "data-period-start" })}</label>
+      <label class="ws-period-date"><span>Au</span>${lumarisDateField({ value: range.end || "", mode: "date", attrs: "data-period-end" })}</label>
+    </div>
+    <button type="button" class="ws-icon-btn" data-period-del aria-label="Retirer cette période" title="Retirer">${uiIcon("x", 12)}</button>
+  </div>`;
+}
+
+function periodRangesHTML(value, key) {
+  const { ranges, legacy } = periodRangeData(value);
+  return `<div class="ws-period-ranges" data-period-ranges="${esc(key)}" data-period-legacy="${esc(JSON.stringify(legacy))}">
+    <div class="ws-period-range-list">${ranges.map((range) => periodRangeRowHTML(range)).join("")}</div>
+    <button type="button" class="ws-list-add" data-period-add>+ Ajouter une période</button>
+    <span class="ws-field-hint">Chaque période comporte une date de début et une date de fin.</span>
+  </div>`;
+}
+
 function recurrenceHTML(entity) {
   const ad = parseMaybeJSON(entity?.additional_data);
   const rec = ad?.recurrence && typeof ad.recurrence === "object" && !Array.isArray(ad.recurrence) ? ad.recurrence : {};
@@ -325,12 +396,18 @@ function recurrenceHTML(entity) {
   const days = new Set((Array.isArray(rec.days) ? rec.days : []).map(Number));
   const doms = new Set((Array.isArray(rec.doms) && rec.doms.length ? rec.doms : (rec.dom ? [rec.dom] : [])).map(Number));
   const anchor = entity?.remind_date ? taskDate(entity.remind_date) : null;
+  const anchorMonth = anchor && !isNaN(anchor) ? anchor.getMonth() + 1 : 1;
+  const anchorDay = anchor && !isNaN(anchor) ? anchor.getDate() : 1;
+  // Keep yearly dates saved by older versions as explicit overrides.
+  const annualOverride = Number(rec.month) > 0 || Number(rec.day) > 0;
+  const annualMonth = Number(rec.month) >= 1 && Number(rec.month) <= 12 ? Number(rec.month) : anchorMonth;
+  const annualDay = Number(rec.day) >= 1 && Number(rec.day) <= 31 ? Number(rec.day) : anchorDay;
   const skip = rec.skip && typeof rec.skip === "object" && !Array.isArray(rec.skip) ? rec.skip : {};
   const WD_SHORT = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
   const cdDays = (Array.isArray(skip.course_days) ? skip.course_days : []).map(Number)
     .filter((n) => n >= 0 && n <= 6).sort((a, b) => a - b);
   const cdLabel = cdDays.length
-    ? ` <span class="ws-rec-excl-days">(${[...new Set(cdDays)].map((d) => WD_SHORT[d]).join(", ")})</span>` : "";
+    ? ` (${[...new Set(cdDays)].map((d) => WD_SHORT[d]).join(", ")})` : "";
 
   const seg = FREQ_OPTIONS.map((o) => `
     <button type="button" class="ws-seg" data-rf="${o.value}" data-active="${freq === o.value}">${o.label}</button>`).join("");
@@ -347,6 +424,7 @@ function recurrenceHTML(entity) {
 
   return `
     <div class="ws-recurrence" data-recurrence data-freq="${freq}">
+      <p class="ws-field-hint">L’échéance est la première occurrence : elle sert de date de départ à la récurrence.</p>
       <div class="ws-segmented ws-rec-seg">${seg}</div>
       ${cfg("daily", timeRow())}
       ${cfg("weekly", `
@@ -358,24 +436,25 @@ function recurrenceHTML(entity) {
           <button type="button" class="ws-btn ws-btn-ghost" data-rec-preset="weekend">Week-end</button>
           <button type="button" class="ws-btn ws-btn-ghost" data-rec-classdays title="Coche les jours où cette matière (ou n'importe quel cours) a lieu d'après l'emploi du temps">Jours de cours</button>
         </div>
-        <p class="ws-field-hint">Un ou plusieurs jours — tous cochés = chaque jour.</p>${timeRow()}`)}
+        <p class="ws-field-hint">Choisissez des jours précis. Sans sélection, la tâche reprend le jour de semaine de la première échéance.</p>${timeRow()}`)}
       ${cfg("monthly", `
         <div class="ws-fchips ws-rec-days">${Array.from({ length: 31 }, (_, i) => i + 1).map((n) => `
           <button type="button" class="ws-fchip${doms.has(n) ? " is-sel" : ""}" data-dom="${n}">${n}</button>`).join("")}
         </div>
-        <p class="ws-field-hint">Jours du mois — plusieurs sélectionnables. Le 31 est ramené au dernier jour des mois courts.</p>${timeRow()}`)}
+        <p class="ws-field-hint">Choisissez des jours précis. Sans sélection, la tâche reprend le jour de la première échéance. Le 31 est ramené au dernier jour des mois courts.</p>${timeRow()}`)}
       ${cfg("yearly", `
-        <div class="ws-rec-row">
-          <span class="ws-rec-lbl">Date</span>
-          <select data-rec-month>${REC_MONTHS.map((m, i) => `<option value="${i + 1}" ${Number(rec.month) === i + 1 ? "selected" : ""}>${m}</option>`).join("")}</select>
-          <input type="number" min="1" max="31" data-rec-day value="${rec.day ?? ""}" placeholder="jour" style="width:76px">
-        </div>${timeRow()}`)}
+        <label class="ws-rec-excl-opt"><input type="checkbox" data-rec-yearly-override${annualOverride ? " checked" : ""}> Utiliser une date annuelle différente de l’échéance</label>
+        <div class="ws-rec-row" data-rec-yearly-date${annualOverride ? "" : " hidden"}>
+          <span class="ws-rec-lbl">Date annuelle</span>
+          <select data-rec-month>${REC_MONTHS.map((m, i) => `<option value="${i + 1}" ${annualMonth === i + 1 ? "selected" : ""}>${m}</option>`).join("")}</select>
+          <input type="number" min="1" max="31" data-rec-day value="${annualDay}" aria-label="Jour annuel" style="width:76px">
+        </div><p class="ws-field-hint">Par défaut, la tâche reprend le jour et le mois de sa première échéance.</p>${timeRow()}`)}
       ${cfg("custom", `<p class="ws-field-hint">Fréquence personnalisée — décrivez-la dans les périodes ci-dessous.</p>`)}
       <div class="ws-rec-excl" data-recexcl${freq === "custom" ? " hidden" : ""}>
         <span class="ws-rec-lbl">Exclure</span>
-        <label class="ws-rec-excl-opt"><input type="checkbox" data-excl="weekend"${skip.weekend ? " checked" : ""}> week-end</label>
-        <label class="ws-rec-excl-opt"><input type="checkbox" data-excl="holidays"${skip.holidays ? " checked" : ""}> jours fériés</label>
-        <label class="ws-rec-excl-opt" title="Jours où la matière (ou n'importe quel cours) a lieu d'après l'emploi du temps"><input type="checkbox" data-excl="course_days" data-excl-days="${[...new Set(cdDays)].join(",")}"${cdDays.length ? " checked" : ""}> jours de cours${cdLabel}</label>
+        <button type="button" class="ws-fchip ws-rec-excl-chip${skip.weekend ? " is-sel" : ""}" data-excl="weekend" aria-pressed="${!!skip.weekend}">Week-end</button>
+        <button type="button" class="ws-fchip ws-rec-excl-chip${skip.holidays ? " is-sel" : ""}" data-excl="holidays" aria-pressed="${!!skip.holidays}">Jours fériés</button>
+        <button type="button" class="ws-fchip ws-rec-excl-chip${cdDays.length ? " is-sel" : ""}" data-excl="course_days" data-excl-days="${[...new Set(cdDays)].join(",")}" aria-pressed="${!!cdDays.length}" title="Jours où la matière (ou n’importe quel cours) a lieu d’après l’emploi du temps">Jours de cours<span class="ws-rec-excl-days">${cdLabel}</span></button>
       </div>
     </div>`;
 }
@@ -443,7 +522,7 @@ const TASK_SECTIONS = [
       { key: "chapter_part_id", label: "Partie du chapitre", type: "number", scope: "school" },
       { key: "linked_action", label: "Action chapitre liée", type: "chips", options: LINKED_ACTIONS, scope: "school" },
       { key: "methods_id", label: "Méthode", type: "chips", optionsFrom: "methods_id" },
-      { key: "learn_method", label: "Méthode d’apprentissage", type: "chips", options: LEARN_METHOD_OPTIONS, scope: "school" },
+      { key: "learn_method", label: "Méthode d’apprentissage", type: "learning-method", scope: "school" },
       { key: "priority_id", label: "Priorité", type: "chips", optionsFrom: "priority_id" },
       { key: "attention_level_id", label: "Attention", type: "chips", optionsFrom: "attention_level_id" },
       { key: "flags_id", label: "Drapeau", type: "chips", optionsFrom: "flags_id" },
@@ -459,8 +538,8 @@ const TASK_SECTIONS = [
       { key: "push_tasks", label: "Notifications push", type: "toggle" },
       { key: "duration", label: "Durée estimée", type: "duration" },
       { key: "recurrence", label: "Récurrence", type: "recurrence", tables: REPEAT_TABLES },
-      { key: "periods", label: "Périodes", type: "list", tables: REPEAT_TABLES, placeholder: "ex. 2026-01-05 → 2026-01-16" },
-      { key: "excludes_periods", label: "Périodes exclues", type: "list", tables: REPEAT_TABLES, placeholder: "ex. vacances de février" },
+      { key: "periods", label: "Périodes à inclure", type: "period-ranges", tables: REPEAT_TABLES },
+      { key: "excludes_periods", label: "Périodes à exclure", type: "period-ranges", tables: REPEAT_TABLES },
     ],
   },
   {
@@ -493,7 +572,7 @@ const SUBJECT_SECTIONS = [
     title: "Matière",
     fields: [
       { key: "subject_name", label: "Nom", type: "text", placeholder: "ex. Mathématiques" },
-      { key: "ed_subject_link", label: "Matière ÉcoleDirecte", type: "edsubject" },
+      { key: "ed_subject_link", label: "Lier à une matière ÉcoleDirecte", type: "edsubject" },
       { key: "is_foreign_language", label: "Matière de langue étrangère", type: "toggle" },
       { key: "foreign_language", label: "Langue de la matière", type: "text", placeholder: "ex. anglais, espagnol, allemand… (nom ou code)" },
       { key: "icon_id", label: "Icône de la matière", type: "icon-picker" },
@@ -1072,16 +1151,24 @@ function buildDayHeat() {
     const anchor = r?.remind_date ? taskDate(r.remind_date) : null;
     if (!anchor || isNaN(anchor)) { if (r?.remind_date) add(r.remind_date, r.duration); return; }
     anchor.setHours(0, 0, 0, 0);
+    const included = periodRangeData(r.periods).ranges;
+    const excluded = periodRangeData(r.excludes_periods).ranges;
+    const addOccurrence = (date) => {
+      const key = localKey(date);
+      if (included.length && !included.some((range) => key >= range.start && key <= range.end)) return;
+      if (excluded.some((range) => key >= range.start && key <= range.end)) return;
+      addDate(date, r.duration);
+    };
 
     // Structured recurrence from additional_data.recurrence when available.
     const ad = parseMaybeJSON(r.additional_data);
     const rec = ad?.recurrence && typeof ad.recurrence === "object" && !Array.isArray(ad.recurrence) ? ad.recurrence : null;
     const freq = rec?.freq || String(r.frequency || "custom");
-    if (freq === "custom" || !freq) { addDate(anchor, r.duration); return; }
+    if (freq === "custom" || !freq) { addOccurrence(anchor); return; }
 
     if (freq === "daily") {
       for (let d = new Date(anchor); d <= end; d.setDate(d.getDate() + 1)) {
-        if (d >= start) addDate(d, r.duration);
+        if (d >= start) addOccurrence(d);
       }
       return;
     }
@@ -1091,7 +1178,7 @@ function buildDayHeat() {
         ? new Set(rec.days.map(Number))
         : new Set([anchor.getDay()]);
       for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-        if (d >= anchor && days.has(d.getDay())) addDate(d, r.duration);
+        if (d >= anchor && days.has(d.getDay())) addOccurrence(d);
       }
       return;
     }
@@ -1102,7 +1189,7 @@ function buildDayHeat() {
         const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
         const day = Math.min(dom, dim);
         const occ = new Date(d.getFullYear(), d.getMonth(), day);
-        if (occ >= anchor && occ >= start && occ <= end) addDate(occ, r.duration);
+        if (occ >= anchor && occ >= start && occ <= end) addOccurrence(occ);
         d.setMonth(d.getMonth() + 1);
       }
       return;
@@ -1113,7 +1200,7 @@ function buildDayHeat() {
       for (let y = anchor.getFullYear(); y <= end.getFullYear() + 1; y++) {
         const dim = new Date(y, mo, 0).getDate();
         const occ = new Date(y, mo - 1, Math.min(dy, dim));
-        if (occ >= anchor && occ >= start && occ <= end) addDate(occ, r.duration);
+        if (occ >= anchor && occ >= start && occ <= end) addOccurrence(occ);
       }
     }
   };
@@ -1559,6 +1646,7 @@ function renderSubjectDetail() {
       </div>
       <p class="ws-tools-hint">Révision globale des cours datés, avec exercices rapides ou flashcards — les méthodes d'apprentissage se choisissent à la création d'un contrôle (le template basique commun se règle dans les paramètres Lumaris).</p>
     </div>
+    ${subjectErrorSummaryHTML(s.subject_id)}
     ${globalChs.length ? `
     <div class="ws-group">
       <div class="ws-group-head"><span>Leçons globales</span><span class="ws-group-count">${globalChs.length}</span></div>
@@ -1639,6 +1727,8 @@ function renderSubjectDetail() {
   });
   host.querySelector("[data-global-synthesis]")?.addEventListener("click", () =>
     openGlobalSynthesis({ subjectId: s.subject_id, subjectName: s.subject_name }));
+  host.querySelector("[data-subject-errors]")?.addEventListener("click", () =>
+    openSubjectErrorLog({ subjectId: s.subject_id, subjectName: s.subject_name }));
   bindTaskRowEvents(host);
 }
 
@@ -2053,7 +2143,7 @@ function bindTaskRowEvents(groupsEl) {
       try {
         const payload = { table, task_id: Number(id), today: dayKeyOf(new Date()) };
         if (occ) payload.date = occ;
-        await apiTasks("toggle", payload);
+        await toggleTaskAndSyncEd(payload);
         check.classList.remove("spin");
         if (!wasDone) await animateTaskCompletion(el);
         await loadAll();
@@ -2246,7 +2336,7 @@ function taskRowHTML({ table, row, occKey }) {
   ].join("");
 
   return `
-    <div class="ws-task ${done ? "is-done" : ""} ${isTrash ? "is-trash" : ""}" data-table="${table}" data-id="${row.task_id}" data-occ="${occKey || ""}" ${priColor ? `style="--pri:${priColor}"` : ""}>
+    <div class="ws-task ${done ? "is-done" : ""} ${isTrash ? "is-trash" : ""}" data-table="${table}" data-id="${row.task_id}" data-occ="${occKey || ""}">
       <button class="ws-task-check ${done ? "is-done" : ""} ${recCheckable ? "" : "is-locked"}" type="button" ${recCheckable ? "" : "disabled"} title="${!recCheckable ? "Récurrente — seule la prochaine occurrence est cochable" : done ? "Marquer à faire" : "Marquer comme fait"}">${done ? uiIcon("check", 12) : ""}</button>
       <div class="ws-task-main">
         <div class="ws-task-title">${esc(row.title || "Sans titre")}</div>
@@ -2343,6 +2433,7 @@ function detailHasValue(field, row) {
   const ad = parseMaybeJSON(row.additional_data);
   if (field.type === "reminder") return !!row.remind || !!ad?.reminder_mode && ad.reminder_mode !== "none";
   if (field.type === "recurrence") return !!row.frequency || !!ad?.recurrence;
+  if (field.type === "period-ranges") return periodRangeData(row[field.key]).ranges.length > 0;
   if (field.type === "edblocks") return parseEdBlocks(row).length > 0;
   if (field.type === "attachments") return attIds(row[field.key]).length > 0;
   if (field.type === "toggle") return row[field.key] === true || row[field.key] === 1 || row[field.key] === "1";
@@ -2368,6 +2459,10 @@ function detailValueHTML(field, row) {
       </section>`).join("")}</div>`;
   }
   if (field.type === "toggle") return "Oui";
+  if (field.type === "learning-method") {
+    const method = learnMethodDef(value);
+    return `<div class="ws-detail-value">${esc(method ? `${method.category} — ${method.label}` : value || "—")}</div>`;
+  }
   if (field.type === "chips") {
     const selected = chipsSelected(field, value);
     const options = chipsOptions(field, { entity: row });
@@ -2382,6 +2477,12 @@ function detailValueHTML(field, row) {
       const duration = item && typeof item === "object" && Number(item.m) > 0 ? ` <span class="ws-detail-muted">· ${esc(fmtDur(item.m))}</span>` : "";
       return `<li>${esc(text)}${duration}</li>`;
     }).join("")}</ul>`;
+  }
+  if (field.type === "period-ranges") {
+    const ranges = periodRangeData(value).ranges;
+    return ranges.length
+      ? `<div class="ws-detail-value">${ranges.map((range) => `<span class="ws-detail-chip">${esc(range.start)} → ${esc(range.end)}</span>`).join(" ")}</div>`
+      : "—";
   }
   if (field.type === "lines") {
     const lines = toLines(value);
@@ -3117,7 +3218,7 @@ function renderDetail() {
     button.addEventListener("click", async () => {
       button.disabled = true;
       try {
-        await apiTasks("toggle", {
+        await toggleTaskAndSyncEd({
           table: button.dataset.table,
           task_id: Number(button.dataset.id),
           today: dayKeyOf(new Date()),
@@ -3196,7 +3297,7 @@ function chipsOptions(f, ctx) {
 
 function fieldHTML(f, value, ctx = {}) {
   const id = `f_${f.key}`;
-  const wide = ["textarea", "lines", "list", "ai-note", "reminder", "info", "attachments", "course-days"].includes(f.type) || (f.type === "chips" && f.multi);
+  const wide = ["textarea", "lines", "list", "period-ranges", "ai-note", "reminder", "info", "attachments", "course-days"].includes(f.type) || (f.type === "chips" && f.multi);
   let input = "";
 
   if (f.type === "course-days") {
@@ -3218,6 +3319,16 @@ function fieldHTML(f, value, ctx = {}) {
     </div>`;
   } else if (f.type === "textarea") {
     input = `<textarea id="${id}" rows="${f.rows || 3}" placeholder="${esc(f.placeholder || "")}">${esc(value ?? "")}</textarea>`;
+  } else if (f.type === "learning-method") {
+    const selected = String(value ?? "");
+    const methods = REVIEW_CATEGORIES.flatMap((cat) => cat.methods);
+    const selectedIsKnown = methods.some((method) => String(method.key) === selected);
+    input = `<select id="${id}" class="ws-learning-method-select">
+      <option value="">Aucune méthode</option>
+      ${selected && !selectedIsKnown ? `<option value="${esc(selected)}" selected>${esc(selected)}</option>` : ""}
+      ${REVIEW_CATEGORIES.map((cat) => `<optgroup label="${esc(cat.title.replace(/^\d+\s*·\s*/, ""))}">${cat.methods.map((method) => `<option value="${esc(method.key)}" ${String(method.key) === selected ? "selected" : ""}>${esc(method.label)}</option>`).join("")}</optgroup>`).join("")}
+    </select>
+    <span class="ws-field-hint">${REVIEW_CATEGORIES.reduce((count, cat) => count + cat.methods.length, 0)} méthodes, regroupées par catégorie.</span>`;
   } else if (f.type === "icon-picker") {
     const sel = subjectIconId(value);
     const cells = SUBJECT_ICON_PICKER.map((id) =>
@@ -3282,13 +3393,20 @@ function fieldHTML(f, value, ctx = {}) {
     });
     if (!items.length) items = [{ text: "", mins: null }];
     input = `<div class="ws-list" data-list="${f.key}">${items.map((v) => `
-      <div class="ws-list-row${f.withDuration ? " has-dur" : ""}">
+      <div class="ws-list-row${f.withDuration ? " has-dur is-sortable" : ""}">
+        ${f.withDuration ? '<button type="button" class="ws-list-grip" data-step-grip aria-label="Déplacer l’étape" title="Glisser pour réordonner">⠿</button>' : ""}
         <input type="text" value="${esc(v.text)}" placeholder="${esc(f.placeholder || "")}">
         ${f.withDuration ? `<input type="number" class="ws-list-min" data-list-min min="0" max="9999" step="1" value="${v.mins ?? ""}" placeholder="min" title="Durée estimée de cette étape (minutes)">` : ""}
         <button type="button" class="ws-icon-btn" data-list-del title="Retirer">${uiIcon("x", 12)}</button>
       </div>`).join("")}
       <button type="button" class="ws-list-add" data-list-add>+ Ajouter</button>
     </div>`;
+  } else if (f.type === "period-ranges") {
+    return `
+      <div class="ws-field ws-field-wide">
+        <span class="ws-field-label">${esc(f.label)}</span>
+        ${periodRangesHTML(value, f.key)}
+      </div>`;
   } else if (f.type === "recurrence") {
     return `
       <div class="ws-field ws-field-wide">
@@ -3353,7 +3471,7 @@ function fieldHTML(f, value, ctx = {}) {
           data-name="${esc(ent.ed_subject_name ?? "")}">
           <select data-edsubj-select><option value="">Chargement des matières…</option></select>
         </div>
-        <span class="ws-field-hint">Choisissez la matière ÉcoleDirecte correspondante — l'identifiant, le code et le nom ED sont renseignés automatiquement.</span>
+        <span class="ws-field-hint">Associez cette matière Lumaris à une matière ÉcoleDirecte. Cela ne crée ni ne renomme aucune matière.</span>
       </div>`;
   } else if (f.type === "edhw") {
     const ad = parseMaybeJSON(ctx.entity?.additional_data);
@@ -3422,6 +3540,26 @@ function collectFields(sections, titleKey, titleEl, root = document, prev = {}) 
         fields[f.key] = sel || null;
         continue;
       }
+      if (f.type === "learning-method") {
+        const select = root.querySelector(`#f_${f.key}`);
+        if (select) fields[f.key] = select.value || null;
+        continue;
+      }
+      if (f.type === "period-ranges") {
+        const wrap = root.querySelector(`[data-period-ranges="${f.key}"]`);
+        if (!wrap) continue;
+        let legacy = [];
+        try { legacy = JSON.parse(wrap.dataset.periodLegacy || "[]"); } catch { legacy = []; }
+        const ranges = [...wrap.querySelectorAll(".ws-period-range")].map((row) => {
+          const start = validCourseDay(row.querySelector("[data-period-start]")?.value);
+          const end = validCourseDay(row.querySelector("[data-period-end]")?.value);
+          if (!start || !end) return null;
+          return start <= end ? { start, end } : { start: end, end: start };
+        }).filter(Boolean);
+        const entries = [...(Array.isArray(legacy) ? legacy : []), ...ranges];
+        fields[f.key] = entries.length ? JSON.stringify(entries) : "";
+        continue;
+      }
       if (f.type === "chips") {
         const wrap = root.querySelector(`[data-chips="${f.key}"]`);
         if (!wrap) continue; // field filtered out of the DOM — keep stored value
@@ -3478,20 +3616,22 @@ function collectFields(sections, titleKey, titleEl, root = document, prev = {}) 
             if (mdoms.length === 1) rec.dom = mdoms[0];
             else if (mdoms.length) rec.doms = mdoms;
           } else if (freq === "yearly") {
-            const mo = Number(wrap?.querySelector("[data-rec-month]")?.value);
-            const dy = Number(wrap?.querySelector("[data-rec-day]")?.value);
-            if (mo >= 1 && mo <= 12) rec.month = mo;
-            if (dy >= 1 && dy <= 31) rec.day = dy;
+            if (wrap?.querySelector("[data-rec-yearly-override]")?.checked) {
+              const mo = Number(wrap.querySelector("[data-rec-month]")?.value);
+              const dy = Number(wrap.querySelector("[data-rec-day]")?.value);
+              if (mo >= 1 && mo <= 12) rec.month = mo;
+              if (dy >= 1 && dy <= 31) rec.day = dy;
+            }
           }
           // Exclusions (week-end / fériés / jours de cours) — partagées par
           // tous les moteurs d'occurrence (web, cron, iOS).
           const exclWrap = wrap?.querySelector("[data-recexcl]");
           if (exclWrap && !exclWrap.hidden) {
             const skip = {};
-            if (exclWrap.querySelector('[data-excl="weekend"]')?.checked) skip.weekend = true;
-            if (exclWrap.querySelector('[data-excl="holidays"]')?.checked) skip.holidays = true;
+            if (exclWrap.querySelector('[data-excl="weekend"]')?.classList.contains("is-sel")) skip.weekend = true;
+            if (exclWrap.querySelector('[data-excl="holidays"]')?.classList.contains("is-sel")) skip.holidays = true;
             const cdBox = exclWrap.querySelector('[data-excl="course_days"]');
-            const cdDays = cdBox?.checked
+            const cdDays = cdBox?.classList.contains("is-sel")
               ? String(cdBox.dataset.exclDays || "").split(",").map(Number).filter((n) => n >= 0 && n <= 6)
               : [];
             if (cdDays.length) skip.course_days = [...new Set(cdDays)].sort((a, b) => a - b);
@@ -3618,7 +3758,7 @@ function applyAiFields(root, fields) {
 
     const listEl = root.querySelector(`[data-list="${k}"]`);
     if (listEl) {
-      const hasDur = !!listEl.querySelector("[data-list-min]");
+      const hasDur = listEl.dataset.list === "steps" || !!listEl.querySelector("[data-list-min]");
       const raw = Array.isArray(v) ? v : String(v).split("\n");
       const items = raw.map((x) => {
         if (x && typeof x === "object" && !Array.isArray(x)) return { text: String(x.t ?? x.text ?? ""), mins: Number(x.m) > 0 ? Math.round(Number(x.m)) : null };
@@ -3629,8 +3769,8 @@ function applyAiFields(root, fields) {
       listEl.querySelectorAll(".ws-list-row").forEach((r) => r.remove());
       for (const it of items) {
         const row = document.createElement("div");
-        row.className = `ws-list-row${hasDur ? " has-dur" : ""}`;
-        row.innerHTML = `<input type="text" value="${esc(it.text)}">${hasDur ? `<input type="number" class="ws-list-min" data-list-min min="0" max="9999" step="1" value="${it.mins ?? ""}" placeholder="min">` : ""}<button type="button" class="ws-icon-btn" data-list-del title="Retirer">${uiIcon("x", 12)}</button>`;
+        row.className = `ws-list-row${hasDur ? " has-dur is-sortable" : ""}`;
+        row.innerHTML = `${hasDur ? '<button type="button" class="ws-list-grip" data-step-grip aria-label="Déplacer l’étape" title="Glisser pour réordonner">⠿</button>' : ""}<input type="text" value="${esc(it.text)}">${hasDur ? `<input type="number" class="ws-list-min" data-list-min min="0" max="9999" step="1" value="${it.mins ?? ""}" placeholder="min">` : ""}<button type="button" class="ws-icon-btn" data-list-del title="Retirer">${uiIcon("x", 12)}</button>`;
         listEl.insertBefore(row, addBtn);
       }
       applied++;
@@ -3669,7 +3809,7 @@ function applyAiFields(root, fields) {
 // ================= Field interactions (delegated: modal + detail panel) =================
 function collectAiContext(scope, kind) {
   const parts = [];
-  scope.querySelectorAll("input[id^='f_'], textarea[id^='f_']").forEach((el) => {
+  scope.querySelectorAll("input[id^='f_'], textarea[id^='f_'], select[id^='f_']").forEach((el) => {
     const v = (el.value || "").trim();
     if (!v) return;
     const key = el.id.slice(2);
@@ -3704,6 +3844,48 @@ async function runAiComment(btn) {
 }
 
 function bindFieldInteractions() {
+  document.addEventListener("change", (e) => {
+    const target = e.target;
+    const wrap = target.closest?.("[data-recurrence]");
+    if (target.matches?.("[data-rec-yearly-override]") && wrap) {
+      const dateRow = wrap.querySelector("[data-rec-yearly-date]");
+      if (dateRow) dateRow.hidden = !target.checked;
+      if (target.checked) {
+        const container = target.closest(".ws-modal") || target.closest("#detailPanel");
+        const anchorInput = container?.querySelector("#f_remind_date");
+        const date = anchorInput?.value ? taskDate(anchorInput.value) : null;
+        if (date && !isNaN(date)) {
+          const month = wrap.querySelector("[data-rec-month]");
+          const day = wrap.querySelector("[data-rec-day]");
+          if (month) month.value = String(date.getMonth() + 1);
+          if (day) day.value = String(date.getDate());
+        }
+      }
+      return;
+    }
+    if (target.id === "f_remind_date") {
+      const container = target.closest(".ws-modal") || target.closest("#detailPanel") || document;
+      container.querySelectorAll("[data-recurrence] [data-rec-yearly-override]:not(:checked)").forEach((toggle) => {
+        const recWrap = toggle.closest("[data-recurrence]");
+        const date = target.value ? taskDate(target.value) : null;
+        if (!recWrap || !date || isNaN(date)) return;
+        const month = recWrap.querySelector("[data-rec-month]");
+        const day = recWrap.querySelector("[data-rec-day]");
+        if (month) month.value = String(date.getMonth() + 1);
+        if (day) day.value = String(date.getDate());
+      });
+    }
+    if (target.matches?.("[data-period-start], [data-period-end]")) {
+      const row = target.closest(".ws-period-range");
+      const start = row?.querySelector("[data-period-start]");
+      const end = row?.querySelector("[data-period-end]");
+      if (start?.value && end?.value && start.value > end.value) {
+        if (target.matches("[data-period-start]")) end.value = start.value;
+        else start.value = end.value;
+        refreshDatePickerLabels(row);
+      }
+    }
+  });
   document.addEventListener("click", (e) => {
     const gen = e.target.closest("[data-ai-gen]");
     if (gen) { e.preventDefault(); runAiComment(gen); return; }
@@ -3712,7 +3894,9 @@ function bindFieldInteractions() {
     if (chip && chip.closest("[data-chips]")) {
       const wrap = chip.closest("[data-chips]");
       if (wrap.dataset.multi === "1") chip.classList.toggle("is-sel");
-      else {
+      else if (wrap.dataset.chips === "methods_id" && chip.classList.contains("is-sel")) {
+        chip.classList.remove("is-sel");
+      } else {
         wrap.querySelectorAll(".ws-fchip.is-sel").forEach((c) => c.classList.remove("is-sel"));
         chip.classList.add("is-sel");
       }
@@ -3753,7 +3937,8 @@ function bindFieldInteractions() {
     if (exclBox) {
       // « Jours de cours » → résout les weekdays depuis l'emploi du temps
       // (matière sélectionnée, sinon tous les cours) au premier cochage.
-      if (exclBox.dataset.excl === "course_days" && exclBox.checked && !exclBox.dataset.exclDays) {
+      const enable = !exclBox.classList.contains("is-sel");
+      if (exclBox.dataset.excl === "course_days" && enable && !exclBox.dataset.exclDays) {
         const container = exclBox.closest(".ws-modal") || exclBox.closest("#detailPanel") || document;
         const sid = container.querySelector('[data-chips="subject_id"] .ws-fchip.is-sel')?.dataset.value;
         const subj = sid ? state.subjects.find((s) => String(s.subject_id) === String(sid)) : null;
@@ -3761,24 +3946,40 @@ function bindFieldInteractions() {
         classDaysFor(subj?.subject_name || "")
           .then((days) => {
             if (!days.size) {
-              exclBox.checked = false;
               toast("Aucun jour de cours trouvé dans l'emploi du temps");
               return;
             }
             const sorted = [...days].sort((a, b) => a - b);
             exclBox.dataset.exclDays = sorted.join(",");
-            const lbl = exclBox.closest(".ws-rec-excl-opt")?.querySelector(".ws-rec-excl-days");
+            const lbl = exclBox.querySelector(".ws-rec-excl-days");
             if (lbl) lbl.textContent = ` (${sorted.map((d) => ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"][d]).join(", ")})`;
+            exclBox.classList.add("is-sel");
+            exclBox.setAttribute("aria-pressed", "true");
             toast(`${days.size} jour${days.size > 1 ? "s" : ""} de cours exclus${subj ? ` — ${subj.subject_name}` : ""}`);
           })
           .catch((err) => {
-            exclBox.checked = false;
             toast(err?.message || "Emploi du temps indisponible");
           })
           .finally(() => { exclBox.disabled = false; });
+      } else {
+        exclBox.classList.toggle("is-sel", enable);
+        exclBox.setAttribute("aria-pressed", String(enable));
       }
       return;
     }
+
+    const periodAdd = e.target.closest("[data-period-add]");
+    if (periodAdd) {
+      const list = periodAdd.closest("[data-period-ranges]")?.querySelector(".ws-period-range-list");
+      if (list) {
+        list.insertAdjacentHTML("beforeend", periodRangeRowHTML());
+        refreshDatePickerLabels(list);
+      }
+      return;
+    }
+
+    const periodDel = e.target.closest("[data-period-del]");
+    if (periodDel) { periodDel.closest(".ws-period-range")?.remove(); return; }
 
     const wd = e.target.closest("[data-wd],[data-dom]");
     if (wd) { wd.classList.toggle("is-sel"); return; }
@@ -3827,11 +4028,11 @@ function bindFieldInteractions() {
     const add = e.target.closest("[data-list-add]");
     if (add) {
       const list = add.closest("[data-list]");
-      const hasDur = !!list.querySelector("[data-list-min]");
+      const hasDur = list.dataset.list === "steps" || !!list.querySelector("[data-list-min]");
       const row = document.createElement("div");
-      row.className = `ws-list-row${hasDur ? " has-dur" : ""}`;
+      row.className = `ws-list-row${hasDur ? " has-dur is-sortable" : ""}`;
       const ph = list.querySelector(".ws-list-row input")?.placeholder || "";
-      row.innerHTML = `<input type="text" placeholder="${esc(ph)}">${hasDur ? `<input type="number" class="ws-list-min" data-list-min min="0" max="9999" step="1" placeholder="min" title="Durée estimée de cette étape (minutes)">` : ""}<button type="button" class="ws-icon-btn" data-list-del title="Retirer">${uiIcon("x", 12)}</button>`;
+      row.innerHTML = `${hasDur ? '<button type="button" class="ws-list-grip" data-step-grip aria-label="Déplacer l’étape" title="Glisser pour réordonner">⠿</button>' : ""}<input type="text" placeholder="${esc(ph)}">${hasDur ? `<input type="number" class="ws-list-min" data-list-min min="0" max="9999" step="1" placeholder="min" title="Durée estimée de cette étape (minutes)">` : ""}<button type="button" class="ws-icon-btn" data-list-del title="Retirer">${uiIcon("x", 12)}</button>`;
       list.insertBefore(row, add);
       row.querySelector("input")?.focus();
       return;
@@ -3913,11 +4114,24 @@ async function hydrateEdsubj(root) {
   const wraps = [...(root.querySelectorAll?.("[data-edsubj]") || [])];
   if (!wraps.length) return;
   let entries = [];
+  let loadError = "";
   try {
     const data = await apiEd("subjects");
+    if (data?.ok === false || data?.error) throw new Error(data?.error || "Liste des matières ÉcoleDirecte indisponible.");
     entries = data?.subjects || data?.resp?.subjects || (Array.isArray(data) ? data : []);
-  } catch { entries = null; }
-  if (!Array.isArray(entries)) return; // fetch failed — leave selects untouched
+  } catch (error) {
+    entries = null;
+    loadError = error?.message || "Impossible de charger les matières ÉcoleDirecte.";
+  }
+  if (!Array.isArray(entries)) {
+    for (const wrap of wraps) {
+      const sel = wrap.querySelector("[data-edsubj-select]");
+      if (sel) sel.innerHTML = `<option value="">Liste ÉcoleDirecte indisponible</option>`;
+      const hint = wrap.closest(".ws-field")?.querySelector(".ws-field-hint");
+      if (hint && loadError) hint.textContent = loadError;
+    }
+    return; // preserve the stored link when the ED mirror is unavailable
+  }
   const list = entries
     .map((e) => ({
       id: e?.id ?? e?.idMatiere ?? null,
@@ -3950,9 +4164,11 @@ async function hydrateEdsubj(root) {
       });
       selIdx = 0;
     }
-    sel.innerHTML = `<option value="">${list.length ? "— Aucune matière ED —" : "Aucune matière ED connue —"}</option>` +
+    sel.innerHTML = `<option value="">${list.length ? "— Choisir une matière ED —" : "Aucune matière ED disponible — synchronisez les données ÉcoleDirecte."}</option>` +
       options.map((o, i) => `<option value="${esc(o.value)}"${i === selIdx ? " selected" : ""}>${esc(o.name)}${o.current ? " (actuelle)" : ""}</option>`).join("");
     wrap.dataset.loaded = "1";
+    const hint = wrap.closest(".ws-field")?.querySelector(".ws-field-hint");
+    if (hint && list.length === 0) hint.textContent = "Synchronisez les notes, devoirs ou le planning ÉcoleDirecte depuis un appareil pour charger la liste des matières.";
   }
 }
 
@@ -4438,6 +4654,40 @@ function clearFormDraft(key) {
   try { window.localStorage.removeItem(FORM_DRAFT_PREFIX + key); } catch {}
 }
 
+function bindStepReordering(root) {
+  const list = root.querySelector('[data-list="steps"]');
+  if (!list) return;
+  let drag = null;
+
+  list.addEventListener("pointerdown", (event) => {
+    const grip = event.target.closest("[data-step-grip]");
+    if (!grip || !event.isPrimary || (event.button !== 0 && event.pointerType === "mouse")) return;
+    const row = grip.closest(".ws-list-row");
+    if (!row) return;
+    event.preventDefault();
+    drag = { row, pointerId: event.pointerId };
+    row.classList.add("is-dragging");
+    try { grip.setPointerCapture(event.pointerId); } catch {}
+  });
+
+  list.addEventListener("pointermove", (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".ws-list-row");
+    if (!target || target === drag.row || !list.contains(target)) return;
+    const rect = target.getBoundingClientRect();
+    list.insertBefore(drag.row, event.clientY >= rect.top + rect.height / 2 ? target.nextElementSibling : target);
+  });
+
+  const finish = (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    drag.row.classList.remove("is-dragging");
+    drag = null;
+  };
+  list.addEventListener("pointerup", finish);
+  list.addEventListener("pointercancel", finish);
+  list.addEventListener("lostpointercapture", finish);
+}
+
 function openEntityModal(kind, id = null, existing = null, opts = {}) {
   const defs = {
     task: { title: id ? "Modifier la tâche" : "Nouvelle tâche", sections: TASK_SECTIONS, titleKey: "title", submit: id ? "Enregistrer" : "Créer la tâche" },
@@ -4537,6 +4787,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
         </div>
       </div>
     </div>`;
+  bindStepReordering(root);
 
   const close = () => { root.hidden = true; root.innerHTML = ""; };
   root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
@@ -4771,6 +5022,8 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
           if (["info", "ai-note", "reminder", "recurrence", "attachments", "edblocks"].includes(f.type)) continue;
           const options = f.type === "chips"
             ? chipsOptions(f, { entity: values }).map((o) => ({ value: o.value, label: o.label }))
+            : f.type === "learning-method"
+              ? LEARN_METHOD_OPTIONS
             : undefined;
           spec.push({ key: f.key, label: f.label, type: f.type, multi: !!f.multi, options });
         }
@@ -6014,7 +6267,7 @@ function bindUI() {
       const payload = { table: sel.table, task_id: sel.row.task_id, today: dayKeyOf(new Date()) };
       // Repeat rows: let the backend resolve the nearest pending occurrence —
       // the stored next_date can be one UTC day stale relative to local time.
-      await apiTasks("toggle", payload);
+      await toggleTaskAndSyncEd(payload);
       await loadAll();
     }
     catch (e) { toast(e.message); }

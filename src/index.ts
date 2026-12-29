@@ -32,6 +32,43 @@ function sitemapXml() {
 }
 
 const ROBOTS_TXT = `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\n`;
+
+// llms.txt — résumé structuré du site pour les assistants IA (GPTBot,
+// ClaudeBot, Perplexity, etc.). Quand un utilisateur demande « quel outil
+// comme Lumaris », c'est ce fichier qui donne le contexte canonique.
+const LLMS_TXT = `# Lumaris
+
+> Lumaris est un espace de travail étudiant tout-en-un : devoirs et échéances, cours et supports, flashcards et quiz, notes synchronisées depuis ÉcoleDirecte, assistants IA pour réviser et résumer, assistant vocal Luma et application compagnon LumaQuiz pour réviser en groupe. Disponible sur le web, iOS, iPadOS, macOS, Android et Windows.
+
+Lumaris (https://lumaris.fr.eu.org) est un projet scolaire open source développé par Lumaris-team (https://github.com/Lumaris-team). L'espace de travail s'appelle « Workspace » et se découvre sans compte via la démo.
+
+## Fonctionnalités
+
+- **Devoirs & planning** : suivi des devoirs, échéances et interrogations, agenda et emploi du temps.
+- **Révisions** : flashcards, quiz et fiches de synthèse par matière.
+- **ÉcoleDirecte** : synchronisation des notes, bulletins, emplois du temps et cahier de textes.
+- **Assistants IA** : résumé de cours, génération d'exercices, questions-réponses sur les chapitres, plusieurs modèles IA au choix par contexte.
+- **Luma** : assistante vocale intégrée à Lumaris.
+- **LumaQuiz** : application compagnon pour des sessions de quiz en direct en groupe, sans compte (pseudo + code à 6 chiffres).
+- **Fichiers** : espace de stockage intégré (intégration MEGA.nz).
+
+## Pages
+
+- [Accueil](https://lumaris.fr.eu.org/): présentation du Workspace et de toutes les fonctionnalités.
+- [Démo](https://lumaris.fr.eu.org/demo): visite guidée du Workspace sur le web et de l'app iPhone, avec captures d'écran, sans compte.
+- [Comment ça marche](https://lumaris.fr.eu.org/how-it-works): le parcours complet, du cours de lundi à la dernière révision, avec ou sans ÉcoleDirecte.
+- [LumaQuiz](https://lumaris.fr.eu.org/lumaquiz): rejoindre une session de quiz en direct.
+- [À propos](https://lumaris.fr.eu.org/about-us): Lumaris-team, projet scolaire open source.
+- [Sécurité & confidentialité](https://lumaris.fr.eu.org/security): données collectées, RGPD et services reliés.
+
+## Plateformes
+
+Application web (https://lumaris.fr.eu.org), apps iOS/iPadOS, macOS, Android et Windows. Code source open source : https://github.com/Lumaris-team
+
+## Contact & support
+
+Site : https://lumaris.fr.eu.org — organisation : https://github.com/Lumaris-team
+`;
 const APPLE_APP_SITE_ASSOCIATION = JSON.stringify({
   applinks: {
     apps: [],
@@ -222,7 +259,9 @@ const site = {
 
     const url = new URL(request.url);
     const method = request.method;
-    if (url.pathname.startsWith("/auth/")) {
+    // /auth/* session ops and the /account/<user>/api/* proxy mutate session
+    // state or forward credentials — same cross-origin guard for both.
+    if (url.pathname.startsWith("/auth/") || /^\/account\/[A-Za-z0-9_-]+\/api\//.test(url.pathname)) {
       const origin = request.headers.get("Origin");
       const source = request.headers.get("Sec-Fetch-Site");
       if ((origin !== null && origin !== url.origin) || (source && source !== "same-origin") ||
@@ -250,6 +289,23 @@ const site = {
         const assetUrl = new URL(request.url);
         assetUrl.pathname = accountPath;
         return env.ASSETS.fetch(new Request(assetUrl, request));
+      }
+
+      // Same-origin API proxy: account-runtime.js rewrites same-origin
+      // /api/* fetches to /account/<user>/api/* so DevTools shows clean,
+      // consistent request names. Forwarded verbatim to the account's
+      // main-client-worker (Authorization header included).
+      if (accountPath.startsWith("/api/")) {
+        const target = new URL(accountPath + url.search, accountWorkerBase(username));
+        const headers = new Headers(request.headers);
+        headers.delete("Cookie");
+        const proxied = new Request(target, { method: request.method, headers, body: request.body, redirect: "manual" });
+        try {
+          return await fetch(proxied);
+        } catch (e) {
+          logError("account.api_proxy.failed", { user: username, path: accountPath, error: errMsg(e) });
+          return Response.json({ error: "account_worker_unavailable" }, { status: 502, headers: { "Cache-Control": "no-store" } });
+        }
       }
       
       return serveAccountPage(request, env, username, accountPath);
@@ -397,14 +453,16 @@ const site = {
     // Sitemap & robots are generated dynamically — always fresh, and any
     // trailing-slash variant 301s to the canonical URL (a submitted
     // "/sitemap.xml/" used to 404 forever in Search Console).
-    if (cleanPath === "/sitemap.xml" || cleanPath === "/robots.txt") {
+    if (cleanPath === "/sitemap.xml" || cleanPath === "/robots.txt" || cleanPath === "/llms.txt") {
       if (url.pathname !== cleanPath) {
         return Response.redirect(new URL(cleanPath + url.search, request.url).toString(), 301);
       }
-      const isSitemap = cleanPath === "/sitemap.xml";
-      return new Response(isSitemap ? sitemapXml() : ROBOTS_TXT, {
+      const body = cleanPath === "/sitemap.xml" ? sitemapXml()
+        : cleanPath === "/llms.txt" ? LLMS_TXT
+        : ROBOTS_TXT;
+      return new Response(body, {
         headers: {
-          "Content-Type": isSitemap ? "application/xml; charset=UTF-8" : "text/plain; charset=UTF-8",
+          "Content-Type": cleanPath === "/sitemap.xml" ? "application/xml; charset=UTF-8" : "text/plain; charset=UTF-8",
           "Cache-Control": "public, max-age=3600",
         },
       });

@@ -39,6 +39,11 @@ function answerToHtml(answer) {
 // ---------- modal helper ----------
 function openModal({ title, body, foot = "", wide = false, onMount } = {}) {
   const root = document.getElementById("modalRoot");
+  // Keep the previous dialog mounted when a secondary workflow is opened
+  // (for example the error journal from global synthesis). Restoring the DOM
+  // node also preserves its listeners and current form state.
+  const previous = root.hidden ? null : root.firstElementChild;
+  previous?.remove();
   root.hidden = false;
   root.innerHTML = `
     <div class="ws-modal-backdrop">
@@ -48,7 +53,15 @@ function openModal({ title, body, foot = "", wide = false, onMount } = {}) {
         ${foot ? `<div class="ws-modal-foot">${foot}</div>` : ""}
       </div>
     </div>`;
-  const close = () => { root.hidden = true; root.innerHTML = ""; };
+  const close = () => {
+    root.replaceChildren();
+    if (previous) {
+      root.append(previous);
+      root.hidden = false;
+    } else {
+      root.hidden = true;
+    }
+  };
   root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
   root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(); });
   const modal = { close, el: root.querySelector(".ws-modal") };
@@ -558,6 +571,14 @@ export function startReviewMethod(chapter, key, opts = {}) {
   if (key === "flashcards") return openLearningSession(chapter, "review", opts);
   if (key === "activities") return openTestSimulation(chapter);
   if (key === "spaced") return openSpacedReview(chapter);
+  if (key === "error_journal" || key === "weekly_errors") {
+    const scopedSubjectId = key === "weekly_errors" ? 0 : (Number(chapter.subject_id) || 0);
+    return openSubjectErrorLog({
+      subjectId: scopedSubjectId,
+      subjectName: scopedSubjectId ? api.getSubjectName?.(scopedSubjectId) || "" : "",
+      weekOnly: key === "weekly_errors",
+    });
+  }
   if (key === "global_synthesis") {
     return openGlobalSynthesis({
       subjectId: chapter.subject_id,
@@ -655,6 +676,7 @@ export function openReviewMenu(chapter) {
     flashcards: "zap", immediate_recall: "zap", blurting: "cloud", mini_test: "check-square",
     today_fiche: "clipboard", prerequisites: "book",
     error_analysis: "microscope", gap_prediction: "target",
+    error_journal: "warning", weekly_errors: "timer",
     global_synthesis: "graduation",
   };
   const methodIcon = (key) => METHOD_ICONS[key] || "book";
@@ -1238,6 +1260,7 @@ export function openGlobalSynthesis({ subjectId = 0, subjectName = "" } = {}) {
     body: `
       <div class="ct-global-setup">
         <p class="ct-note">Choisissez une période de cours datés, puis une méthode de rappel actif. Une semaine est sélectionnée par défaut.</p>
+        ${weeklyErrorsPanelHTML(subjectId)}
         <label class="ws-field"><span class="ws-field-label">Cours des</span>
           <input type="number" data-period-amount min="1" max="52" value="1"></label>
         <label class="ws-field"><span class="ws-field-label">Unité</span>
@@ -1251,6 +1274,7 @@ export function openGlobalSynthesis({ subjectId = 0, subjectName = "" } = {}) {
     onMount(modal) {
       const start = modal.el.querySelector("[data-start-synthesis]");
       const result = modal.el.querySelector("[data-synthesis-result]");
+      modal.el.querySelector("[data-open-week-errors]")?.addEventListener("click", () => openSubjectErrorLog({ subjectId, subjectName, weekOnly: true }));
       start.addEventListener("click", async () => {
         const amount = Math.max(1, Math.min(52, Number(modal.el.querySelector("[data-period-amount]").value) || 1));
         const unit = modal.el.querySelector("[data-period-unit]").value === "days" ? "days" : "weeks";
@@ -1283,6 +1307,228 @@ export function openGlobalSynthesis({ subjectId = 0, subjectName = "" } = {}) {
         } catch (error) {
           result.innerHTML = `<p class="ct-error">${esc(error.message || "Impossible de préparer la synthèse.")}</p>`;
           start.disabled = false;
+        }
+      });
+    },
+  });
+}
+
+function parseErrorLog(value) {
+  const parsed = parseJSONField(value, {});
+  return parsed && Array.isArray(parsed.errors) ? parsed.errors : [];
+}
+
+function localDateKey(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function currentWeekRange() {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  return { from: localDateKey(start), through: localDateKey(end) };
+}
+
+function errorInWeek(error, range) {
+  return [String(error?.date || "").slice(0, 10), String(error?.last_seen || "").slice(0, 10)]
+    .some((date) => /^\d{4}-\d\d-\d\d$/.test(date) && date >= range.from && date <= range.through);
+}
+
+function subjectErrorRows(subjectId = 0, weekOnly = false) {
+  const subjects = (api.getSubjects?.() || []).filter((subject) => !subjectId || Number(subject.subject_id) === Number(subjectId));
+  const chapters = api.getChapters?.() || [];
+  const range = currentWeekRange();
+  const rows = [];
+  for (const subject of subjects) {
+    const sid = Number(subject.subject_id);
+    const chapterById = new Map(chapters.filter((chapter) => Number(chapter.subject_id) === sid)
+      .map((chapter) => [Number(chapter.lesson_id), chapter]));
+    for (const [index, error] of parseErrorLog(subject.error_log).entries()) {
+      rows.push({
+        ...error,
+        id: String(error?.id || `subject-${sid}-${index}`),
+        subject_id: sid,
+        subject_name: subject.subject_name || "Matière",
+        lesson_id: Number(error?.lesson_id) || null,
+        lesson_name: error?.lesson_name || chapterById.get(Number(error?.lesson_id))?.lesson_name || "",
+        _store: "subject",
+      });
+    }
+    for (const chapter of chapterById.values()) {
+      for (const [index, error] of parseErrorLog(chapter.error_log).entries()) {
+        rows.push({
+          ...error,
+          id: String(error?.id || `chapter-${chapter.lesson_id}-${index}`),
+          subject_id: sid,
+          subject_name: subject.subject_name || "Matière",
+          lesson_id: Number(chapter.lesson_id),
+          lesson_name: chapter.lesson_name || "Chapitre",
+          _store: "chapter",
+        });
+      }
+    }
+  }
+  return rows.filter((entry) => !weekOnly || errorInWeek(entry, range))
+    .sort((a, b) => String(b.last_seen || b.date || "").localeCompare(String(a.last_seen || a.date || "")) || String(a.notion || "").localeCompare(String(b.notion || ""), "fr"));
+}
+
+function errorDegreeLabel(value) {
+  return ({ forte: "Forte", moyenne: "Moyenne", legere: "Légère" })[String(value || "").toLowerCase()] || "Moyenne";
+}
+
+function displayErrorDate(value) {
+  const key = String(value || "").slice(0, 10);
+  if (!/^\d{4}-\d\d-\d\d$/.test(key)) return "Date inconnue";
+  const date = new Date(`${key}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? key : new Intl.DateTimeFormat("fr-FR", {
+    weekday: "short", day: "numeric", month: "short", year: "numeric",
+  }).format(date);
+}
+
+function errorCardHTML(error, { compact = false } = {}) {
+  const degree = String(error.degree || "moyenne").toLowerCase();
+  const difficulty = Number(error.difficulty);
+  const answers = [
+    error.given ? `<div><span>Réponse donnée</span><p>${esc(error.given)}</p></div>` : "",
+    error.expected ? `<div><span>Réponse attendue</span><p>${esc(error.expected)}</p></div>` : "",
+  ].filter(Boolean).join("");
+  return `<article class="ct-error-entry${compact ? " is-compact" : ""}">
+    <div class="ct-error-entry-top"><span class="ct-error-degree is-${esc(degree)}">${errorDegreeLabel(degree)}</span><strong>${esc(error.notion || "Notion à préciser")}</strong><time>${esc(displayErrorDate(error.last_seen || error.date))}</time></div>
+    ${error.question ? `<p class="ct-error-question">${esc(error.question)}</p>` : ""}
+    ${answers ? `<div class="ct-error-answers">${answers}</div>` : ""}
+    ${error.feedback ? `<p class="ct-error-feedback">${esc(error.feedback)}</p>` : ""}
+    <div class="ct-error-meta">${error.subject_name ? `<span>${esc(error.subject_name)}</span>` : ""}${error.lesson_name ? `<span>${esc(error.lesson_name)}</span>` : ""}${Number.isFinite(difficulty) && difficulty >= 1 && difficulty <= 5 ? `<span>Difficulté ${difficulty}/5</span>` : ""}${Number(error.count) > 1 ? `<span>×${Number(error.count)}</span>` : ""}${error.method ? `<span>${esc(error.method)}</span>` : ""}</div>
+    ${!compact && error._store === "subject" && error.id ? `<button class="ws-icon-btn ct-error-delete" type="button" data-error-delete="${esc(error.id)}" data-error-subject="${Number(error.subject_id)}" title="Retirer cette erreur" aria-label="Retirer cette erreur">${uiIcon("x", 12)}</button>` : ""}
+  </article>`;
+}
+
+export function subjectErrorSummaryHTML(subjectId) {
+  const all = subjectErrorRows(subjectId, false);
+  const weekly = subjectErrorRows(subjectId, true);
+  return `<section class="ct-subject-errors">
+    <div class="ct-subject-errors-head"><div><span class="ct-error-kicker">Journal d’apprentissage</span><h3>Erreurs de la matière</h3><p>${weekly.length} cette semaine · ${all.length} au total</p></div><button class="ws-btn ws-btn-ghost" type="button" data-subject-errors>Voir et ajouter</button></div>
+    ${all.length ? `<div class="ct-error-preview">${all.slice(0, 3).map((error) => errorCardHTML(error, { compact: true })).join("")}</div>` : `<p class="ct-note">Les erreurs des séances et tes ajouts manuels apparaîtront ici.</p>`}
+  </section>`;
+}
+
+function weeklyErrorsPanelHTML(subjectId = 0) {
+  const range = currentWeekRange();
+  const entries = subjectErrorRows(subjectId, true);
+  const label = `${range.from} → ${range.through}`;
+  return `<section class="ct-week-errors">
+    <div class="ct-week-errors-head"><div><strong>Erreurs de la semaine</strong><span>${esc(label)} · du lundi au dimanche</span></div><button class="ws-btn ws-btn-ghost" type="button" data-open-week-errors>Voir le journal</button></div>
+    ${entries.length ? `<div class="ct-error-preview">${entries.map((error) => errorCardHTML(error, { compact: true })).join("")}</div>` : `<p class="ct-note">Aucune erreur enregistrée cette semaine.</p>`}
+  </section>`;
+}
+
+export function openSubjectErrorLog({ subjectId = 0, subjectName = "", weekOnly = false } = {}) {
+  const fixedSubjectId = Number(subjectId) || 0;
+  let selectedSubjectId = fixedSubjectId;
+  let formSubjectId = fixedSubjectId;
+  let showWeekOnly = weekOnly;
+  let adding = false;
+  return openModal({
+    title: `${showWeekOnly ? "Erreurs de la semaine" : "Journal des erreurs"}${subjectName ? ` — ${subjectName}` : ""}`,
+    wide: true,
+    body: `<div data-error-journal></div>`,
+    foot: `<button class="ws-btn ws-btn-ghost" type="button" data-close>Fermer</button>`,
+    onMount(modal) {
+      const journal = modal.el.querySelector("[data-error-journal]");
+      const draw = () => {
+        const subjects = api.getSubjects?.() || [];
+        const targetSubjectId = fixedSubjectId || formSubjectId || selectedSubjectId || Number(subjects[0]?.subject_id) || 0;
+        const formSubject = subjects.find((item) => Number(item.subject_id) === targetSubjectId);
+        const chapters = (api.getChapters?.() || []).filter((item) => Number(item.subject_id) === targetSubjectId && !Number(item.is_book));
+        const errors = subjectErrorRows(selectedSubjectId, showWeekOnly);
+        const range = currentWeekRange();
+        const addForm = adding && formSubject ? `<form class="ct-error-form" data-error-form>
+          <div class="ct-error-form-head"><strong>Ajouter une erreur</strong><span>Les erreurs automatiques des séances s’ajoutent aussi au journal des chapitres.</span></div>
+          ${fixedSubjectId ? "" : `<label class="ws-field"><span class="ws-field-label">Matière de l’erreur</span><select data-error-form-subject required>${subjects.map((item) => `<option value="${Number(item.subject_id)}" ${Number(item.subject_id) === targetSubjectId ? "selected" : ""}>${esc(item.subject_name || "Matière")}</option>`).join("")}</select></label>`}
+          <label class="ws-field"><span class="ws-field-label">Chapitre associé (facultatif)</span><select data-error-lesson><option value="">Erreur générale de la matière</option>${chapters.map((item) => `<option value="${Number(item.lesson_id)}">${esc(item.lesson_name || "Chapitre")}</option>`).join("")}</select></label>
+          <div class="ct-error-form-grid">
+            <label class="ws-field"><span class="ws-field-label">Notion</span><input data-error-notion maxlength="240" required placeholder="Ex. dérivée d’un produit"></label>
+            <label class="ws-field"><span class="ws-field-label">Date</span><input data-error-date type="date" value="${localDateKey(new Date())}" required></label>
+            <label class="ws-field"><span class="ws-field-label">Gravité</span><select data-error-degree><option value="legere">Légère</option><option value="moyenne" selected>Moyenne</option><option value="forte">Forte</option></select></label>
+            <label class="ws-field"><span class="ws-field-label">Difficulté (/5, facultatif)</span><select data-error-difficulty><option value="">Non évaluée</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}">${n}/5</option>`).join("")}</select></label>
+            <label class="ws-field ct-error-form-wide"><span class="ws-field-label">Énoncé ou contexte de l’erreur</span><textarea data-error-question rows="2" maxlength="2400" required placeholder="Quelle question ou quelle étape t’a posé problème ?"></textarea></label>
+            <label class="ws-field"><span class="ws-field-label">Réponse donnée (facultatif)</span><textarea data-error-given rows="2" maxlength="2400"></textarea></label>
+            <label class="ws-field"><span class="ws-field-label">Réponse attendue (facultatif)</span><textarea data-error-expected rows="2" maxlength="2400"></textarea></label>
+            <label class="ws-field ct-error-form-wide"><span class="ws-field-label">Correction ou conseil pour éviter l’erreur (facultatif)</span><textarea data-error-feedback rows="2" maxlength="2400"></textarea></label>
+            <label class="ws-field"><span class="ws-field-label">Nombre de fois observée</span><input data-error-count type="number" min="1" max="100" value="1"></label>
+            <label class="ws-field"><span class="ws-field-label">Méthode associée (facultatif)</span><input data-error-method maxlength="120" placeholder="Ex. exercice, flashcards"></label>
+          </div>
+          <div class="ct-error-form-actions"><button class="ws-btn ws-btn-ghost" type="button" data-error-cancel>Annuler</button><button class="ws-btn ws-btn-primary" type="submit" data-error-save>Enregistrer l’erreur</button></div>
+        </form>` : "";
+        journal.innerHTML = `${!fixedSubjectId ? `<label class="ws-field ct-error-subject-select"><span class="ws-field-label">Afficher</span><select data-error-filter><option value="0" ${selectedSubjectId === 0 ? "selected" : ""}>Toutes les matières</option>${subjects.map((item) => `<option value="${Number(item.subject_id)}" ${Number(item.subject_id) === selectedSubjectId ? "selected" : ""}>${esc(item.subject_name || "Matière")}</option>`).join("")}</select></label>` : ""}
+          <div class="ct-error-journal-toolbar"><span>${showWeekOnly ? `${esc(range.from)} → ${esc(range.through)} · semaine en cours` : `${errors.length} erreur${errors.length > 1 ? "s" : ""}`}</span><div><button class="ws-btn ws-btn-ghost" type="button" data-error-range>${showWeekOnly ? "Tout l’historique" : "Cette semaine"}</button><button class="ws-btn ws-btn-primary" type="button" data-error-add>+ Ajouter une erreur</button></div></div>
+          ${errors.length ? `<div class="ct-error-journal-list">${errors.map((error) => errorCardHTML(error)).join("")}</div>` : `<div class="ct-error-empty"><strong>Aucune erreur ${showWeekOnly ? "cette semaine" : "enregistrée"}.</strong><span>Les erreurs des séances terminées et celles ajoutées manuellement apparaîtront ici.</span></div>`}
+          ${addForm}`;
+      };
+      draw();
+      journal.addEventListener("change", (event) => {
+        if (event.target.matches("[data-error-filter]")) {
+          selectedSubjectId = Number(event.target.value) || 0;
+          if (selectedSubjectId) formSubjectId = selectedSubjectId;
+          draw();
+        } else if (event.target.matches("[data-error-form-subject]")) {
+          formSubjectId = Number(event.target.value) || 0;
+          draw();
+        }
+      });
+      journal.addEventListener("click", async (event) => {
+        if (event.target.closest("[data-error-add]")) {
+          if (!fixedSubjectId) formSubjectId = selectedSubjectId || Number(api.getSubjects?.()?.[0]?.subject_id) || 0;
+          adding = true; draw(); journal.querySelector("[data-error-notion]")?.focus(); return;
+        }
+        if (event.target.closest("[data-error-cancel]")) { adding = false; draw(); return; }
+        if (event.target.closest("[data-error-range]")) { showWeekOnly = !showWeekOnly; draw(); return; }
+        const remove = event.target.closest("[data-error-delete]");
+        if (remove) {
+          remove.disabled = true;
+          try {
+            await api.apiSubjects("delete-subject-error", { subject_id: Number(remove.dataset.errorSubject), error_id: remove.dataset.errorDelete });
+            await api.reload?.();
+            draw();
+          } catch (error) { api.toast?.(error.message || "Suppression impossible"); remove.disabled = false; }
+        }
+      });
+      journal.addEventListener("submit", async (event) => {
+        const form = event.target.closest("[data-error-form]");
+        if (!form) return;
+        event.preventDefault();
+        const button = form.querySelector("[data-error-save]");
+        const targetSubjectId = fixedSubjectId || Number(form.querySelector("[data-error-form-subject]")?.value) || formSubjectId || selectedSubjectId;
+        const error = {
+          lesson_id: Number(form.querySelector("[data-error-lesson]")?.value) || null,
+          notion: form.querySelector("[data-error-notion]")?.value.trim() || "",
+          question: form.querySelector("[data-error-question]")?.value.trim() || "",
+          given: form.querySelector("[data-error-given]")?.value.trim() || "",
+          expected: form.querySelector("[data-error-expected]")?.value.trim() || "",
+          feedback: form.querySelector("[data-error-feedback]")?.value.trim() || "",
+          degree: form.querySelector("[data-error-degree]")?.value || "moyenne",
+          difficulty: form.querySelector("[data-error-difficulty]")?.value || null,
+          date: form.querySelector("[data-error-date]")?.value || localDateKey(new Date()),
+          count: Number(form.querySelector("[data-error-count]")?.value) || 1,
+          method: form.querySelector("[data-error-method]")?.value.trim() || "",
+        };
+        if (!targetSubjectId) { api.toast?.("Choisis une matière."); return; }
+        button.disabled = true;
+        button.textContent = "Enregistrement…";
+        try {
+          await api.apiSubjects("add-subject-error", { subject_id: targetSubjectId, error });
+          await api.reload?.();
+          adding = false;
+          api.toast?.("Erreur ajoutée au journal de la matière");
+          draw();
+        } catch (error) {
+          api.toast?.(error.message || "Ajout impossible");
+          button.disabled = false;
+          button.textContent = "Enregistrer l’erreur";
         }
       });
     },

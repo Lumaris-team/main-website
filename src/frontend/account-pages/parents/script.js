@@ -4,6 +4,7 @@ import { PERIOD_ORDER, PERIOD_LABELS, truthy, buildIndex, computeAverages, curre
 // Tâches : /api/tasks/list + /api/subjects/list (durées en minutes).
 // Notes  : miroir ED synchronisé + /api/ed/marks (notes saisies dans Lumaris).
 import { authedFetch } from "/lib/auth.js";
+import { formatGradeScore } from "/lib/grade-format.mjs";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (id) => document.getElementById(id);
@@ -148,7 +149,6 @@ async function loadTasks() {
 /* ================= Notes ================= */
 
 const fmtAvg = (v) => v == null ? "—" : v.toFixed(2).replace(".", ",");
-const note20 = (n) => n.valeur !== null && n.sur > 0 ? (n.valeur / n.sur) * 20 : null;
 
 /* ---------- Tooltip ---------- */
 const tip = $("tip");
@@ -167,11 +167,11 @@ function hideTip() { tip.hidden = true; }
 document.addEventListener("scroll", hideTip, true);
 
 function noteTipHTML(n, matiere) {
-  const n20v = note20(n);
+  const grade = formatGradeScore(n.note, n.noteSur || "20");
   const rows = [
     ["Matière", matiere],
     ["Devoir", n.titre || "—"],
-    ["Note", `${n.note ?? "?"}${n.noteSur ? ` / ${n.noteSur}` : ""}${n20v !== null ? ` (≈ ${n20v.toFixed(1).replace(".", ",")}/20)` : ""}`],
+    ["Note", `${grade.score}${grade.equivalent ? ` (${grade.equivalent})` : ""}`],
     ["Coefficient", n.coefficient ?? "1"],
     ["Significativité", n.nonSig ? "Non significative" : "Significative"],
     ["Moyenne de la classe", n.moyenne ?? "—"],
@@ -187,9 +187,9 @@ function noteTipHTML(n, matiere) {
 }
 
 function noteChipHTML(n, matiere) {
-  const v = note20(n);
+  const grade = formatGradeScore(n.note, n.noteSur || "20");
   const cls = `note-chip${n.isNew ? " new" : ""}`;
-  const label = `${n.note ?? "?"}${n.noteSur ? `/${n.noteSur}` : ""}${v !== null && n.sur !== 20 ? ` ≈${v.toFixed(1).replace(".", ",")}` : ""}`;
+  const label = `${grade.score}${grade.equivalent ? ` · ${grade.equivalent}` : ""}`;
   return `<span class="${cls}" data-tip>${esc(label)}</span>`;
 }
 

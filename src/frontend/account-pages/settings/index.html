@@ -54,6 +54,10 @@
               <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/grid.svg"></span>
               <span>Espace de travail</span>
             </a>
+            <a class="settings-nav" href="#sec-navbar" data-target="sec-navbar">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/route.svg"></span>
+              <span>Navigation</span>
+            </a>
           </div>
           <div class="settings-nav-group">
             <span class="settings-nav-heading">Compte</span>
@@ -64,6 +68,13 @@
             <a class="settings-nav" href="#sec-security" data-target="sec-security">
               <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/user.svg"></span>
               <span>Sécurité &amp; session</span>
+            </a>
+          </div>
+          <div class="settings-nav-group">
+            <span class="settings-nav-heading">Services Lumaris</span>
+            <a class="settings-nav" href="#sec-server" data-target="sec-server">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/settings.svg"></span>
+              <span>Serveurs &amp; diagnostics</span>
             </a>
           </div>
         </nav>
@@ -295,6 +306,35 @@
               </select>
             </div>
             <p class="pref-save-status" id="displayPrefsStatus" role="status"></p>
+          </div>
+        </section>
+
+        <!-- ===== Catégorie : Navigation ===== -->
+        <section class="settings-theme" id="sec-navbar" hidden>
+          <div class="settings-theme-head">
+            <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/route.svg"></span>
+            <div>
+              <span class="block-eyebrow">Interface</span>
+              <h2>Navigation du site</h2>
+            </div>
+          </div>
+          <p class="settings-theme-desc">Choisissez les pages visibles dans la barre du haut et leur ordre. Workspace et Tout restent toujours accessibles. Le logo et les commandes de compte restent à leur place.</p>
+
+          <h3 class="ws-subhead settings-subpart" id="navbar-pages">Pages affichées</h3>
+          <div class="settings-list bento-block navbar-settings-card">
+            <p class="navbar-settings-hint">Workspace et Tout sont indispensables. Activez les autres raccourcis selon votre usage.</p>
+            <div class="navbar-choice-grid" id="navbarItemChoices" role="group" aria-label="Pages de la barre de navigation"></div>
+          </div>
+
+          <h3 class="ws-subhead settings-subpart" id="navbar-order">Ordre des raccourcis</h3>
+          <div class="settings-list bento-block navbar-settings-card">
+            <p class="navbar-settings-hint">Utilisez les flèches pour organiser les raccourcis visibles après le logo Lumaris.</p>
+            <ol class="navbar-order-list" id="navbarOrderList" aria-label="Ordre des pages de la navigation"></ol>
+            <div class="navbar-settings-actions">
+              <button class="button primary" type="button" id="navbarSaveOrder">Enregistrer</button>
+              <button class="button secondary" type="button" id="navbarResetOrder">Rétablir l’ordre initial</button>
+            </div>
+            <p class="pref-save-status" id="navbarOrderStatus" role="status" aria-live="polite"></p>
           </div>
         </section>
 
@@ -654,6 +694,63 @@
               </div>
             </div>
           </div>
+        </section>
+
+        <!-- ===== Catégorie : Serveurs et services Lumaris ===== -->
+        <section class="settings-theme" id="sec-server" hidden>
+          <div class="settings-theme-head">
+            <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/settings.svg"></span>
+            <div>
+              <span class="block-eyebrow">Services Lumaris</span>
+              <h2>Serveurs &amp; diagnostics</h2>
+            </div>
+          </div>
+          <p class="settings-theme-desc">Vérifiez les services de votre compte et lancez leurs mises à jour. Les actions passent par la session Lumaris active ; les secrets restent masqués.</p>
+
+          <h3 class="ws-subhead settings-subpart" id="server-diagnostics">État du compte</h3>
+          <article class="settings-panel bento-block server-diagnostics-panel">
+            <div class="server-diagnostics-head">
+              <div>
+                <strong>Diagnostic des services</strong>
+                <p>Vérifie les déploiements, les bases D1 et les ressources rattachées au compte.</p>
+              </div>
+              <button class="button secondary" type="button" id="serverDiagnoseButton">Lancer le diagnostic</button>
+            </div>
+            <p class="server-status" id="serverDiagnosticsStatus" role="status" aria-live="polite">Aucun diagnostic lancé.</p>
+            <div class="server-progress-wrap" id="serverProgressWrap" hidden>
+              <div class="server-progress-label"><span id="serverProgressLabel">Préparation…</span><span id="serverProgressCount"></span></div>
+              <div class="server-progress-track" id="serverProgressTrack" role="progressbar" aria-label="Progression de l’opération" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <span class="server-progress-fill" id="serverProgressFill"></span>
+                <span class="server-progress-active" id="serverProgressActive" hidden></span>
+              </div>
+            </div>
+            <div class="server-diagnostics-grid" id="serverDiagnosticsGrid" aria-live="polite">
+              <p class="state-msg">Lancez un diagnostic pour afficher l’état.</p>
+            </div>
+          </article>
+
+          <h3 class="ws-subhead settings-subpart" id="server-services">Services par fonction</h3>
+          <p class="settings-theme-desc">Chaque carte met à jour une fonction Lumaris et ses dépendances utiles. Les noms techniques des Workers sont gérés automatiquement.</p>
+          <div class="server-service-grid" id="serverServiceGrid"></div>
+
+          <h3 class="ws-subhead settings-subpart" id="server-secrets">Secrets &amp; connexions</h3>
+          <article class="settings-panel bento-block server-info-card">
+            <div class="server-info-icon" aria-hidden="true">⌑</div>
+            <div>
+              <strong>Valeurs protégées</strong>
+              <p>Le diagnostic vérifie les coffres et les liaisons sans afficher le contenu des clés. Les secrets ne sont pas modifiés par une mise à jour de serveur ; leur configuration reste dans Cloudflare.</p>
+              <div class="server-secret-summary" id="serverSecretSummary">À vérifier avec le diagnostic du compte.</div>
+            </div>
+          </article>
+
+          <h3 class="ws-subhead settings-subpart" id="server-all">Tout mettre à jour</h3>
+          <article class="settings-panel bento-block server-all-card">
+            <div>
+              <strong>Mise à jour complète de Lumaris</strong>
+              <p>Applique le schéma des bases, prépare les connexions IA, puis met à jour les services dans leur ordre de dépendance.</p>
+            </div>
+            <button class="button primary" type="button" id="serverUpdateAllButton">Tout mettre à jour</button>
+          </article>
         </section>
       </main>
     </div>

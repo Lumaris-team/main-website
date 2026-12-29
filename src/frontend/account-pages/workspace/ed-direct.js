@@ -211,23 +211,39 @@ export async function edDirectDelete(nodes) {
 }
 
 export async function edDirectSetHomeworkDone(id, done) {
-  const s = getEdDirectSession();
-  if (!s) throw new Error("Reconnecte ÉcoleDirecte pour modifier ce devoir.");
   const homeworkId = Number(id);
   if (!Number.isSafeInteger(homeworkId) || homeworkId <= 0) throw new Error("Identifiant de devoir invalide.");
   const value = !!done;
-  await directRequest(`Eleves/${s.studentId}/cahierdetexte.awp`, {
-    params: { verbe: "put" },
-    data: { idDevoirsEffectues: value ? [homeworkId] : [], idDevoirsNonEffectues: value ? [] : [homeworkId] },
-  });
-  const res = await authedFetch("/api/ed/homeworks/done", {
+  const idText = String(homeworkId);
+  const s = getEdDirectSession();
+  if (s) {
+    try {
+      await directRequest(`Eleves/${s.studentId}/cahierdetexte.awp`, {
+        params: { verbe: "put" },
+        data: { idDevoirsEffectues: value ? [homeworkId] : [], idDevoirsNonEffectues: value ? [] : [homeworkId] },
+      });
+      // Best-effort mirror acknowledgement. If it fails, a task toggle may
+      // still be present in the queue, and the next iPhone import refreshes it.
+      const ack = await postHomeworkMutation("done", idText, value).catch(() => null);
+      return { ok: true, done: value, pending: ack?.pending === true };
+    } catch { /* no local ED session, a paused connection or an ED refusal: queue below */ }
+  }
+
+  const queued = await postHomeworkMutation("queue-done", idText, value);
+  if (queued?.queued !== true) throw new Error("Lumaris n’a pas pu enregistrer la mise à jour pour la prochaine synchronisation ÉcoleDirecte.");
+  return { ok: true, done: value, pending: true };
+}
+
+async function postHomeworkMutation(route, id, done) {
+  const res = await authedFetch(`/api/ed/homeworks/${route}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id: String(homeworkId), done: value }),
+    body: JSON.stringify({ id, done }),
   });
-  const result = await res.json().catch(() => ({}));
-  if (!res.ok || result?.resp?.error) throw new Error(result?.resp?.error || "Mise à jour de la copie Lumaris impossible.");
-  return { ok: true, done: value };
+  const data = await res.json().catch(() => ({}));
+  const result = data?.resp ?? data;
+  if (!res.ok || result?.error) throw new Error(result?.error || "Mise à jour du devoir impossible.");
+  return result;
 }
 
 export async function edDirectUpload(file, parent = "") {

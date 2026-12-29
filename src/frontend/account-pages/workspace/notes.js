@@ -4,6 +4,7 @@ import { apiEd } from "./timetable.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
 import { logError, errMsg } from "/lib/log.js";
 import { readCachedDisplayPreferences } from "/account-pages/settings/display-preferences.js";
+import { formatGradeScore } from "/lib/grade-format.mjs";
 
 // ================= Notes (ÉcoleDirecte + saisie manuelle) =================
 // All grades live in two places: the synchronized ED feed (/api/ed/grades, filtered
@@ -97,10 +98,11 @@ function hideTip() {
 }
 
 function noteTipHTML(n, matiere) {
+  const grade = formatGradeScore(n.note, n.noteSur || "20");
   const rows = [
     ["Matière", matiere],
     ["Devoir", n.titre || "—"],
-    ["Note", `${n.note ?? "?"}${n.noteSur ? ` / ${n.noteSur}` : ""} (≈ ${n.valeur !== null && n.sur > 0 ? ((n.valeur / n.sur) * 20).toFixed(1).replace(".", ",") : "?"}/20)`],
+    ["Note", `${grade.score}${grade.equivalent ? ` (${grade.equivalent})` : ""}`],
     ["Coefficient", n.coefficient ?? "1"],
     ["Significativité", n.nonSig ? "Non significative" : "Significative"],
     ["Moyenne de la classe", n.moyenne ?? "—"],
@@ -133,13 +135,12 @@ let noteRefs = [];
 
 function noteRowHTML(n, matiere) {
   const idx = noteRefs.push({ note: n, matiere }) - 1;
-  const sur = n.noteSur ? `/${esc(n.noteSur)}` : "";
-  const note20 = n.valeur !== null && n.sur > 0 ? ((n.valeur / n.sur) * 20) : null;
+  const grade = formatGradeScore(n.note, n.noteSur || "20");
   return `
     <div class="ws-note ${n.nonSig ? "is-nonsig" : ""} ${n.manual ? "is-manual" : ""}" data-tip data-note-idx="${idx}">
       <div class="ws-note-score">
-        <b>${esc(n.note ?? "?")}</b><span>${sur}</span>
-        ${note20 !== null && n.sur !== 20 ? `<em>≈${note20.toFixed(1).replace(".", ",")}/20</em>` : ""}
+        <b>${esc(grade.score || "?")}</b>
+        ${grade.equivalent ? `<em>${esc(grade.equivalent)}</em>` : ""}
       </div>
       <div class="ws-note-main">
         <div class="ws-note-title">${esc(n.titre || "Sans titre")}${n.isNew ? ' <span class="ws-note-new-tag">nouveau</span>' : ""}${n.manual ? ' <span class="ws-note-manual-tag">manuelle</span>' : ""}${n.nonSig ? ' <span class="ws-note-nonsig-tag">non significative</span>' : ""}</div>

@@ -882,6 +882,14 @@ body {
 
 .ws-list { display: flex; flex-direction: column; gap: 6px; }
 .ws-list-row { display: flex; gap: 6px; align-items: center; }
+.ws-list-row.is-dragging { position: relative; z-index: 2; opacity: .7; transform: scale(.99); }
+.ws-list-grip {
+  flex: 0 0 28px; width: 28px; height: 34px; padding: 0; border: 0; border-radius: 8px;
+  display: grid; place-items: center; background: rgba(255,255,255,.035); color: var(--muted);
+  font: 700 1.15rem/1 system-ui; cursor: grab; touch-action: none; user-select: none;
+}
+.ws-list-grip:active { cursor: grabbing; color: var(--accent); background: var(--accent-soft); }
+.ws-list-row.is-dragging .ws-list-grip { color: var(--accent); }
 .ws-list-row input {
   flex: 1;
   min-width: 0;
@@ -1991,11 +1999,6 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
   z-index: 6;
 }
 
-/* Priority accent on the left edge of each row (--pri set inline) */
-.ws-task {
-  box-shadow: inset 3px 0 0 var(--pri, transparent);
-}
-
 /* Row entrance */
 @keyframes wsRowIn {
   from { opacity: 0; transform: translateY(6px); }
@@ -2105,6 +2108,61 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 .ct-ex-answer:focus { border-color: var(--accent); }
 .ct-global-card .ct-flash-progress { max-width: 640px; }
 .ct-error { color: #fb7185; font-size: .9rem; }
+.ct-week-errors, .ct-subject-errors {
+  display: grid; gap: 10px; padding: 13px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: linear-gradient(145deg, rgba(251, 113, 133, .06), rgba(255,255,255,.015));
+}
+.ct-week-errors { grid-column: 1 / -1; }
+.ct-week-errors-head, .ct-subject-errors-head, .ct-error-journal-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0;
+}
+.ct-week-errors-head > div, .ct-subject-errors-head > div { display: grid; gap: 3px; min-width: 0; }
+.ct-week-errors-head strong, .ct-subject-errors-head h3 { margin: 0; font-size: .9rem; }
+.ct-week-errors-head span, .ct-subject-errors-head p { margin: 0; color: var(--muted); font-size: .72rem; }
+.ct-subject-errors-head { align-items: flex-start; }
+.ct-error-kicker { color: #fda4af; font-size: .65rem; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.ct-error-preview, .ct-error-journal-list { display: grid; gap: 8px; min-width: 0; }
+.ct-error-entry {
+  position: relative; display: grid; gap: 8px; min-width: 0; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.025);
+}
+.ct-error-entry.is-compact { padding: 9px 11px; gap: 6px; }
+.ct-error-entry-top { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.ct-error-entry-top strong { font-size: .82rem; overflow-wrap: anywhere; }
+.ct-error-entry-top time { margin-left: auto; color: var(--muted); font-size: .68rem; }
+.ct-error-degree { padding: 3px 7px; border-radius: 999px; font-size: .62rem; font-weight: 750; }
+.ct-error-degree.is-forte { color: #fecdd3; background: rgba(244,63,94,.16); }
+.ct-error-degree.is-moyenne { color: #fde68a; background: rgba(245,158,11,.14); }
+.ct-error-degree.is-legere { color: #bae6fd; background: rgba(14,165,233,.13); }
+.ct-error-question, .ct-error-feedback { margin: 0; font-size: .78rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ct-error-feedback { padding-left: 9px; border-left: 2px solid rgba(140,236,255,.4); color: var(--muted); }
+.ct-error-answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ct-error-answers > div { min-width: 0; padding: 8px 9px; border-radius: 9px; background: rgba(255,255,255,.035); }
+.ct-error-answers span { display: block; margin-bottom: 3px; color: var(--muted); font-size: .64rem; }
+.ct-error-answers p { margin: 0; font-size: .74rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ct-error-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.ct-error-meta span { padding: 3px 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: .64rem; }
+.ct-error-delete { position: absolute; right: 7px; top: 7px; }
+.ct-error-journal-toolbar { padding-bottom: 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .75rem; }
+.ct-error-journal-toolbar > div { display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
+.ct-error-subject-select { margin-bottom: 12px; }
+.ct-error-empty { display: grid; gap: 5px; padding: 22px 14px; text-align: center; color: var(--muted); font-size: .8rem; }
+.ct-error-empty strong { color: var(--text); }
+.ct-error-form { display: grid; gap: 12px; margin-top: 12px; padding: 14px; border: 1px solid rgba(140,236,255,.25); border-radius: 14px; background: rgba(140,236,255,.035); }
+.ct-error-form-head { display: grid; gap: 3px; }
+.ct-error-form-head strong { font-size: .9rem; }
+.ct-error-form-head span { color: var(--muted); font-size: .72rem; }
+.ct-error-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ct-error-form-wide { grid-column: 1 / -1; }
+.ct-error-form textarea { resize: vertical; min-height: 65px; }
+.ct-error-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 620px) {
+  .ct-week-errors-head, .ct-subject-errors-head, .ct-error-journal-toolbar { align-items: flex-start; flex-direction: column; }
+  .ct-error-journal-toolbar { width: 100%; }
+  .ct-error-journal-toolbar > div { width: 100%; justify-content: flex-start; }
+  .ct-error-form-grid, .ct-error-answers { grid-template-columns: 1fr; }
+}
 
 /* Flashcard reviewer */
 .ct-flash { display: flex; flex-direction: column; gap: 14px; align-items: center; }
@@ -2257,7 +2315,16 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 
 /* ================= Emploi du temps (ÉcoleDirecte) ================= */
 .ws-tt { display: flex; flex-direction: column; gap: 28px; padding: 8px 4px 24px; }
-.ws-tt-toolbar { display: flex; justify-content: flex-end; }
+.ws-tt-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ws-tt-mode { display: inline-flex; gap: 3px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.035); }
+.ws-tt-mode button { border: 0; border-radius: 8px; padding: 7px 10px; background: transparent; color: var(--muted); font: inherit; font-size: .73rem; font-weight: 700; cursor: pointer; transition: background .16s, color .16s; }
+.ws-tt-mode button[aria-pressed="true"] { background: rgba(140,236,255,.13); color: #8cecff; }
+.ws-tt-period { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.ws-tt-period label { display: grid; gap: 2px; min-width: 132px; }
+.ws-tt-period label span { color: var(--muted); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.ws-tt-period input[type="date"] { min-width: 0; border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px; background: rgba(255,255,255,.035); color: var(--text); font: inherit; font-size: .78rem; color-scheme: dark; }
+.ws-tt-period-label { color: var(--muted); font-size: .74rem; white-space: nowrap; }
+.ws-tt-period button:disabled { opacity: .35; cursor: default; }
 .ws-tt-week-title {
   margin: 0 0 12px; font-size: .78rem; font-weight: 700; letter-spacing: .08em;
   text-transform: uppercase; color: var(--muted);
@@ -2266,6 +2333,8 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
   display: grid; grid-template-columns: repeat(7, minmax(130px, 1fr));
   gap: 12px; align-items: start;
 }
+.ws-tt-grid-day { grid-template-columns: minmax(0, 1fr); }
+.ws-tt-grid-day .ws-tt-day { min-height: 180px; }
 .ws-tt-day {
   border: 1px solid var(--line); border-radius: 14px; padding: 10px;
   background: rgba(255,255,255,.02); min-height: 120px;
@@ -2337,6 +2406,13 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 @media (max-width: 1100px) { .ws-tt-grid { grid-template-columns: repeat(4, 1fr); } }
 @media (max-width: 720px) { .ws-tt-grid { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 460px) { .ws-tt-grid { grid-template-columns: 1fr; } }
+@media (max-width: 680px) {
+  .ws-tt-controls { align-items: stretch; }
+  .ws-tt-mode { justify-content: space-between; width: 100%; }
+  .ws-tt-mode button { flex: 1; padding-inline: 5px; }
+  .ws-tt-period { flex: 1; flex-wrap: wrap; }
+  .ws-tt-period-label { flex-basis: 100%; padding-left: 4px; }
+}
 
 /* ===== Tâches & événements posés sur l'emploi du temps ===== */
 .ws-tt-day-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -2613,10 +2689,29 @@ button.ws-chapter-metric:hover { border-color: rgba(140, 236, 255, .45); transfo
 }
 .ws-rec-days { gap: 5px; }
 .ws-rec-days .ws-fchip { min-width: 34px; text-align: center; padding: 6px 4px; }
+.ws-rec-excl { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.ws-rec-excl-chip { padding: 7px 12px; }
+.ws-rec-excl-chip:disabled { opacity: .55; cursor: progress; }
+.ws-period-ranges { display: flex; flex-direction: column; gap: 8px; }
+.ws-period-range-list { display: flex; flex-direction: column; gap: 8px; }
+.ws-period-range {
+  display: grid; grid-template-columns: minmax(0, 1fr) 32px; align-items: center; gap: 8px;
+  padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.025);
+}
+.ws-period-range-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ws-period-date { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.ws-period-date > span { color: var(--muted); font-size: .7rem; font-weight: 700; }
+.ws-period-date .lp-field, .ws-period-date .lp-btn { width: 100%; min-width: 0; }
+.ws-period-date .lp-btn { justify-content: flex-start; }
 
 /* Field wrapper for table-conditional visibility — transparent to the grid */
 .ws-fcond { display: contents; }
 .ws-fcond[hidden] { display: none; }
+
+@media (max-width: 560px) {
+  .ws-period-range-fields { grid-template-columns: 1fr; }
+  .ws-period-range { grid-template-columns: minmax(0, 1fr) 30px; }
+}
 
 /* Day filter button in the toolbar */
 .ws-dayfilter {

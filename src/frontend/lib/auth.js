@@ -7,6 +7,10 @@ import { logError, errMsg } from "/lib/log.js";
 try { localStorage.removeItem("lumaris_ed_qcm_answers"); } catch {}
 const ACCOUNT_BASE = window.__ACCOUNT_BASE_PATH__ || "";
 const ACCOUNT_WORKER_BASE = window.__ACCOUNT_WORKER_BASE__ || "";
+// Account API calls go through the same-origin /account/<user>/api/* proxy
+// (clean DevTools names) when on an account page; elsewhere fall back to the
+// worker's workers.dev origin.
+const accountApiUrl = (path) => `${ACCOUNT_BASE || ACCOUNT_WORKER_BASE}${path}`;
 const accountPath = (path) => `${ACCOUNT_BASE}${path}`;
 const AUTH_PAGE = accountPath("/pages/auth");
 const HOME_PAGE = accountPath("/pages/home");
@@ -119,7 +123,7 @@ async function doRenewJWT() {
   if (username && oneTimeToken) {
     try {
       // Call main-client-worker to exchange one-time token for new JWT
-      const response = await fetch(`${ACCOUNT_WORKER_BASE}/api/auth/exchange`, {
+      const response = await fetch(accountApiUrl("/api/auth/exchange"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         redirect:"error",
@@ -177,7 +181,7 @@ export function getSessionInfo() {
 
 export async function exchangeOneTimeToken(username, oneTimeToken) {
   try {
-    const response = await fetch(`${ACCOUNT_WORKER_BASE}/api/auth/exchange`, {
+    const response = await fetch(accountApiUrl("/api/auth/exchange"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, oneTimeToken }),
@@ -218,10 +222,14 @@ export async function authedFetch(input, init = {}) {
     headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` },
   });
 
-  const target = new URL(input,ACCOUNT_WORKER_BASE || location.origin);
-  if (!ACCOUNT_WORKER_BASE || target.origin !== new URL(ACCOUNT_WORKER_BASE).origin || !target.pathname.startsWith("/api/") ||
-      target.username || target.password) throw new Error("Destination non autorisée");
-  const requestUrl = target.href;
+  const rawInput = input instanceof Request ? input.url : input;
+  const target = new URL(rawInput, location.origin);
+  const workerOrigin = ACCOUNT_WORKER_BASE ? new URL(ACCOUNT_WORKER_BASE).origin : null;
+  const allowed = target.origin === location.origin || (workerOrigin && target.origin === workerOrigin);
+  if (!allowed || !target.pathname.startsWith("/api/") || target.username || target.password) {
+    throw new Error("Destination non autorisée");
+  }
+  const requestUrl = accountApiUrl(target.pathname + target.search);
   let res = await fetch(requestUrl, withAuth(jwt));
 
   if (res.status === 401) {
@@ -470,7 +478,7 @@ export async function logout({ redirectTo = null } = {}) {
   clearAuth();
   stopJWTRenewal();
   // Revoke the persistent "rester connecté" session + expire its cookie.
-  const revoke = token && ACCOUNT_WORKER_BASE ? fetch(ACCOUNT_WORKER_BASE + "/api/auth/logout", {
+  const revoke = token ? fetch(accountApiUrl("/api/auth/logout"), {
     method:"POST", headers:{Authorization:"Bearer "+token}, redirect:"error", keepalive:true,
     signal:AbortSignal.timeout(6000)
   }).catch(() => null) : null;

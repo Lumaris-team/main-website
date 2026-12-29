@@ -228,7 +228,7 @@ async function updateSettings(newSettings) {
 
 **API Endpoints Used**:
 - `GET /api/files/*`: File operations
-- `POST /api/files/upload`: Upload files
+- `POST /api/files/upload-stream?path=...`: Stream uploads to MEGA
 - `DELETE /api/files/*`: Delete files
 
 **Routing**: `/pages/workspace` or `/pages/parent`
@@ -237,15 +237,15 @@ async function updateSettings(newSettings) {
 ```javascript
 // File management
 async function uploadFile(file) {
-  const formData = new FormData();
-  formData.append('file', file);
-  
-  const response = await fetch('/api/files/upload', {
+  const path = new URLSearchParams({ path: file.name });
+  const response = await fetch(`/api/files/upload-stream?${path}`, {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${getToken()}`
+      'Authorization': `Bearer ${getToken()}`,
+      'Content-Type': 'application/octet-stream',
+      'X-File-Size': String(file.size)
     },
-    body: formData
+    body: file
   });
   
   refreshFileList();
@@ -321,7 +321,7 @@ class PomodoroTimer {
 
 **API Endpoints Used**:
 - `GET /api/files/*`: File operations
-- `POST /api/files/upload`: Upload files
+- `POST /api/files/upload-stream?path=...`: Stream uploads to MEGA
 - `DELETE /api/files/*`: Delete files
 
 **Routing**: `/pages/files`
@@ -330,9 +330,6 @@ class PomodoroTimer {
 ```javascript
 // File upload with progress
 async function uploadFileWithProgress(file) {
-  const formData = new FormData();
-  formData.append('file', file);
-  
   const xhr = new XMLHttpRequest();
   
   xhr.upload.onprogress = (event) => {
@@ -340,9 +337,12 @@ async function uploadFileWithProgress(file) {
     updateProgressBar(progress);
   };
   
-  xhr.open('POST', '/api/files/upload');
+  const path = new URLSearchParams({ path: file.name });
+  xhr.open('POST', `/api/files/upload-stream?${path}`);
   xhr.setRequestHeader('Authorization', `Bearer ${getToken()}`);
-  xhr.send(formData);
+  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+  xhr.setRequestHeader('X-File-Size', String(file.size));
+  xhr.send(file);
 }
 ```
 

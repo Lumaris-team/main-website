@@ -77,10 +77,12 @@ async function downloadFiles(path = "", useCache = true) {
 }
 
 async function uploadFile(relativePath, file) {
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('relativePath', relativePath);
-  const response = await authedFetch('/api/files/upload', { method: 'POST', body: formData });
+  const query = new URLSearchParams({ path: relativePath });
+  const response = await authedFetch(`/api/files/upload-stream?${query}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', 'X-File-Size': String(file.size) },
+    body: file,
+  });
   if (!response.ok) {
     const errorData = await response.json();
     throw new Error(errorData.error || 'Failed to upload file');

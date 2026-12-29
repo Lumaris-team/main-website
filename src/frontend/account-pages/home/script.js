@@ -3,6 +3,7 @@ import { PERIOD_LABELS } from "/lib/grades.mjs";
 import { landscape } from "/pages/landscape.js";
 import { authedFetch } from "/lib/auth.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
+import { formatGradeScore } from "/lib/grade-format.mjs";
 
 const syncLabel = document.getElementById("syncLabel");
 const clockLabel = document.getElementById("clockLabel");
@@ -317,10 +318,10 @@ function renderMarks(d) {
     const scale = Number(String(m.note_sur).replace(",", "."));
     const ratio = mark && Number.isFinite(Number(mark)) && scale > 0 ? Number(mark) / scale : null;
     const pct20 = ratio !== null ? (ratio * 20) : null;
+    const grade = formatGradeScore(m.note, m.note_sur || "20");
     const cls = pct20 === null ? "" : pct20 >= 14 ? "" : pct20 >= 10 ? "is-mid" : "is-low";
-    const val = m.note_sur ? `${m.note}/${m.note_sur}` : `${m.note}`;
     return `<li>
-      <span class="mark-note ${cls}">${esc(val)}<small>${pct20 !== null ? `≈ ${pct20.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}/20` : ""}</small></span>
+      <span class="mark-note ${cls}">${esc(grade.score)}${grade.equivalent ? `<small>${esc(grade.equivalent)}</small>` : ""}</span>
       <span class="dl-body">
         <span class="dl-title">${esc(m.titre || m.matiere || "Note")}</span>
         <span class="dl-sub">${esc([m.matiere, PERIOD_LABELS[m.periode] || m.periode, m.date].filter(Boolean).join(" · "))}</span>

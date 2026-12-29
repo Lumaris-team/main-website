@@ -1,5 +1,5 @@
-// File attachments — uploads go to MEGA via /api/files/upload (the worker
-// registers each file in the storage D1 `files` table, id = MEGA node ID).
+// File attachments — raw byte streams go to MEGA via /api/files/upload-stream
+// (the worker registers each file in storage D1 `files`, id = MEGA node ID).
 // Files can also be linked from ÉcoleDirecte (cloud + workspaces): the chip
 // id is the ED UNC path and the row is registered with source="ed" so lookup,
 // download and chapter linking stay uniform. The field stores a JSON array
@@ -375,15 +375,17 @@ export function bindAttachments(root) {
       for (const file of files) {
         const safe = file.name.replace(/[^\w.\-]+/g, "_").slice(-80);
         const rel = `attachments/${kind}/${Date.now()}-${safe}`;
-        const fd = new FormData();
-        fd.append("file", file);
-        fd.append("relativePath", rel);
         const chip = document.createElement("span");
         chip.className = "ws-att-chip ws-att-uploading";
         chip.innerHTML = `<span class="ws-att-name">${esc(file.name)}…</span>`;
         list.appendChild(chip);
         try {
-          const res = await authedFetch("/api/files/upload", { method: "POST", body: fd });
+          const query = new URLSearchParams({ path: rel });
+          const res = await authedFetch(`/api/files/upload-stream?${query}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream", "X-File-Size": String(file.size) },
+            body: file,
+          });
           const data = await res.json().catch(() => ({}));
           const nodeId = data?.resp?.nodeId || data?.nodeId;
           if (!res.ok || !nodeId) throw new Error(data?.error || data?.resp?.error || `HTTP ${res.status}`);

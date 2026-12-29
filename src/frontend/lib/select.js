@@ -26,7 +26,8 @@ const CSS = `
 .lum-select-caret { flex: none; color: var(--muted, rgba(255,255,255,.55)); transition: transform .18s ease; }
 .lum-select.is-open .lum-select-caret { transform: rotate(180deg); }
 .lum-select-options {
-  position: absolute; top: calc(100% + 5px); left: 0; right: 0; z-index: 4000;
+  position: absolute; top: calc(100% + 5px); left: 0; right: auto; z-index: 4000;
+  width: max-content; min-width: max(100%, 180px); max-width: min(420px, calc(100vw - 24px));
   display: none; flex-direction: column; gap: 2px; padding: 5px;
   border-radius: 10px; max-height: 230px; overflow-y: auto;
   border: 1px solid var(--line, rgba(255,255,255,.14));
@@ -35,12 +36,14 @@ const CSS = `
   scrollbar-width: thin; scrollbar-color: rgba(140,236,255,.3) transparent;
 }
 .lum-select.is-open .lum-select-options { display: flex; }
+.lum-select.is-align-right .lum-select-options { left: auto; right: 0; }
 /* Flip upward when there isn't room below (modals scroll, lists clip). */
 .lum-select.is-up .lum-select-options { top: auto; bottom: calc(100% + 5px); }
 .lum-select-option {
   display: block; width: 100%; padding: 6px 9px; border: 0; border-radius: 7px;
   background: transparent; color: var(--text, #eef0f8); font: inherit; font-size: .85rem;
-  text-align: left; cursor: pointer; transition: background .12s ease;
+  text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  cursor: pointer; transition: background .12s ease;
 }
 .lum-select-option:hover { background: rgba(140,236,255,.1); }
 .lum-select-option.is-selected { background: rgba(140,236,255,.15); color: var(--accent, #8cecff); }
@@ -59,6 +62,8 @@ const openState = { el: null };
 function closeAll() {
   if (!openState.el) return;
   openState.el.classList.remove("is-open", "is-up");
+  openState.el.classList.remove("is-align-right");
+  openState.el.querySelector(".lum-select-options")?.style.removeProperty("max-width");
   openState.el.querySelector(".lum-select-trigger")?.setAttribute("aria-expanded", "false");
   openState.el = null;
 }
@@ -137,8 +142,14 @@ export function enhanceSelect(select) {
     buildOptions(); // fresh list: hidden/disabled states may have changed
     syncLabel();
     wrap.classList.add("is-open");
-    // Not enough room below → open upward instead of being clipped.
     const rect = wrap.getBoundingClientRect();
+    const roomRight = window.innerWidth - rect.left - 12;
+    const roomLeft = rect.right - 12;
+    const alignRight = roomLeft > roomRight;
+    const room = alignRight ? roomLeft : roomRight;
+    listEl.style.maxWidth = `${Math.max(120, Math.min(420, room))}px`;
+    wrap.classList.toggle("is-align-right", alignRight);
+    // Not enough room below → open upward instead of being clipped.
     const roomBelow = window.innerHeight - rect.bottom;
     wrap.classList.toggle("is-up", roomBelow < 240 && rect.top > roomBelow);
     trigger.setAttribute("aria-expanded", "true");

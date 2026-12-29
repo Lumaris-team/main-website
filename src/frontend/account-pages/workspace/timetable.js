@@ -18,12 +18,69 @@ let lastData = null; // { semaineA, semaineB }
 let lastDataAt = 0;
 const DATA_TTL = 5 * 60_000; // reuse a fresh timetable instead of refetching ED
 let loading = false;
+const VIEW_MODES = ["two-weeks", "week", "day"];
+let viewMode = (() => {
+  try { const saved = localStorage.getItem("lumaris.timetable.viewMode"); return VIEW_MODES.includes(saved) ? saved : "two-weeks"; }
+  catch { return "two-weeks"; }
+})();
+let viewDate = (() => {
+  try { return parseDateKey(localStorage.getItem("lumaris.timetable.viewDate")) || startOfToday(); }
+  catch { return startOfToday(); }
+})();
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-function todayDayKey() {
-  const names = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-  return names[new Date().getDay()];
+function startOfToday() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+function parseDateKey(value) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(String(value || ""))) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  return Number.isNaN(date.getTime()) || dateKeyOf(date) !== value ? null : date;
+}
+function dateKeyOf(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+function addDays(date, amount) {
+  const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  result.setDate(result.getDate() + amount);
+  return result;
+}
+function mondayOf(date) {
+  const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  result.setDate(result.getDate() - ((result.getDay() + 6) % 7));
+  return result;
+}
+function viewLength() { return viewMode === "two-weeks" ? 14 : viewMode === "week" ? 7 : 1; }
+function horizonEnd() {
+  const today = startOfToday();
+  return new Date(today.getFullYear(), today.getMonth() + 3, today.getDate());
+}
+function viewBounds() {
+  const today = startOfToday();
+  const min = viewMode === "day" ? today : mondayOf(today);
+  const end = horizonEnd();
+  const max = viewMode === "day" ? end : mondayOf(addDays(end, -(viewLength() - 1)));
+  return { min, max: max < min ? min : max };
+}
+function normalizeViewDate(date) {
+  const candidate = viewMode === "day" ? new Date(date.getFullYear(), date.getMonth(), date.getDate()) : mondayOf(date);
+  const { min, max } = viewBounds();
+  return candidate < min ? min : candidate > max ? max : candidate;
+}
+function periodLabel(start, count) {
+  const end = addDays(start, count - 1);
+  const fmt = (date, options) => new Intl.DateTimeFormat("fr-FR", options).format(date);
+  if (count === 1) return fmt(start, { weekday: "long", day: "numeric", month: "long" });
+  return `${fmt(start, { day: "numeric", month: "short" })} – ${fmt(end, { day: "numeric", month: "short", year: "numeric" })}`;
+}
+function saveViewState() {
+  try {
+    localStorage.setItem("lumaris.timetable.viewMode", viewMode);
+    localStorage.setItem("lumaris.timetable.viewDate", dateKeyOf(viewDate));
+  } catch { /* the view still works when storage is disabled */ }
 }
 
 // ---------- API ----------
@@ -156,7 +213,7 @@ const ITEMS_TTL = 60_000;
 
 // Injecté par script.js : ouvre le panneau détail d'une tâche et recharge
 // le cache tâches principal après une mutation faite depuis cet onglet.
-let ttHooks = { onOpenTask: null, onChanged: null };
+let ttHooks = { onOpenTask: null, onChanged: null, onToggleTask: null };
 export function initTimetable(hooks = {}) {
   ttHooks = { ...ttHooks, ...hooks };
 }
@@ -326,8 +383,8 @@ function itemCard(it) {
     </div>`;
 }
 
-function freeRowHTML(startMin, endMin, weekIdx, dayIdx) {
-  return `<button type="button" class="ws-tt-free" data-tt-free data-week="${weekIdx}" data-day="${dayIdx}" data-start="${minToHM(startMin)}" data-end="${minToHM(endMin)}">
+function freeRowHTML(startMin, endMin, date) {
+  return `<button type="button" class="ws-tt-free" data-tt-free data-date="${dateKeyOf(date)}" data-start="${minToHM(startMin)}" data-end="${minToHM(endMin)}">
     <span>＋</span><b>${minToHM(startMin)}–${minToHM(endMin)}</b><span>créneau libre</span>
   </button>`;
 }
@@ -335,7 +392,9 @@ function freeRowHTML(startMin, endMin, weekIdx, dayIdx) {
 // Une colonne de jour : cours ED + items utilisateur triés par heure,
 // « créneaux libres » calculés sur les intervalles occupés, puis les
 // items non horodatés (périodes floues / sans créneau) en bas.
-function dayColumn({ week, dayName, courses, items, weekStart, weekIdx, dayIdx, isToday }) {
+function dayColumn({ date, courses, items, dayView = false }) {
+  const dayName = DAY_ORDER[(date.getDay() + 6) % 7];
+  const isToday = dateKeyOf(date) === dateKeyOf(startOfToday());
   const sortedCourses = [...(Array.isArray(courses) ? courses : [])]
     .sort((a, b) => String(a.horaireDebut ?? "").localeCompare(String(b.horaireDebut ?? "")));
 
@@ -392,16 +451,16 @@ function dayColumn({ week, dayName, courses, items, weekStart, weekIdx, dayIdx, 
   const all = [...entries.map((e) => ({ ...e, free: null })), ...freeEntries]
     .sort((a, b) => a.min - b.min);
 
-  const dayItemsHtml = all.map((e) => e.free ? freeRowHTML(e.free[0], e.free[1], weekIdx, dayIdx) : e.html).join("");
+  const dayItemsHtml = all.map((e) => e.free ? freeRowHTML(e.free[0], e.free[1], date) : e.html).join("");
   const laterHtml = untimed.length
     ? `<div class="ws-tt-later-title">À faire</div>${untimed.map(itemCard).join("")}`
     : "";
 
   return `
-    <div class="ws-tt-day ${dayName === todayDayKey() && isToday ? "is-today" : ""}">
+    <div class="ws-tt-day ${isToday ? "is-today" : ""} ${dayView ? "is-day-view" : ""}">
       <div class="ws-tt-day-head">
-        <div class="ws-tt-day-name">${DAY_LABELS[dayName]}${dayName === todayDayKey() && isToday ? ' <span class="ws-tt-today-tag">Aujourd’hui</span>' : ""}</div>
-        <button type="button" class="ws-tt-day-add" data-tt-add data-week="${weekIdx}" data-day="${dayIdx}" title="Ajouter une tâche ou un événement ce jour">＋</button>
+        <div class="ws-tt-day-name">${DAY_LABELS[dayName]} · ${date.getDate()} ${new Intl.DateTimeFormat("fr-FR", { month: "long" }).format(date)}${isToday ? ' <span class="ws-tt-today-tag">Aujourd’hui</span>' : ""}</div>
+        <button type="button" class="ws-tt-day-add" data-tt-add data-date="${dateKeyOf(date)}" title="Ajouter une tâche ou un événement ce jour">＋</button>
       </div>
       <div class="ws-tt-day-list">
         ${dayItemsHtml}${laterHtml}
@@ -410,20 +469,53 @@ function dayColumn({ week, dayName, courses, items, weekStart, weekIdx, dayIdx, 
     </div>`;
 }
 
-function weekGrid(week, isCurrent, weekIdx, weekStart, dayItems) {
-  const cols = DAY_ORDER.map((day, dayIdx) => {
-    const date = new Date(weekStart);
-    date.setDate(weekStart.getDate() + dayIdx);
-    const key = dayKeyOf(date);
-    return dayColumn({
-      week, dayName: day,
-      courses: week?.[day],
-      items: dayItems?.get(key) || [],
-      weekStart, weekIdx, dayIdx,
-      isToday: isCurrent,
-    });
+function coursesForDay(data, date) {
+  const key = dateKeyOf(date);
+  const rangeCourses = Array.isArray(data?.coursesNext3Months)
+    ? data.coursesNext3Months.filter((course) => String(course?.date || "").slice(0, 10) === key)
+    : [];
+  if (rangeCourses.length) return rangeCourses.map((course) => ({
+    ...course,
+    matiereEnseignee: course.matiereEnseignee || course.subject || course.libelle || "Cours",
+    horaireDebut: course.horaireDebut || course.start || "",
+    horaireFin: course.horaireFin || course.end || "",
+  }));
+
+  // Older mirrors expose only this and next week. Keep those course rows for
+  // the current two-week window while newer mirrors serve the full 3 months.
+  const origin = parseDateKey(data?.weekStart) || mondayOf(startOfToday());
+  const index = Math.round((date - origin) / 86400000);
+  if (index < 0 || index >= 14) return [];
+  const grid = data?.[index < 7 ? "semaineA" : "semaineB"];
+  const name = DAY_ORDER[index % 7];
+  return Array.isArray(grid?.[name]) ? grid[name] : [];
+}
+
+function weekGrid(data, weekStart, dayItems, dayView = false) {
+  const count = dayView ? 1 : 7;
+  const cols = Array.from({ length: count }, (_, dayIdx) => {
+    const date = addDays(weekStart, dayIdx);
+    const key = dateKeyOf(date);
+    return dayColumn({ date, courses: coursesForDay(data, date), items: dayItems?.get(key) || [], dayView });
   }).join("");
-  return `<div class="ws-tt-grid">${cols}</div>`;
+  return `<div class="ws-tt-grid${dayView ? " ws-tt-grid-day" : ""}">${cols}</div>`;
+}
+
+function timetableControls(start) {
+  const labels = { "two-weeks": "2 semaines", week: "1 semaine", day: "1 jour" };
+  const { min, max } = viewBounds();
+  return `<div class="ws-tt-controls">
+    <div class="ws-tt-mode" role="group" aria-label="Affichage du planning">
+      ${VIEW_MODES.map((mode) => `<button type="button" data-tt-mode="${mode}" aria-pressed="${viewMode === mode}">${labels[mode]}</button>`).join("")}
+    </div>
+    <div class="ws-tt-period">
+      <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-tt-shift="-1" aria-label="Période précédente"${start <= min ? " disabled" : ""}>‹</button>
+      <label><span>${viewMode === "day" ? "Jour" : "Semaine de départ"}</span><input type="date" data-tt-date-picker value="${dateKeyOf(start)}" min="${dateKeyOf(min)}" max="${dateKeyOf(max)}" aria-label="Choisir ${viewMode === "day" ? "un jour" : "une semaine"}"></label>
+      <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-tt-shift="1" aria-label="Période suivante"${start >= max ? " disabled" : ""}>›</button>
+      <span class="ws-tt-period-label">${esc(periodLabel(start, viewLength()))}</span>
+    </div>
+    <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ed-refresh>⟳ Actualiser</button>
+  </div>`;
 }
 
 export function edtStats() {
@@ -470,41 +562,40 @@ export async function renderTimetable() {
     // Items utilisateur (tâches/événements) — best-effort : une panne ici
     // n'empêche pas d'afficher les cours ED.
     try { await loadUserItems(); } catch { userItems = userItems || {}; }
-    // Fenêtre affichée = lundi de cette semaine → dimanche de la semaine
-    // prochaine (semaineA = jours 0-6, semaineB = jours 7-13).
-    const now = new Date();
-    const dow = (now.getDay() + 6) % 7; // 0 = lundi
-    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow);
-    const winStart = monday;
-    const winEnd = new Date(monday.getTime() + 14 * 86400000);
+    viewDate = normalizeViewDate(viewDate);
+    saveViewState();
+    const start = viewMode === "day" ? viewDate : mondayOf(viewDate);
+    const count = viewLength();
+    const winStart = start;
+    const winEnd = addDays(start, count);
     const dayItems = collectDayItems(winStart, winEnd);
-    const hasA = DAY_ORDER.some((d) => (data.semaineA?.[d] || []).length || (dayItems.get(dayKeyOf(new Date(monday.getTime() + DAY_ORDER.indexOf(d) * 86400000))) || []).length);
-    const hasB = DAY_ORDER.some((d) => (data.semaineB?.[d] || []).length || (dayItems.get(dayKeyOf(new Date(monday.getTime() + (7 + DAY_ORDER.indexOf(d)) * 86400000))) || []).length);
+    const visibleDates = Array.from({ length: count }, (_, index) => addDays(start, index));
+    const hasCourses = visibleDates.some((date) => coursesForDay(data, date).length > 0);
+    const hasItems = [...dayItems.values()].some((items) => items.length > 0);
     // La grille reste affichée même vide : les jours sans cours ED sont
     // justement les « créneaux libres » où l'on planifie tâches/événements.
-    const emptyNote = (!hasA && !hasB)
-      ? `<p class="ws-tt-stale">Aucun cours ÉcoleDirecte ces deux semaines — utilise « ＋ » sur un jour pour y planifier une tâche ou un événement.</p>`
+    const emptyNote = !hasCourses && !hasItems
+      ? `<p class="ws-tt-stale">Aucun cours ni élément planifié sur cette période. Utilise « ＋ » sur un jour pour y ajouter une tâche ou un événement.</p>`
       : "";
     const staleNote = data._cached_at
       ? `<p class="ws-tt-stale">Données ÉcoleDirecte du ${esc(new Date(data._cached_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }))} — session expirée. <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ed-reconnect>Reconnecter ÉcoleDirecte</button> <button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ed-refresh>Actualiser</button></p>`
       : "";
     view.innerHTML = `
       <div class="ws-tt">
-        <div class="ws-tt-toolbar"><button class="ws-btn ws-btn-ghost ws-btn-sm" type="button" data-ed-refresh>⟳ Actualiser</button></div>
+        ${timetableControls(start)}
         ${staleNote}
         ${emptyNote}
-        <section class="ws-tt-week">
-          <h3 class="ws-tt-week-title">Cette semaine</h3>
-          ${weekGrid(data.semaineA, true, 0, monday, dayItems)}
-        </section>
-        <section class="ws-tt-week">
-          <h3 class="ws-tt-week-title">Semaine suivante</h3>
-          ${weekGrid(data.semaineB, false, 1, new Date(monday.getTime() + 7 * 86400000), dayItems)}
-        </section>
+        ${viewMode === "two-weeks" ? [0, 7].map((offset) => {
+          const weekStart = addDays(start, offset);
+          return `<section class="ws-tt-week"><h3 class="ws-tt-week-title">Semaine du ${esc(periodLabel(weekStart, 7))}</h3>${weekGrid(data, weekStart, dayItems)}</section>`;
+        }).join("") : viewMode === "week"
+          ? `<section class="ws-tt-week"><h3 class="ws-tt-week-title">Semaine du ${esc(periodLabel(start, 7))}</h3>${weekGrid(data, start, dayItems)}</section>`
+          : `<section class="ws-tt-week"><h3 class="ws-tt-week-title">${esc(periodLabel(start, 1))}</h3>${weekGrid(data, start, dayItems, true)}</section>`}
         ${cancelledCoursesSection(data)}
         ${modifiedCoursesSection(data)}
       </div>`;
     bindDayHandlers(view);
+    bindTimetableControls(view);
     view.querySelectorAll("[data-ed-reconnect]").forEach((b) => b.addEventListener("click", () => openEdReconnect()));
     view.querySelectorAll("[data-ed-refresh]").forEach((b) => b.addEventListener("click", () => openEdRefresh()));
   } catch (err) {
@@ -515,6 +606,28 @@ export async function renderTimetable() {
   } finally {
     loading = false;
   }
+}
+
+function bindTimetableControls(view) {
+  view.querySelectorAll("[data-tt-mode]").forEach((button) => button.addEventListener("click", () => {
+    const nextMode = button.dataset.ttMode;
+    if (!VIEW_MODES.includes(nextMode)) return;
+    viewMode = nextMode;
+    viewDate = normalizeViewDate(viewDate);
+    saveViewState();
+    renderTimetable();
+  }));
+  view.querySelector("[data-tt-date-picker]")?.addEventListener("change", (event) => {
+    viewDate = normalizeViewDate(parseDateKey(event.currentTarget.value) || viewDate);
+    saveViewState();
+    renderTimetable();
+  });
+  view.querySelectorAll("[data-tt-shift]").forEach((button) => button.addEventListener("click", () => {
+    const amount = Number(button.dataset.ttShift) * viewLength();
+    viewDate = normalizeViewDate(addDays(viewMode === "day" ? viewDate : mondayOf(viewDate), amount));
+    saveViewState();
+    renderTimetable();
+  }));
 }
 
 // Ouvre la fenêtre de reconnexion ED à la demande — jamais automatiquement.
@@ -536,10 +649,10 @@ async function openEdRefresh() {
 // ---------- interactions de la grille ----------
 function bindDayHandlers(view) {
   view.querySelectorAll("[data-tt-add]").forEach((b) =>
-    b.addEventListener("click", () => openSlotEditor({ weekIdx: Number(b.dataset.week), dayIdx: Number(b.dataset.day) })));
+    b.addEventListener("click", () => openSlotEditor({ date: parseDateKey(b.dataset.date) || startOfToday() })));
   view.querySelectorAll("[data-tt-free]").forEach((b) =>
     b.addEventListener("click", () => openSlotEditor({
-      weekIdx: Number(b.dataset.week), dayIdx: Number(b.dataset.day),
+      date: parseDateKey(b.dataset.date) || startOfToday(),
       preset: { kind: "range", start: b.dataset.start, end: b.dataset.end },
     })));
   view.querySelectorAll("[data-tt-open]").forEach((el) =>
@@ -561,7 +674,8 @@ function bindDayHandlers(view) {
       try {
         const payload = { table, task_id: id };
         if (table.includes("repeat")) payload.date = dayKey;
-        await apiTaskAction("toggle", payload);
+        if (typeof ttHooks.onToggleTask === "function") await ttHooks.onToggleTask(payload);
+        else await apiTaskAction("toggle", payload);
         await loadUserItems(true);
         ttHooks.onChanged?.();
         renderTimetable();
@@ -572,14 +686,11 @@ function bindDayHandlers(view) {
 }
 
 // ---------- éditeur « ajouter au créneau » ----------
-// weekIdx 0 = cette semaine, 1 = suivante ; dayIdx 0 = lundi … 6 = dimanche.
-function openSlotEditor({ weekIdx, dayIdx, preset = null }) {
-  const now = new Date();
-  const dow = (now.getDay() + 6) % 7;
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow + weekIdx * 7 + dayIdx);
-  const dayKey = dayKeyOf(monday);
-  const wd = monday.getDay(); // 0 = dimanche … 6 = samedi (format recurrence)
-  const dom = monday.getDate();
+function openSlotEditor({ date, preset = null }) {
+  const selected = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const dayKey = dayKeyOf(selected);
+  const wd = selected.getDay(); // 0 = dimanche … 6 = samedi (format recurrence)
+  const dom = selected.getDate();
 
   const state = {
     kind: "tasks",           // tasks | events
@@ -607,7 +718,7 @@ function openSlotEditor({ weekIdx, dayIdx, preset = null }) {
     <div class="ws-modal-backdrop">
       <div class="ws-modal ws-modal-slot" role="dialog" aria-modal="true">
         <div class="ws-modal-head">
-          <h2>Ajouter — ${DAY_LABELS[DAY_ORDER[dayIdx]]} ${monday.getDate()}/${monday.getMonth() + 1}</h2>
+          <h2>Ajouter — ${DAY_LABELS[DAY_ORDER[(selected.getDay() + 6) % 7]]} ${selected.getDate()}/${selected.getMonth() + 1}</h2>
           <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
         </div>
         <div class="ws-modal-body ws-tt-slotform">
@@ -750,7 +861,7 @@ function openSlotEditor({ weekIdx, dayIdx, preset = null }) {
       }
       const effectiveStart = startHM || SLOT_DAYPART_START[state.slot] || "12:00";
       const [hh, mm] = effectiveStart.split(":").map(Number);
-      const remindDate = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate(), hh, mm);
+      const remindDate = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate(), hh, mm);
 
       const fields = {
         title,

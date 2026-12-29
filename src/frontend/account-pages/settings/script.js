@@ -4,6 +4,7 @@ import { authedFetch, refreshSession, getSessionInfo, logout } from "/lib/auth.j
 import { initColorPickers } from "./color-picker.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
 import { initTranslationSettings } from "./translation-settings.js";
+import { initNavbarPreferences } from "./navbar-preferences.js";
 import { DEFAULT_DISPLAY_PREFERENCES, loadDisplayPreferences, saveDisplayPreferences } from "./display-preferences.js";
 import { logWarn, errMsg } from "/lib/log.js";
 
@@ -397,7 +398,8 @@ function wireFontSelect() {
   const options = [...root.querySelectorAll(".set-select-option")];
 
   const close = () => {
-    root.classList.remove("is-open");
+    root.classList.remove("is-open", "is-align-right");
+    root.querySelector(".set-select-options")?.style.removeProperty("max-width");
     trigger?.setAttribute("aria-expanded", "false");
   };
   const open = () => {
@@ -408,6 +410,14 @@ function wireFontSelect() {
       }
     });
     root.classList.add("is-open");
+    const optionsBox = root.querySelector(".set-select-options");
+    const rect = root.getBoundingClientRect();
+    const roomRight = window.innerWidth - rect.left - 12;
+    const roomLeft = rect.right - 12;
+    const alignRight = roomLeft > roomRight;
+    const room = alignRight ? roomLeft : roomRight;
+    if (optionsBox) optionsBox.style.maxWidth = `${Math.max(120, Math.min(420, room))}px`;
+    root.classList.toggle("is-align-right", alignRight);
     trigger?.setAttribute("aria-expanded", "true");
   };
 
@@ -1072,6 +1082,7 @@ function wireSidebar() {
       const menu = document.createElement("div");
       menu.className = "settings-subnav";
       menu.setAttribute("role", "menu");
+      menu.hidden = true;
       parts.forEach((part) => {
         if (!part.id) part.id = `${section.id}-${part.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
         const item = document.createElement("a");
@@ -1146,6 +1157,20 @@ function wireSidebar() {
       event.preventDefault();
       setActive(link.dataset.target);
       section.scrollTop = 0;
+      // Ouvre la sous-nav de la partie cliquée pour révéler ses sous-parties.
+      const entry = link.parentElement;
+      const menu = entry?.querySelector(".settings-subnav");
+      const toggle = entry?.querySelector(".settings-subnav-toggle");
+      if (menu && toggle) {
+        document.querySelectorAll(".settings-subnav").forEach((other) => {
+          if (other !== menu) other.hidden = true;
+        });
+        document.querySelectorAll(".settings-subnav-toggle").forEach((other) => {
+          if (other !== toggle) other.setAttribute("aria-expanded", "false");
+        });
+        menu.hidden = false;
+        toggle.setAttribute("aria-expanded", "true");
+      }
     });
   });
 
@@ -1189,6 +1214,8 @@ function wireSidebar() {
 // ================= Init =================
 async function initSettingsPage() {
   initTranslationSettings().catch(e => logWarn("settings.translation.load_failed", { error: errMsg(e) }));
+  initNavbarPreferences().catch(e => logWarn("settings.navbar.load_failed", { error: errMsg(e) }));
+  import("./server-settings.js").then(m => m.initServerSettings()).catch(e => logWarn("settings.server.load_failed", { error: errMsg(e) }));
   let settings = loadSettings();
   // Les réglages distants (table customization) priment sur le cache local.
   const remote = await fetchRemoteSettings();

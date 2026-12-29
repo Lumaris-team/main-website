@@ -106,6 +106,8 @@ export const REVIEW_CATEGORIES = [
   {
     title: "10 · Fonctionnalités intelligentes",
     methods: [
+      { key: "error_journal", label: "Journal des erreurs", desc: "Consulte et complète les erreurs d'une matière, avec leur correction et leur gravité", builtIn: true },
+      { key: "weekly_errors", label: "Erreurs de la semaine", desc: "Revois les erreurs rencontrées cette semaine, toutes matières confondues", builtIn: true },
       { key: "error_analysis", label: "Analyse des erreurs", desc: "Détecte tes erreurs récurrentes et leurs causes" },
       { key: "gap_prediction", label: "Prédiction des lacunes", desc: "Les notions futures qui te poseront problème" },
     ],

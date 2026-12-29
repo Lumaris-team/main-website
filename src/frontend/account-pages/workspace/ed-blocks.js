@@ -3,6 +3,7 @@ import { authedFetch } from "/lib/auth.js";
 import { lumarisAlert } from "/lib/dialog.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
 import { edDirectSetHomeworkDone } from "./ed-direct.js";
+import { formatGradeScore } from "/lib/grade-format.mjs";
 
 // ================= Interactions ÉcoleDirecte =================
 // A task can embed titled "ED blocks": each block picks a preset (what to
@@ -349,7 +350,8 @@ export async function fetchEdItems(preset) {
         for (const [matiere, notes] of Object.entries(matieres)) {
           if (!Array.isArray(notes)) continue;
           notes.forEach((n, i) => {
-            const val = n?.note != null && n?.noteSur ? `${String(n.note).replace(",", ".")}/${String(n.noteSur).replace(",", ".")}` : "";
+            const grade = n?.note != null ? formatGradeScore(n.note, n.noteSur || "20") : null;
+            const val = grade ? [grade.score, grade.equivalent].filter(Boolean).join(" · ") : "";
             items.push({
               key: `g:${trim}:${matiere}:${i}`,
               title: `${matiere} — ${n?.titre || "Évaluation"}`,
