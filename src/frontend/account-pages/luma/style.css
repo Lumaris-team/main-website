@@ -71,7 +71,7 @@ body {
   display: grid; place-items: center; align-self: center; justify-self: center; cursor: grab;
   /* Décalage vers le haut : `top` compose avec le transform du pressed state
      et fonctionne quelle que soit la hauteur de la scène (mobile inclus). */
-  top: clamp(-64px, -7vh, -28px);
+  top: clamp(-88px, -9.5vh, -40px);
   transform-origin: center; touch-action: manipulation; user-select: none;
   transition: transform .42s cubic-bezier(.2, .78, .2, 1), filter .42s ease;
 }
@@ -103,9 +103,20 @@ body {
 .luma-talk.is-listening { animation: luma-listen 1.4s ease-in-out infinite; }
 .luma-privacy { max-width: 600px; margin: 2px 10px 0; color: #878eaa; text-align: center; font-size: .69rem; }
 .luma-chat-form { display: flex; width: min(100%, 720px); gap: 8px; padding: 8px; border: 1px solid var(--luma-line); border-radius: 20px; background: #12172e; }
-.luma-chat-form textarea { flex: 1; min-width: 0; max-height: 120px; resize: vertical; border: 0; outline: 0; background: transparent; color: var(--luma-text); font: inherit; padding: 8px; }
+.luma-chat-form textarea { flex: 1; min-width: 0; max-height: 120px; resize: none; border: 0; outline: 0; background: transparent; color: var(--luma-text); font: inherit; padding: 8px; }
 .luma-chat-form button { align-self: flex-end; width: 42px; height: 42px; border: 0; border-radius: 14px; background: #7a69e8; color: white; font-size: 1.4rem; cursor: pointer; }
 .luma-chat-form[hidden] { display: none; }
+/* Mode chat : pas de fil de conversation — seule la réponse de Luma
+   (dans `.luma-reply`, au centre de la scène) est affichée. */
+.luma-page[data-mode="chat"] .luma-conversation { display: none; }
+/* Le prompt envoyé vole vers la galaxie avant de disparaître. */
+.luma-prompt-fly {
+  position: fixed; z-index: 80; pointer-events: none; max-width: min(340px, 80vw);
+  padding: 9px 14px; border: 1px solid var(--luma-line); border-radius: 14px;
+  background: #1a2140; color: var(--luma-text); font-size: .85rem; line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 10px 34px #0008;
+}
 .luma-pending {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px;
   border: 1px solid #77dfb448; border-radius: 20px; background: #11251f;

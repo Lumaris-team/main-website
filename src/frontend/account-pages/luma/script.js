@@ -106,7 +106,7 @@ function setMode(mode) {
   $("#mode-label").textContent = isChat ? "Revenir à la voix" : "Passer en chat";
   if (isChat) {
     const heard = [state.lockedDraft, state.voiceDraft].filter(Boolean).join(" ").trim();
-    if (heard) $("#chat-input").value = heard;
+    if (heard) { $("#chat-input").value = heard; fitChatInput(); }
     state.listenOnly = false; state.lockedDraft = ""; state.responseActive = false;
     state.controller?.abort(); state.controller = null;
     stopVoice(false); cancelSpeech(false); renderVoiceControls(); setPhase("ready", "MODE CHAT"); $("#chat-input").focus();
@@ -392,7 +392,7 @@ function toggleMute() {
 async function send(raw, fromVoice = false) {
   const text = String(raw || "").trim(); if (!text || state.busy || !state.historyLoaded || state.listenOnly) return;
   appendMessage("user", text);
-  $("#luma-reply").textContent = text; $("#chat-input").value = ""; state.busy = true;
+  $("#luma-reply").textContent = text; $("#chat-input").value = ""; fitChatInput(); state.busy = true;
   state.responseActive = state.mode === "voice"; state.responseSpeechDone = !state.responseActive;
   const controller = new AbortController(); state.controller = controller;
   setPhase("thinking", "LUMA RÉFLÉCHIT"); $("#talk-button").disabled = true;
@@ -490,7 +490,46 @@ $("#chat-input").disabled = true;
 $("#mode-toggle").addEventListener("click", () => setMode(state.mode === "voice" ? "chat" : "voice"));
 $("#lock-toggle").addEventListener("click", toggleListenOnly);
 $("#mute-toggle").addEventListener("click", toggleMute);
-$("#chat-form").addEventListener("submit", event => { event.preventDefault(); send($("#chat-input").value); });
+// Le textarea grandit avec son contenu (jusqu'à 120px) au lieu de défiler.
+function fitChatInput() {
+  const input = $("#chat-input");
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 120) + "px";
+}
+$("#chat-input").addEventListener("input", fitChatInput);
+// Entrée envoie le prompt, Maj+Entrée saute une ligne — comme les grandes IA.
+$("#chat-input").addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $("#chat-form").requestSubmit();
+  }
+});
+// Le prompt s'envole vers la galaxie puis disparaît dedans.
+function flyPromptToGalaxy(text) {
+  const input = $("#chat-input"), orbit = $("#luma-orbit");
+  if (!input || !orbit || !text.trim()) return;
+  const from = input.getBoundingClientRect(), to = orbit.getBoundingClientRect();
+  const fly = document.createElement("div");
+  fly.className = "luma-prompt-fly";
+  fly.textContent = text.length > 90 ? text.slice(0, 90) + "…" : text;
+  fly.style.left = from.left + "px";
+  fly.style.top = (from.top + from.height / 2 - 18) + "px";
+  fly.style.width = Math.min(from.width, 340) + "px";
+  document.body.append(fly);
+  const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+  const dy = to.top + to.height * 0.4 - (from.top + from.height / 2);
+  const anim = fly.animate([
+    { transform: "translate(0, 0) scale(1)", opacity: 1 },
+    { transform: `translate(${dx}px, ${dy}px) scale(0.12)`, opacity: 0 },
+  ], { duration: 520, easing: "cubic-bezier(.45,.05,.7,.4)" });
+  anim.onfinish = () => fly.remove();
+}
+$("#chat-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const text = $("#chat-input").value;
+  flyPromptToGalaxy(text);
+  send(text);
+});
 $("#settings-open").addEventListener("click", () => $("#luma-settings").showModal());
 $("#reset-chat").addEventListener("click", async () => {
   if (!confirm("Effacer toute la conversation Luma ?")) return;

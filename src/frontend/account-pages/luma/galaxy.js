@@ -120,7 +120,7 @@ export function createLumaGalaxy(canvas) {
   const draw = (stamp) => {
     const delta = lastStamp ? Math.min(0.1, Math.max(0, stamp - lastStamp) * 0.001) : 0;
     context.setTransform(ratio, 0, 0, ratio, 0, 0); context.clearRect(0, 0, width, height);
-    context.globalCompositeOperation = "lighter";
+    context.globalCompositeOperation = "source-over";
     const activeVoice = clamp(voiceLevel, 0, 1);
     const speed = phase === "thinking" ? 1.3 : phase === "speaking" ? 0.38 : 0.32 + activeVoice * 2.15;
     motionTime += delta * speed;
@@ -146,6 +146,11 @@ export function createLumaGalaxy(canvas) {
     // ~7 % plus petit qu'avant : le bas de la galaxie ne doit jamais
     // approcher la zone du bouton vocal, même quand l'orbite est haute.
     const scale = Math.min(width / 4.0, height / 2.66) * pulse;
+    // Modèle petit : plancher de point et alpha réduits pour que les
+    // particules restent un nuage doux au lieu de pixels brillants isolés.
+    const minDim = Math.min(width, height);
+    const minDot = Math.max(0.4, Math.min(1.3, minDim * 0.004));
+    const alphaScale = Math.max(0.6, Math.min(1, 0.6 + minDim * 0.0006));
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const cr = Math.cos(roll), sr = Math.sin(roll);
@@ -165,11 +170,11 @@ export function createLumaGalaxy(canvas) {
       // Une seule texture pour toute la galaxie : la formule des bords
       // (points plus grands, plus doux) s'applique aussi à la surface.
       const dotSize = (0.95 + particle.brightness * 1.25 + activeVoice * 0.8) * (0.82 + depth * 0.2);
-      context.globalAlpha = Math.min(0.98, (0.29 + particle.brightness * 0.65) * (0.72 + Math.max(0, rotatedZ) * 0.22));
+      context.globalAlpha = Math.min(0.98, (0.29 + particle.brightness * 0.65) * (0.72 + Math.max(0, rotatedZ) * 0.22) * alphaScale);
       context.fillStyle = colorCache[colorIndex];
       // fillRect plutôt qu'arc() : à ~23k particules, le coût par point
       // devient le goulot — des points de ~1px sont visuellement identiques.
-      const r = Math.max(0.65, dotSize * 0.5);
+      const r = Math.max(minDot * 0.5, dotSize * 0.5);
       context.fillRect(px - r, py - r, r * 2, r * 2);
     }
     context.globalAlpha = 1; context.globalCompositeOperation = "source-over";
