@@ -38,6 +38,7 @@ export function createLumaGalaxy(canvas) {
   const context = canvas.getContext("2d", { alpha: true });
   let palette = "aurora", phase = "ready", frame = 0, width = 0, height = 0, ratio = 1, voiceLevel = 0;
   let motionTime = 0, lastStamp = 0, thinkingBlend = 0, facingBlend = 0, rotationAngle = 0;
+  let dragYaw = 0, dragPitch = 0, dragging = false;
   const particles = [];
 
   // Dense surface cloud. Leaving a tiny overlap with the rounded edge cloud
@@ -126,17 +127,25 @@ export function createLumaGalaxy(canvas) {
     thinkingBlend += ((phase === "thinking" ? 1 : 0) - thinkingBlend) * Math.min(1, delta * 2.7);
     facingBlend += ((phase === "speaking" ? 1 : 0) - facingBlend) * Math.min(1, delta * 4.2);
     if (phase === "speaking") rotationAngle *= Math.exp(-delta * 4.4);
-    else rotationAngle = (rotationAngle + delta * (phase === "thinking" ? 0.62 : 0.10 + activeVoice * 0.44)) % (Math.PI * 2);
+    else if (!dragging) rotationAngle = (rotationAngle + delta * (phase === "thinking" ? 0.62 : 0.10 + activeVoice * 0.44)) % (Math.PI * 2);
+    // Relâchement : les offsets du drag retombent doucement à zéro — le
+    // modèle se remet droit, face, et la rotation lente reprend.
+    if (!dragging) {
+      dragYaw *= Math.exp(-delta * 3.4);
+      dragPitch *= Math.exp(-delta * 3.4);
+    }
     lastStamp = stamp;
     const t = motionTime;
     const exploratory = 1 - facingBlend;
-    const yaw = (rotationAngle + Math.sin(t * 0.21) * 0.045 + smoothNoise(t * 0.78, 4.1) * 0.48 * thinkingBlend + activeVoice * 0.12) * exploratory;
-    const pitch = (Math.sin(t * 0.17) * 0.032 + smoothNoise(t * 1.07, 8.7) * 0.28 * thinkingBlend + activeVoice * 0.10) * exploratory;
+    const yaw = (rotationAngle + Math.sin(t * 0.21) * 0.045 + smoothNoise(t * 0.78, 4.1) * 0.48 * thinkingBlend + activeVoice * 0.12) * exploratory + dragYaw;
+    const pitch = (Math.sin(t * 0.17) * 0.032 + smoothNoise(t * 1.07, 8.7) * 0.28 * thinkingBlend + activeVoice * 0.10) * exploratory + dragPitch;
     const roll = (Math.sin(t * 0.13) * 0.025 + smoothNoise(t * 0.56, 13.2) * 0.22 * thinkingBlend) * exploratory;
     const driftX = smoothNoise(t * 1.18, 19.4) * 0.028 * thinkingBlend * exploratory;
     const driftY = smoothNoise(t * 0.91, 23.8) * 0.020 * thinkingBlend * exploratory;
     const pulse = 1 + activeVoice * 0.07 + Math.sin(t * 1.6) * 0.012;
-    const scale = Math.min(width / 3.72, height / 2.48) * pulse;
+    // ~7 % plus petit qu'avant : le bas de la galaxie ne doit jamais
+    // approcher la zone du bouton vocal, même quand l'orbite est haute.
+    const scale = Math.min(width / 4.0, height / 2.66) * pulse;
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const cr = Math.cos(roll), sr = Math.sin(roll);
@@ -171,6 +180,16 @@ export function createLumaGalaxy(canvas) {
     setPalette(value) { palette = value; makeColors(); },
     setPhase(value) { phase = value; },
     setVoiceLevel(value) { voiceLevel = clamp(Number(value) || 0, 0, 1); },
+    // Drag direct : les offsets sont additifs et hors du facteur `exploratory`
+    // pour rester visibles même quand Luma fait face (phase speaking). Le
+    // mode « réflexion » (thinking) est géré par l'appelant — pas de drag.
+    dragBy(dx, dy) {
+      if (phase === "thinking") return;
+      dragYaw -= dx * 0.0055;
+      dragPitch = clamp(dragPitch + dy * 0.0055, -1.15, 1.15);
+      dragging = true;
+    },
+    endDrag() { dragging = false; },
     stop() { cancelAnimationFrame(frame); observer.disconnect(); },
   };
 }

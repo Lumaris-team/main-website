@@ -23,7 +23,8 @@ async function api(path, options = {}) {
   if (!response.ok || data?.error) throw new Error(data?.error || `Erreur ${response.status}`);
   return data;
 }
-function setPhase(value, label) { galaxy.setPhase(value); $("#luma-phase").textContent = label; }
+let activePhase = "ready";
+function setPhase(value, label) { activePhase = value; galaxy.setPhase(value); $("#luma-phase").textContent = label; }
 function setVoiceLevel(level) { galaxy.setVoiceLevel(level); }
 function renderVoiceControls() {
   const lock = $("#lock-toggle"), mute = $("#mute-toggle");
@@ -503,13 +504,22 @@ $("#pending-confirm").addEventListener("click", () => confirmPending(true));
 $("#pending-cancel").addEventListener("click", () => confirmPending(false));
 const orbit = $("#luma-orbit");
 const setOrbitPressed = pressed => orbit.classList.toggle("is-pressed", pressed);
+let orbitDrag = null;
 orbit.addEventListener("pointerdown", event => {
   if (event.target.closest("button") || (event.pointerType === "mouse" && event.button !== 0)) return;
   orbit.setPointerCapture?.(event.pointerId);
   setOrbitPressed(true);
+  // Drag de la galaxie : désactivé en « réflexion » (mouvement aléatoire).
+  orbitDrag = activePhase === "thinking" ? null : { x: event.clientX, y: event.clientY };
+});
+orbit.addEventListener("pointermove", event => {
+  if (!orbitDrag) return;
+  if (activePhase === "thinking") { orbitDrag = null; galaxy.endDrag(); return; }
+  galaxy.dragBy(event.clientX - orbitDrag.x, event.clientY - orbitDrag.y);
+  orbitDrag = { x: event.clientX, y: event.clientY };
 });
 for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
-  orbit.addEventListener(name, () => setOrbitPressed(false));
+  orbit.addEventListener(name, () => { setOrbitPressed(false); orbitDrag = null; galaxy.endDrag(); });
 }
 orbit.addEventListener("keydown", event => {
   if ((event.key === "Enter" || event.key === " ") && !event.repeat) {
