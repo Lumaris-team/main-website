@@ -2,6 +2,7 @@ import { showQuota } from "/lib/ai-models.js";
 import { authedFetch } from "/lib/auth.js";
 import { lumarisConfirm } from "/lib/dialog.js";
 import { logError, errMsg } from "/lib/log.js";
+import { loadIcons } from "/lib/icons.js";
 import { bindAiCopyControls, copyAiText, renderAiMarkup } from "../workspace/ai-markup.js";
 import { initAiMath } from "../workspace/ai-math.js";
 
@@ -112,7 +113,30 @@ function updateModelSummary() {
   categoryLabel.textContent = categorySelect.selectedOptions[0]?.textContent?.split(" · ")[0] || "Discussion";
   const item = categoryModels().find(model => model.id === state.selectedModel);
   modelLabel.textContent = item ? `${item.brand} · ${item.name}` : "Choisis un modèle";
-  document.querySelector(".ai-shell")?.setAttribute("data-category", state.selectedCategory);
+  document.querySelector(".ai-app")?.setAttribute("data-category", state.selectedCategory);
+}
+
+function setAiView(view, title, description = "") {
+  const app = document.querySelector(".ai-app");
+  const heading = document.getElementById("ai-conversation-title");
+  if (app) app.dataset.view = view;
+  if (heading) {
+    heading.textContent = title;
+    heading.title = title;
+  }
+  if (description) app?.setAttribute("aria-description", description);
+  else app?.removeAttribute("aria-description");
+}
+
+function viewHeading(title, description) {
+  return `<div class="ai-view-title"><h2>${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p></div>`;
+}
+
+function formatConversationDate(value) {
+  const timestamp = typeof value === "number" && value > 0 && value < 1e12 ? value * 1000 : value;
+  const date = new Date(timestamp || "");
+  if (Number.isNaN(date.getTime())) return "Date inconnue";
+  return date.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 }
 
 function fillSelect(id, entries, value) {
@@ -305,6 +329,32 @@ function setupPromptBar() {
   });
 
   chatContainer?.addEventListener("click", event => {
+    const loadConversationButton = event.target.closest?.("[data-load-conv]");
+    if (loadConversationButton) {
+      event.preventDefault();
+      loadConversation(loadConversationButton.dataset.loadConv);
+      return;
+    }
+    const deleteConversationButton = event.target.closest?.("[data-delete-conv]");
+    if (deleteConversationButton) {
+      event.preventDefault();
+      deleteConversation(deleteConversationButton.dataset.deleteConv);
+      return;
+    }
+    const loadMoreConversationsButton = event.target.closest?.("#load-more-conversations");
+    if (loadMoreConversationsButton) {
+      event.preventDefault();
+      loadMoreConversationsButton.disabled = true;
+      showConversations(state.conversationsOffset + 100);
+      return;
+    }
+    const loadMoreMessagesButton = event.target.closest?.("#load-more-messages");
+    if (loadMoreMessagesButton) {
+      event.preventDefault();
+      loadMoreMessagesButton.disabled = true;
+      loadConversation(state.conversationId, state.messagesOffset + 100, 100);
+      return;
+    }
     const suggestion = event.target.closest?.("[data-ai-prompt]");
     if (!suggestion) return;
     promptInput.value = suggestion.dataset.aiPrompt || "";
@@ -354,7 +404,7 @@ function msgTimeHtml(ts) {
 // Rend une bulle utilisateur avec ses métadonnées d'édition.
 function userMessageHtml(text, ts) {
   return `
-    <div class="chat-message user" data-msg-role="user" data-msg-text="${encodeURIComponent(text)}">
+    <div class="chat-message user" data-msg-role="user" data-msg-text="${encodeURIComponent(text)}" data-msg-timestamp="${escapeHtml(ts || "")}">
       <div class="chat-message-body">
         <div class="chat-message-meta"><span class="chat-author">Toi</span></div>
         <div class="chat-bubble">${escapeHtml(text)}${msgTimeHtml(ts)}<button type="button" class="msg-edit" title="Modifier et renvoyer" aria-label="Modifier le message">✎</button></div>
@@ -374,6 +424,7 @@ function switchView() {
 }
 
 async function sendMessage(message) {
+  setAiView("chat", state.conversationName || "Nouvelle conversation");
   const version = chatVersion;
   const chatContainer = document.getElementById("chat-container");
   if (!chatContainer) return;
@@ -436,6 +487,7 @@ async function sendMessage(message) {
     }
     if (conversationName) {
       state.conversationName = conversationName;
+      setAiView("chat", conversationName);
     }
 
     if (result && result.response) {
@@ -469,18 +521,21 @@ async function sendMessage(message) {
     if (interrupted) {
       if (version !== chatVersion) return;
       // Stop demandé : on tronque l'échange côté serveur (le message user
-      // est déjà journalisé) puis on retire la bulle optimiste.
+      // est déjà journalisé quand une conversation existe), puis on retire
+      // systématiquement la bulle optimiste pour éviter un doublon au renvoi.
       const convId = state.conversationId;
-      if (convId && userMsgEl) {
+      if (convId) {
         aiPost(`conversations/${convId}/truncate`, { role: "user", content: message })
           .catch(() => {});
+      }
+      if (userMsgEl) {
         let n = userMsgEl;
         while (n) { const next = n.nextElementSibling; n.remove(); n = next; }
       }
       const promptInput = document.getElementById("prompt-input");
       if (promptInput) { promptInput.value = message; promptInput.style.height = "auto"; promptInput.focus(); }
       chatContainer.insertAdjacentHTML("beforeend",
-        `<div class="chat-message ai"><div class="chat-bubble" style="opacity:.55">Interrompu.</div></div>`);
+        `<div class="chat-message ai is-interrupted"><div class="chat-avatar" aria-hidden="true">✦</div><div class="chat-message-body"><div class="chat-message-meta"><span class="chat-author">Lumaris</span><span class="chat-thinking">Interrompu</span></div><div class="chat-bubble">La réponse a été arrêtée. Ton message est prêt à être modifié ou renvoyé.</div></div></div>`);
     } else {
       // Determine error type and show appropriate message
       let errorMsg = "Problème réseau - veuillez réessayer";
@@ -561,7 +616,7 @@ function startMessageEdit(msgEl) {
 function cancelMessageEdit(msgEl) {
   if (!msgEl) return;
   const text = decodeURIComponent(msgEl.dataset.msgText || "");
-  msgEl.outerHTML = userMessageHtml(text);
+  msgEl.outerHTML = userMessageHtml(text, msgEl.dataset.msgTimestamp);
 }
 
 async function saveMessageEdit(msgEl) {
@@ -587,6 +642,7 @@ async function saveMessageEdit(msgEl) {
   // Retire ce message et tout ce qui suit dans le DOM, puis renvoie.
   let n = msgEl;
   while (n) { const next = n.nextElementSibling; n.remove(); n = next; }
+  state.lastAssistantResponse = null;
   sendMessage(newText);
 }
 
@@ -624,7 +680,7 @@ function renderWelcome() {
   const welcome = document.createElement("section");
   welcome.className = "ai-welcome";
   welcome.innerHTML = `
-    <div class="ai-welcome-mark" aria-hidden="true"><span>✦</span></div>
+    <div class="ai-welcome-mark" aria-hidden="true"><span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/sparkles.svg"></span></div>
     <span class="ai-eyebrow">TON ESPACE DE CONVERSATION</span>
     <h2>Qu’est-ce qu’on explore&nbsp;?</h2>
     <p>Pose une question, partage une idée ou demande une explication. On avance ensemble, à ton rythme.</p>
@@ -646,6 +702,7 @@ function renderWelcome() {
     suggestions.append(button);
   }
   chatContainer.replaceChildren(welcome);
+  loadIcons(welcome);
 }
 
 /* ===================== SIDEBAR BUTTONS ===================== */
@@ -730,17 +787,38 @@ function toggleSelector() {
 
 function updateSelectorVisibility() {
   const selectorBar = document.getElementById("selector-bar");
-  if (!selectorBar) return;
+  const toggleSelectorBtn = document.getElementById("toggle-selector-btn");
+  const preferencesPanel = document.getElementById("chat-preferences-panel");
+  const preferencesToggle = document.getElementById("chat-preferences-toggle");
 
-  if (state.selectorVisible) {
-    selectorBar.style.display = "flex";
-  } else {
-    selectorBar.style.display = "none";
+  if (selectorBar) selectorBar.style.display = state.selectorVisible ? "flex" : "none";
+  if (toggleSelectorBtn) {
+    toggleSelectorBtn.setAttribute("aria-expanded", String(state.selectorVisible));
+    toggleSelectorBtn.classList.toggle("active", state.selectorVisible);
+    toggleSelectorBtn.style.opacity = state.selectorVisible ? "1" : "0.72";
   }
+
+  // The preferences panel lives inside the model panel. Keep its accessibility
+  // state in sync when the whole parent panel is hidden by a navigation action.
+  if (!state.selectorVisible && preferencesPanel && !preferencesPanel.hidden) {
+    preferencesPanel.hidden = true;
+    preferencesToggle?.setAttribute("aria-expanded", "false");
+  }
+}
+
+function setActiveNavigation(activeButtonId) {
+  document.getElementById("new-conversation-btn")?.classList.toggle("active", activeButtonId === "new-conversation-btn");
+  document.querySelectorAll(".ai-nav").forEach(button => {
+    const active = button.id === activeButtonId;
+    button.classList.toggle("active", active);
+    if (active && activeButtonId !== "new-conversation-btn") button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
 }
 
 function startNewConversation() {
   switchView();
+  setActiveNavigation("new-conversation-btn");
   state.conversationId = null;
   state.conversationName = null;
   state.isNewConversation = true;
@@ -749,6 +827,8 @@ function startNewConversation() {
 
   const chatContainer = document.getElementById("chat-container");
   if (!chatContainer) return;
+
+  setAiView("chat", "Nouvelle conversation");
 
   renderWelcome();
 
@@ -761,6 +841,7 @@ function startNewConversation() {
   if (toggleSelectorBtn) {
     toggleSelectorBtn.style.display = "flex";
     toggleSelectorBtn.classList.add("active");
+    toggleSelectorBtn.setAttribute("aria-expanded", "true");
     toggleSelectorBtn.style.opacity = "1";
   }
 
@@ -773,6 +854,8 @@ function startNewConversation() {
 
 async function showConversations(offset = 0) {
   const version = switchView();
+  setActiveNavigation("conversations-btn");
+  setAiView("history", "Historique des conversations", "Conversations enregistrées dans ton espace Lumaris.");
   // Hide selector when showing conversations
   state.selectorVisible = false;
   updateSelectorVisibility();
@@ -781,6 +864,7 @@ async function showConversations(offset = 0) {
   const toggleSelectorBtn = document.getElementById("toggle-selector-btn");
   if (toggleSelectorBtn) {
     toggleSelectorBtn.style.display = "none";
+    toggleSelectorBtn.setAttribute("aria-expanded", "false");
   }
 
   // Hide prompt bar when showing conversations
@@ -795,11 +879,7 @@ async function showConversations(offset = 0) {
   // If this is the first load, clear and show loading
   if (offset === 0) {
     state.conversationsOffset = 0;
-    chatContainer.innerHTML = `
-      <div class="chat-message ai">
-        <div class="chat-bubble">Chargement des conversations...</div>
-      </div>
-    `;
+    chatContainer.innerHTML = `${viewHeading("Tes conversations", "Reprends une discussion ou supprime celles dont tu n’as plus besoin.")}<p class="state-msg ai-loading-state">Chargement des conversations…</p>`;
   }
 
   // Load conversations in background with custom request name
@@ -812,23 +892,25 @@ async function showConversations(offset = 0) {
 
   // Clear loading message if first load
   if (offset === 0) {
-    chatContainer.innerHTML = "";
+    chatContainer.innerHTML = viewHeading("Tes conversations", "Reprends une discussion ou supprime celles dont tu n’as plus besoin.");
   }
 
   if (error) {
-    chatContainer.innerHTML = `
-      <div class="chat-message ai">
-        <div class="chat-bubble" style="color: #ff6b6b;">Erreur lors du chargement des conversations : ${escapeHtml(error)}</div>
-      </div>
-    `;
+    if (offset === 0) chatContainer.innerHTML += `<p class="state-msg is-error">Erreur lors du chargement des conversations : ${escapeHtml(error)}</p>`;
+    else {
+      const button = document.getElementById("load-more-conversations");
+      if (button) {
+        button.disabled = false;
+        button.textContent = "Réessayer";
+      }
+    }
     return;
   }
+  state.conversationsOffset = offset;
 
   if (!conversations || conversations.length === 0) {
     if (offset === 0) {
-      chatContainer.innerHTML = `
-        <p class="state-msg">Aucune conversation trouvée.</p>
-      `;
+      chatContainer.innerHTML = `${viewHeading("Tes conversations", "Reprends une discussion ou supprime celles dont tu n’as plus besoin.")}<p class="state-msg">Aucune conversation enregistrée pour le moment.</p>`;
     } else {
       // Page vide au-delà de la fin : retire le bouton pour ne pas boucler.
       document.getElementById("load-more-conversations")?.remove();
@@ -841,19 +923,13 @@ async function showConversations(offset = 0) {
     <div class="conversation-row">
       <div class="conversation-info">
         <strong class="conversation-title">${escapeHtml(conv.name || "Sans titre")}</strong>
-        <span class="conversation-date">${new Date(conv.lastPromptDate).toLocaleDateString()}</span>
+        <span class="conversation-date">${formatConversationDate(conv.lastPromptDate)}</span>
       </div>
       <div class="conversation-actions">
-        <button 
-          class="conversation-btn load-btn"
-          data-load-conv="${conv.id}"
-        >
-          Charger
+        <button type="button" class="conversation-btn load-btn" data-load-conv="${escapeHtml(conv.id)}" aria-label="Ouvrir ${escapeHtml(conv.name || "Sans titre")}">
+          Ouvrir
         </button>
-        <button 
-          class="conversation-btn delete-btn"
-          data-delete-conv="${conv.id}"
-        >
+        <button type="button" class="conversation-btn delete-btn" data-delete-conv="${escapeHtml(conv.id)}" aria-label="Supprimer ${escapeHtml(conv.name || "Sans titre")}">
           Supprimer
         </button>
       </div>
@@ -862,39 +938,15 @@ async function showConversations(offset = 0) {
 
   chatContainer.insertAdjacentHTML("beforeend", conversationsHtml);
 
-  // Add event listeners to load buttons
-  chatContainer.querySelectorAll('[data-load-conv]').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const convId = btn.dataset.loadConv;
-      loadConversation(convId);
-    });
-  });
-
-  // Add event listeners to delete buttons
-  chatContainer.querySelectorAll('[data-delete-conv]').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const convId = btn.dataset.deleteConv;
-      deleteConversation(convId);
-    });
-  });
-
   // Add "Load more" button if there are more conversations
   if (hasMore) {
     const loadMoreBtn = document.getElementById("load-more-conversations");
     if (!loadMoreBtn) {
-      const loadMoreHtml = `
-        <button id="load-more-conversations" style="margin: 8px auto; display: block; padding: 8px 16px; background: var(--accent); border: none; border-radius: 6px; color: #1a1a1a; cursor: pointer; font-size: 0.85rem;">
-          Voir plus
-        </button>
-      `;
+      const loadMoreHtml = `<button type="button" class="ai-load-more" id="load-more-conversations">Afficher les conversations précédentes</button>`;
       chatContainer.insertAdjacentHTML("beforeend", loadMoreHtml);
-      document.getElementById("load-more-conversations").addEventListener("click", () => {
-        showConversations(offset + 100);
-      });
+    } else {
+      loadMoreBtn.disabled = false;
+      loadMoreBtn.textContent = "Afficher les conversations précédentes";
     }
   } else {
     const loadMoreBtn = document.getElementById("load-more-conversations");
@@ -903,7 +955,7 @@ async function showConversations(offset = 0) {
 }
 
 async function loadConversation(conversationId, offset = 0, limit = 100) {
-  const version = switchView();
+  const version = offset === 0 ? switchView() : chatVersion;
   try {
     const url = `conversations/${conversationId}?offset=${offset}&limit=${limit}`;
     const data = await aiGet(url, "Load Conversation");
@@ -913,10 +965,14 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
       state.conversationId = conversationId;
       state.conversationName = data.conversationName || "Sans titre";
       state.isNewConversation = false;
-      state.messagesOffset = offset;
 
       const chatContainer = document.getElementById("chat-container");
       if (!chatContainer) return;
+      const scrollAnchor = offset > 0
+        ? { top: chatContainer.scrollTop, height: chatContainer.scrollHeight }
+        : null;
+
+      setAiView("chat", state.conversationName);
 
       if (offset === 0) {
         chatContainer.innerHTML = "";
@@ -938,6 +994,7 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
       } else if (olderHtml.length) {
         chatContainer.insertAdjacentHTML("afterbegin", olderHtml.join(""));
       }
+      state.messagesOffset = offset;
 
       // Hide selector when loading existing conversation
       state.selectorVisible = false;
@@ -971,15 +1028,12 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
       if (data.hasMore) {
         const loadMoreBtn = document.getElementById("load-more-messages");
         if (!loadMoreBtn) {
-          const loadMoreHtml = `
-            <button id="load-more-messages" style="margin: 8px auto; display: block; padding: 8px 16px; background: var(--accent); border: none; border-radius: 6px; color: #1a1a1a; cursor: pointer; font-size: 0.85rem;">
-              Voir plus
-            </button>
-          `;
+          const loadMoreHtml = `<button type="button" class="ai-load-more" id="load-more-messages">Afficher les messages précédents</button>`;
           chatContainer.insertAdjacentHTML("afterbegin", loadMoreHtml);
-          document.getElementById("load-more-messages").addEventListener("click", () => {
-            loadConversation(conversationId, offset + limit, limit);
-          });
+        } else {
+          loadMoreBtn.disabled = false;
+          loadMoreBtn.textContent = "Afficher les messages précédents";
+          chatContainer.insertBefore(loadMoreBtn, chatContainer.firstChild);
         }
       } else {
         const loadMoreBtn = document.getElementById("load-more-messages");
@@ -991,6 +1045,7 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
       if (toggleSelectorBtn) {
         toggleSelectorBtn.style.display = "flex";
         toggleSelectorBtn.classList.remove("active");
+        toggleSelectorBtn.setAttribute("aria-expanded", "false");
         toggleSelectorBtn.style.opacity = "0.5";
       }
 
@@ -999,10 +1054,40 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
       if (promptBar) {
         promptBar.style.display = "flex";
       }
+
+      setActiveNavigation(null);
+      if (scrollAnchor) {
+        requestAnimationFrame(() => {
+          const previousBehavior = chatContainer.style.scrollBehavior;
+          chatContainer.style.scrollBehavior = "auto";
+          chatContainer.scrollTop = scrollAnchor.top + chatContainer.scrollHeight - scrollAnchor.height;
+          chatContainer.style.scrollBehavior = previousBehavior;
+        });
+      } else {
+        scrollChatToBottom(chatContainer, "auto");
+      }
+    } else {
+      const chatContainer = document.getElementById("chat-container");
+      const loadMoreBtn = document.getElementById("load-more-messages");
+      if (offset > 0 && loadMoreBtn) {
+        loadMoreBtn.disabled = false;
+        loadMoreBtn.textContent = "Réessayer";
+      } else if (chatContainer) {
+        chatContainer.insertAdjacentHTML("beforeend", '<p class="state-msg is-error" role="alert">La conversation n’a pas pu être ouverte. Réessaie ou choisis une autre conversation.</p>');
+      }
     }
   } catch (error) {
     if (version !== chatVersion) return;
-    showError("Échec du chargement de la conversation");
+    if (offset > 0) {
+      const loadMoreBtn = document.getElementById("load-more-messages");
+      if (loadMoreBtn) {
+        loadMoreBtn.disabled = false;
+        loadMoreBtn.textContent = "Réessayer";
+      }
+    } else {
+      const chatContainer = document.getElementById("chat-container");
+      chatContainer?.insertAdjacentHTML("beforeend", '<p class="state-msg is-error" role="alert">Échec du chargement de cette conversation. Réessaie ou choisis-en une autre.</p>');
+    }
   }
 }
 
@@ -1036,6 +1121,8 @@ async function deleteConversation(conversationId) {
 
 async function showLimits() {
   const version = switchView();
+  setActiveNavigation("limits-btn");
+  setAiView("limits", "Utilisation IA", "Suivi des tokens enregistrés par la passerelle IA de ton compte.");
   // Hide selector when showing limits
   state.selectorVisible = false;
   updateSelectorVisibility();
@@ -1044,6 +1131,7 @@ async function showLimits() {
   const toggleSelectorBtn = document.getElementById("toggle-selector-btn");
   if (toggleSelectorBtn) {
     toggleSelectorBtn.style.display = "none";
+    toggleSelectorBtn.setAttribute("aria-expanded", "false");
   }
 
   // Hide prompt bar
@@ -1056,11 +1144,7 @@ async function showLimits() {
   if (!chatContainer) return;
 
   // Clear current chat and show loading
-  chatContainer.innerHTML = `
-    <div class="chat-message ai">
-      <div class="chat-bubble">Chargement de l’utilisation…</div>
-    </div>
-  `;
+  chatContainer.innerHTML = `${viewHeading("Ton utilisation", "Chargement des données IA du compte…")}<p class="state-msg ai-loading-state">Chargement de l’utilisation…</p>`;
 
   // Load limits in background
   const limits = await loadLimits();
@@ -1070,30 +1154,35 @@ async function showLimits() {
   chatContainer.innerHTML = "";
 
   if (!limits) {
-    chatContainer.innerHTML = `
-      <div class="chat-message ai">
-        <div class="chat-bubble">Statistiques indisponibles.</div>
-      </div>
-    `;
+    chatContainer.innerHTML = `${viewHeading("Ton utilisation", "Le suivi des modèles n’est pas disponible pour le moment.")}<p class="state-msg">Statistiques indisponibles. Réessaie dans quelques instants.</p>`;
     return;
   }
 
   const unit = "tokens";
+  const usedModels = (limits.models || []).filter(model => Number(model.consumption) > 0);
   const limitsHtml = `
-    <article class="bento-block limit-item">
-      <p class="block-eyebrow">Utilisation quotidienne enregistrée</p>
-      <strong class="card-value">${limits.daily?.used?.toLocaleString("fr-FR") ?? "—"}</strong>
-      <p class="card-desc">Tokens enregistrés par la passerelle IA. Les quotas sont affichés à la sélection du modèle.</p>
-    </article>
-    <p class="block-eyebrow" style="margin-top: 16px;">Consommation par modèle</p>
+    ${viewHeading("Aujourd’hui", "Utilisation enregistrée pour les modèles IA de ton compte.")}
+    <div class="bento-grid">
+      <article class="bento-block limit-item">
+        <p class="block-eyebrow">Tokens utilisés</p>
+        <strong class="card-value">${Number(limits.daily?.used || 0).toLocaleString("fr-FR")}</strong>
+        <p class="card-desc">Tokens enregistrés par la passerelle IA. Les quotas fournisseur apparaissent au choix d’un modèle.</p>
+      </article>
+      <article class="bento-block limit-item">
+        <p class="block-eyebrow">Modèles sollicités</p>
+        <strong class="card-value">${usedModels.length.toLocaleString("fr-FR")}</strong>
+        <p class="card-desc">Modèles ayant enregistré une consommation aujourd’hui.</p>
+      </article>
+    </div>
+    <p class="block-eyebrow ai-view-title">Consommation par modèle</p>
     <div class="models-info">
-      ${(limits.models || []).filter(m => m.consumption > 0).map(model => `
-        <article class="bento-block model-item" style="grid-column: span 12; display: flex; justify-content: space-between; align-items: center; padding: 16px;">
-          <span class="model-name" style="font-weight: 500;">${escapeHtml(model.name)}</span>
-          <span class="model-consumption" style="font-weight: 600;">${model.consumption.toLocaleString()} ${unit}</span>
+      ${usedModels.map(model => `
+        <article class="bento-block model-item">
+          <span class="model-name">${escapeHtml(model.name)}</span>
+          <span class="model-consumption">${Number(model.consumption).toLocaleString("fr-FR")} ${unit}</span>
         </article>
       `).join("")}
-      ${(limits.models || []).filter(m => m.consumption > 0).length === 0 ? "<p style=\"color: var(--muted);\">Aucun modèle utilisé aujourd'hui.</p>" : ''}
+      ${usedModels.length === 0 ? "<p class=\"state-msg\">Aucun modèle utilisé aujourd’hui.</p>" : ""}
     </div>
   `;
 

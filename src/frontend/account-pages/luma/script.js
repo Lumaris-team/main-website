@@ -84,6 +84,26 @@ function appendMessage(role, text) {
   const message = document.createElement("div"); message.className = `luma-message ${role}`; message.textContent = text;
   messages.append(message); messages.scrollTop = messages.scrollHeight;
 }
+let replyFadeTimer = 0;
+function showReply(text) {
+  const reply = $("#luma-reply");
+  if (!reply) return;
+  clearTimeout(replyFadeTimer);
+  reply.textContent = String(text || "");
+  reply.classList.remove("is-fading");
+  reply.classList.add("is-visible");
+}
+function fadeReply() {
+  const reply = $("#luma-reply");
+  if (!reply?.classList.contains("is-visible")) return;
+  clearTimeout(replyFadeTimer);
+  reply.classList.remove("is-visible");
+  reply.classList.add("is-fading");
+  replyFadeTimer = window.setTimeout(() => {
+    reply.classList.remove("is-fading");
+    reply.textContent = "";
+  }, 380);
+}
 function displayPending(pending) {
   state.pending = pending || null; $("#luma-pending").hidden = !pending;
   if (pending) {
@@ -110,7 +130,8 @@ function setMode(mode) {
     state.listenOnly = false; state.lockedDraft = ""; state.responseActive = false;
     state.controller?.abort(); state.controller = null;
     stopVoice(false); cancelSpeech(false); renderVoiceControls(); setPhase("ready", "MODE CHAT"); $("#chat-input").focus();
-  } else renderVoiceControls();
+    fadeReply();
+  } else { renderVoiceControls(); fadeReply(); }
 }
 function updateVoiceButton(label, accessibleLabel) {
   $("#talk-label").textContent = label;
@@ -164,7 +185,7 @@ function noSpeechNotice() {
   }
   stopVoice(false); state.voiceSubmitted = true;
   setPhase("ready", "JE N’AI RIEN ENTENDU");
-  $("#luma-reply").textContent = "Je ne t’ai pas entendue. Recommence quand tu veux.";
+  showReply("Je ne t’ai pas entendue. Recommence quand tu veux.");
 }
 function stopVoice(submit = false) {
   if (submit) { finishVoiceNow(); return; }
@@ -273,6 +294,7 @@ async function startWhisperCapture(epoch) {
 }
 async function beginVoiceCapture() {
   if (state.mode !== "voice" || state.busy || state.responseActive || speechIsActive() || state.voiceTranscribing || state.captureStarting || state.recognition || state.recorder?.state === "recording") return;
+  fadeReply();
   const epoch = ++state.captureEpoch;
   state.captureStarting = true;
   state.voiceSession = true; state.voiceDraft = ""; state.voiceSubmitted = false; state.ignoreEnd = false;
@@ -392,7 +414,7 @@ function toggleMute() {
 async function send(raw, fromVoice = false) {
   const text = String(raw || "").trim(); if (!text || state.busy || !state.historyLoaded || state.listenOnly) return;
   appendMessage("user", text);
-  $("#luma-reply").textContent = text; $("#chat-input").value = ""; fitChatInput(); state.busy = true;
+  $("#chat-input").value = ""; fitChatInput(); state.busy = true;
   state.responseActive = state.mode === "voice"; state.responseSpeechDone = !state.responseActive;
   const controller = new AbortController(); state.controller = controller;
   setPhase("thinking", "LUMA RÉFLÉCHIT"); $("#talk-button").disabled = true;
@@ -407,7 +429,12 @@ async function send(raw, fromVoice = false) {
       speak(event.text || "Je regarde tes informations.");
     }
     const reply = result.text || "Je n’ai pas pu répondre pour le moment.";
-    $("#luma-reply").textContent = reply; appendMessage("assistant", reply);
+    const show = result.show !== false;
+    if (show) {
+      appendMessage("assistant", reply);
+      if (state.mode === "voice") showReply(reply);
+    }
+    else fadeReply();
     if (state.mode === "chat") setPhase("speaking", "RÉPONSE PRÊTE");
     if (result.pending) displayPending(result.pending); else displayPending(null);
     speak(reply, state.mode === "voice", { final: state.mode === "voice" });
@@ -421,7 +448,7 @@ async function send(raw, fromVoice = false) {
     if (state.mode === "voice" && state.responseSpeechDone) finishVoiceResponse();
   }
 }
-function showError(error) { const message = error?.message || "Luma est indisponible."; stopVoice(false); cancelSpeech(); $("#luma-reply").textContent = message; setPhase("ready", "RÉESSAIE QUAND TU VEUX"); state.busy = false; $("#talk-button").disabled = false; }
+function showError(error) { const message = error?.message || "Luma est indisponible."; stopVoice(false); cancelSpeech(); showReply(message); setPhase("ready", "RÉESSAIE QUAND TU VEUX"); state.busy = false; $("#talk-button").disabled = false; }
 async function confirmPending(confirm) {
   if (!state.pending || state.busy) return;
   state.busy = true;
@@ -432,7 +459,11 @@ async function confirmPending(confirm) {
   try {
     const data = await api("/api/luma/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: state.pending.id, confirm }) });
     const line = confirm && data.confirmed ? "C’est fait." : "D’accord, je n’ai rien changé.";
-    appendMessage("assistant", line); $("#luma-reply").textContent = line; displayPending(null);
+    if (data.show !== false) {
+      appendMessage("assistant", line);
+      if (state.mode === "voice") showReply(line);
+    } else fadeReply();
+    displayPending(null);
     if (state.mode === "chat") setPhase("speaking", "RÉPONSE PRÊTE");
     if (state.mode === "voice" && !state.listenOnly) {
       state.responseActive = true; state.responseSpeechDone = false;
@@ -449,8 +480,10 @@ async function confirmPending(confirm) {
 async function loadHistory() {
   try {
     const history = await api("/api/luma/history", { method: "GET" });
-    for (const message of history.messages || []) if (["user", "assistant"].includes(message.role)) appendMessage(message.role, message.text || "");
-    if (history.messages?.length) $("#luma-reply").textContent = history.messages.at(-1)?.text || $("#luma-reply").textContent;
+    const visibleMessages = (history.messages || []).filter(message => message.show !== false && ["user", "assistant"].includes(message.role));
+    for (const message of visibleMessages) appendMessage(message.role, message.text || "");
+    const lastReply = [...visibleMessages].reverse().find(message => message.role === "assistant");
+    if (state.mode === "voice" && lastReply?.text) showReply(lastReply.text);
   } catch (error) { showError(error); }
   finally { state.historyLoaded = true; $("#talk-button").disabled = false; $("#chat-input").disabled = false; }
 }
@@ -536,7 +569,7 @@ $("#reset-chat").addEventListener("click", async () => {
   state.listenOnly = false; state.lockedDraft = ""; state.responseActive = false;
   state.controller?.abort(); state.controller = null;
   stopVoice(false); cancelSpeech(false); renderVoiceControls(); displayPending(null);
-  try { await api("/api/luma/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); messages.replaceChildren(); $("#luma-reply").textContent = "Qu’est-ce que tu veux retrouver ou faire dans Lumaris ?"; }
+  try { await api("/api/luma/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); messages.replaceChildren(); fadeReply(); }
   catch (error) { showError(error); }
 });
 $("#pending-confirm").addEventListener("click", () => confirmPending(true));
