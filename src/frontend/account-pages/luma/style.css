@@ -38,6 +38,10 @@ body {
 .luma-quiet.icon-only { width: 42px; padding: 0; font-size: 1.05rem; display: inline-flex; align-items: center; justify-content: center; }
 .luma-state-button svg { width: 19px; height: 19px; display: block; margin: auto; }
 .luma-state-button[aria-pressed="true"] { color: #e6deff; border-color: #9c8bff7d; background: #8975ff25; box-shadow: inset 0 0 0 1px #8975ff14; }
+.luma-setting-field { display: grid; gap: 7px; margin: 15px 0; }
+.luma-setting-field label { color: #eef0ff; font-size: .82rem; font-weight: 750; }
+.luma-setting-field select { width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--luma-line); border-radius: 13px; background: #0e1328; color: var(--luma-text); font: inherit; }
+.luma-setting-field small { color: var(--luma-muted); font-size: .73rem; line-height: 1.4; }
 .mode-icon { display: none; width: 18px; height: 18px; }
 .mode-icon svg { width: 100%; height: 100%; display: block; }
 #mode-toggle .mode-icon-chat { display: block; }

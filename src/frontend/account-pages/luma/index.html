@@ -28,6 +28,7 @@
           <svg class="sound-on" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M4 10v4h3l4 3V7l-4 3H4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15 9a5 5 0 0 1 0 6m2-9a9 9 0 0 1 0 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
           <svg class="sound-off" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M4 10v4h3l4 3V7l-4 3H4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m16 9 5 6m0-6-5 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         </button>
+        <button type="button" class="luma-quiet icon-only luma-state-button" id="write-policy-toggle" aria-label="Choisir les autorisations d’écriture" title="Autorisations d’écriture">✎</button>
         <button type="button" class="luma-quiet icon-only" id="mode-toggle" aria-pressed="false">
           <span class="mode-icon mode-icon-chat" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/chat.svg" aria-hidden="true"></span>
           <svg class="mode-icon mode-icon-voice" aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="9" y="3" width="6" height="12" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-4 0h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -71,6 +72,25 @@
       <span class="luma-eyebrow">PERSONNALISATION</span><h2 id="settings-title">La galaxie de Luma</h2>
       <p>Choisis un ruban de couleurs. Le réglage se synchronise avec l’app iPhone.</p>
       <div class="palette-grid" id="palette-grid" role="group" aria-label="Couleurs de la galaxie"></div>
+      <div class="luma-setting-field">
+        <label for="luma-write-policy">Écritures de Luma</label>
+        <select id="luma-write-policy">
+          <option value="read_only">Lecture seule — aucune écriture</option>
+          <option value="confirm_written">Demander dans l’interface avant d’écrire</option>
+          <option value="confirm_voice">Demander oralement avant d’écrire</option>
+          <option value="direct">Enregistrer directement après le contrôle de sécurité</option>
+        </select>
+        <small>Les suppressions, secrets et données d’authentification restent toujours bloqués.</small>
+      </div>
+      <div class="luma-setting-field">
+        <label for="luma-initiative">Niveau d’initiative</label>
+        <select id="luma-initiative">
+          <option value="guided">Guidée — Luma demande les choix importants</option>
+          <option value="balanced">Équilibrée — Luma propose des choix raisonnables</option>
+          <option value="autonomous">Étendue — Luma complète labels, méthodes et dates quand c’est sûr</option>
+        </select>
+        <small>Ce niveau ne contourne jamais la confirmation d’écriture ni le contrôle indépendant.</small>
+      </div>
       <p class="settings-note">L’ordre des IA et AI Search se règlent dans <a href="/pages/settings/ai-prefs">Préférences IA</a>.</p>
     </dialog>
   </main>

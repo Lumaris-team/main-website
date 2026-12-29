@@ -8,12 +8,13 @@ const galaxy = createLumaGalaxy(canvas);
 const paletteKeys = ["aurora", "ocean", "rose", "solar", "nebula"];
 const paletteLabels = { aurora: "Aurore", ocean: "Océan", rose: "Rose", solar: "Solaire", nebula: "Nébuleuse" };
 const state = {
-  palette: "aurora", mode: "voice", recognition: null, recorder: null, stream: null, chunks: [],
+  palette: "aurora", mode: "voice", writePolicy: "confirm_written", initiative: "balanced", recognition: null, recorder: null, stream: null, chunks: [],
   ignoreEnd: false, pending: null, busy: false, historyLoaded: false, voiceSession: false,
   voiceDraft: "", voiceSubmitted: false, voiceTranscribing: false, silenceTimer: 0, meterFrame: 0, audioContext: null,
   analyser: null, lastVoiceAt: 0, listenOnly: false, lockedDraft: "",
   muted: localStorage.getItem("lumaris_luma_voice_muted") === "true", controller: null,
-  responseActive: false, responseSpeechDone: false, speechEpoch: 0, captureStarting: false, captureEpoch: 0,
+  responseActive: false, responseSpeechDone: false, speechEpoch: 0, captureStarting: false, captureEpoch: 0, confirmationListening: false,
+  autoConfirm: false,
 };
 
 async function api(path, options = {}) {
@@ -27,13 +28,16 @@ let activePhase = "ready";
 function setPhase(value, label) { activePhase = value; galaxy.setPhase(value); $("#luma-phase").textContent = label; }
 function setVoiceLevel(level) { galaxy.setVoiceLevel(level); }
 function renderVoiceControls() {
-  const lock = $("#lock-toggle"), mute = $("#mute-toggle");
+  const lock = $("#lock-toggle"), mute = $("#mute-toggle"), policy = $("#write-policy-toggle");
   lock.setAttribute("aria-pressed", String(state.listenOnly));
   lock.setAttribute("aria-label", state.listenOnly ? "Désactiver l’écoute seule" : "Activer l’écoute seule");
   lock.title = state.listenOnly ? "Désactiver l’écoute seule" : "Écoute seule";
   mute.setAttribute("aria-pressed", String(state.muted));
   mute.setAttribute("aria-label", state.muted ? "Rétablir la voix de Luma" : "Couper la voix de Luma");
   mute.title = state.muted ? "Rétablir la voix" : "Couper la voix";
+  const policyLabels = { read_only: "Lecture seule", confirm_written: "Confirmation dans l’interface", confirm_voice: "Confirmation orale", direct: "Enregistrement direct" };
+  policy?.setAttribute("aria-label", `Écriture : ${policyLabels[state.writePolicy] || policyLabels.confirm_written}`);
+  if (policy) policy.title = `Écriture : ${policyLabels[state.writePolicy] || policyLabels.confirm_written}`;
   app.dataset.listenOnly = String(state.listenOnly);
   const preview = $("#luma-listen-preview");
   const text = [state.lockedDraft, state.voiceDraft].filter(Boolean).join(" ").trim();
@@ -45,6 +49,15 @@ function finishVoiceResponse() {
   state.responseSpeechDone = true;
   if (state.busy) return;
   state.responseActive = false;
+  if (state.pending?.confirmation_mode === "direct") {
+    state.autoConfirm = false;
+    confirmPending(true);
+    return;
+  }
+  if (state.pending?.confirmation_mode === "confirm_voice" && state.mode === "voice" && !state.listenOnly) {
+    requestVoiceConfirmation();
+    return;
+  }
   if (state.mode === "voice" && state.voiceSession) beginVoiceCapture().catch(showError);
   else setPhase("ready", "PRÊTE QUAND TU VEUX");
 }
@@ -216,6 +229,20 @@ function finishVoiceNow() {
   else noSpeechNotice();
 }
 function submitRecognizedVoice(text) {
+  if (state.confirmationListening && state.pending) {
+    const cleanAnswer = String(text || "").trim().toLocaleLowerCase("fr-FR");
+    state.confirmationListening = false;
+    state.voiceSubmitted = true;
+    stopVoice(false);
+    if (/^(oui|ouais|ok|d'accord|confirme|enregistre|valide)/i.test(cleanAnswer)) confirmPending(true);
+    else if (/^(non|annule|annuler|stop|pas maintenant)/i.test(cleanAnswer)) confirmPending(false);
+    else {
+      state.voiceSession = false;
+      showReply("Je n’ai pas compris. Dis oui pour enregistrer ou non pour annuler.");
+      setPhase("ready", "DIS OUI OU NON");
+    }
+    return;
+  }
   if (state.voiceSubmitted) return;
   const clean = String(text || "").trim();
   if (!clean) { noSpeechNotice(); return; }
@@ -233,6 +260,19 @@ function submitRecognizedVoice(text) {
   }
   updateVoiceButton("Luma réfléchit…", "Luma réfléchit");
   send(clean, true);
+}
+function requestVoiceConfirmation() {
+  if (!state.pending || state.mode !== "voice" || state.listenOnly || state.busy) return;
+  state.confirmationListening = true;
+  state.voiceSession = true;
+  state.voiceDraft = "";
+  setPhase("thinking", "CONFIRMATION VOCALE");
+  speak("Dis oui pour enregistrer, ou non pour annuler.", true);
+  const wait = () => {
+    if (!state.confirmationListening || state.busy || speechIsActive()) { if (state.confirmationListening) setTimeout(wait, 60); return; }
+    beginVoiceCapture().catch(showError);
+  };
+  setTimeout(wait, 80);
 }
 function armSilenceTimer(delay = 3000) {
   clearSilenceTimer();
@@ -420,7 +460,7 @@ async function send(raw, fromVoice = false) {
   setPhase("thinking", "LUMA RÉFLÉCHIT"); $("#talk-button").disabled = true;
   if (state.mode === "voice") speak("Je réfléchis.");
   try {
-    const result = await api("/api/luma/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: controller.signal });
+    const result = await api("/api/luma/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, write_policy: state.writePolicy, initiative: state.initiative }), signal: controller.signal });
     if (state.listenOnly) return;
     const events = Array.isArray(result.events) ? result.events : [];
     $("#luma-events").textContent = "";
@@ -436,8 +476,13 @@ async function send(raw, fromVoice = false) {
     }
     else fadeReply();
     if (state.mode === "chat") setPhase("speaking", "RÉPONSE PRÊTE");
-    if (result.pending) displayPending(result.pending); else displayPending(null);
-    speak(reply, state.mode === "voice", { final: state.mode === "voice" });
+    if (result.pending) {
+      displayPending(result.pending);
+      state.autoConfirm = result.pending.confirmation_mode === "direct";
+    } else { displayPending(null); state.autoConfirm = false; }
+    const voiceConfirmation = result.pending?.confirmation_mode === "confirm_voice" && state.mode === "voice";
+    speak(reply, state.mode === "voice", { final: state.mode === "voice" && !voiceConfirmation });
+    if (voiceConfirmation) state.responseSpeechDone = true;
   } catch (error) {
     if (error?.name !== "AbortError" && !state.listenOnly) showError(error);
     else state.responseSpeechDone = true;
@@ -445,6 +490,7 @@ async function send(raw, fromVoice = false) {
   finally {
     if (state.controller === controller) state.controller = null;
     state.busy = false; $("#talk-button").disabled = state.voiceTranscribing;
+    if (state.autoConfirm && state.mode === "chat") { state.autoConfirm = false; confirmPending(true); }
     if (state.mode === "voice" && state.responseSpeechDone) finishVoiceResponse();
   }
 }
@@ -493,6 +539,11 @@ async function savePalette(key) {
   try { await api("/api/settings/workspace", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ setting: "luma.appearance", value: key }) }); }
   catch (error) { showError(error); }
 }
+async function saveLumaPreference(setting, value) {
+  try {
+    await api("/api/settings/workspace", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ setting, value }) });
+  } catch (error) { showError(error); }
+}
 function buildPalettes() {
   const grid = $("#palette-grid");
   for (const key of paletteKeys) {
@@ -512,8 +563,14 @@ async function loadSettings() {
       state.muted = muted;
       localStorage.setItem("lumaris_luma_voice_muted", String(muted));
     }
+    const policy = data?.prefs?.["luma.write.policy"]?.value;
+    if (["read_only", "confirm_written", "confirm_voice", "direct"].includes(policy)) state.writePolicy = policy;
+    const initiative = data?.prefs?.["luma.initiative"]?.value;
+    if (["guided", "balanced", "autonomous"].includes(initiative)) state.initiative = initiative;
   } catch {}
   galaxy.setPalette(state.palette); document.documentElement.style.setProperty("--luma-glow", paletteColors(state.palette)[0]);
+  $("#luma-write-policy").value = state.writePolicy;
+  $("#luma-initiative").value = state.initiative;
   renderVoiceControls(); buildPalettes();
 }
 
@@ -523,6 +580,13 @@ $("#chat-input").disabled = true;
 $("#mode-toggle").addEventListener("click", () => setMode(state.mode === "voice" ? "chat" : "voice"));
 $("#lock-toggle").addEventListener("click", toggleListenOnly);
 $("#mute-toggle").addEventListener("click", toggleMute);
+$("#write-policy-toggle").addEventListener("click", () => $("#luma-settings").showModal());
+$("#luma-write-policy").addEventListener("change", event => {
+  state.writePolicy = event.target.value; renderVoiceControls(); saveLumaPreference("luma.write.policy", state.writePolicy);
+});
+$("#luma-initiative").addEventListener("change", event => {
+  state.initiative = event.target.value; saveLumaPreference("luma.initiative", state.initiative);
+});
 // Le textarea grandit avec son contenu (jusqu'à 120px) au lieu de défiler.
 function fitChatInput() {
   const input = $("#chat-input");
