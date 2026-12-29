@@ -1874,9 +1874,11 @@ body {
 .server-all-card { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 19px; border-color: rgba(140,236,255,.2); background: linear-gradient(120deg, rgba(140,236,255,.075), rgba(255,255,255,.02)); }
 .server-all-card > div { min-width: 0; }
 .server-all-card .button { flex: 0 0 auto; }
+.server-all-actions { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
 @media (max-width: 620px) {
   .server-diagnostics-head, .server-all-card { align-items: stretch; flex-direction: column; }
   .server-diagnostics-head .button, .server-all-card .button { width: 100%; }
+  .server-all-actions { width: 100%; }
   .server-info-card { grid-template-columns: minmax(0, 1fr); }
   .server-service-actions { justify-content: stretch; }
   .server-service-actions .button { width: 100%; }

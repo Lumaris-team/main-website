@@ -743,13 +743,16 @@
             </div>
           </article>
 
-          <h3 class="ws-subhead settings-subpart" id="server-all">Tout mettre à jour</h3>
+          <h3 class="ws-subhead settings-subpart" id="server-all">Mises à jour globales</h3>
           <article class="settings-panel bento-block server-all-card">
             <div>
-              <strong>Mise à jour complète de Lumaris</strong>
-              <p>Applique le schéma des bases, prépare les connexions IA, puis met à jour les services dans leur ordre de dépendance.</p>
+              <strong>Mises à jour globales</strong>
+              <p>« Tout mettre à jour » applique le schéma des bases, prépare les connexions IA, puis met à jour les services dans leur ordre de dépendance. « Workers uniquement » redéploie les neuf services un par un, sans toucher aux données ni aux passerelles.</p>
             </div>
-            <button class="button primary" type="button" id="serverUpdateAllButton">Tout mettre à jour</button>
+            <div class="server-all-actions">
+              <button class="button primary" type="button" id="serverUpdateAllButton">Tout mettre à jour</button>
+              <button class="button secondary" type="button" id="serverUpdateWorkersButton">Workers uniquement</button>
+            </div>
           </article>
         </section>
       </main>

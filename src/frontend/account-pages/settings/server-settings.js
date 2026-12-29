@@ -11,7 +11,13 @@ const SERVICE_CARDS = [
   { id: "database", title: "Données Lumaris", detail: "Vérifie puis met à jour les schémas des bases du compte.", actions: ["database"] },
 ];
 
+// Worker deploys only, one HTTP call per worker so each deploy runs in its
+// own updater invocation (fresh CPU budget). Order follows the updater's
+// CONFIGURATION: the updater goes first so later deploys use its latest logic.
+const ALL_WORKER_ACTIONS = ["updater", "school", "files", "account", "automation", "ai", "vocal", "main", "quiz"];
+
 const ACTION_LABELS = {
+  updater: "Gestionnaire de déploiement",
   gateway: "Préparation des connexions IA",
   main: "Serveur principal",
   account: "Connexion & sessions",
@@ -132,7 +138,7 @@ function finishProgress(success, label) {
 }
 
 function updateButtons(disabled) {
-  document.querySelectorAll("[data-server-service], #serverDiagnoseButton, #serverUpdateAllButton")
+  document.querySelectorAll("[data-server-service], #serverDiagnoseButton, #serverUpdateAllButton, #serverUpdateWorkersButton")
     .forEach((button) => { button.disabled = disabled; });
 }
 
@@ -296,11 +302,55 @@ async function runUpdate(serviceId) {
   else setDiagnosticStatus("Mise à jour terminée · diagnostic actualisé", "success");
 }
 
+async function deployWorkerAction(action) {
+  const label = ACTION_LABELS[action] || "Service Lumaris";
+  const result = await request("/api/settings/server/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+  const failure = findActionError(result?.result);
+  if (failure) throw new Error(failure);
+  return label;
+}
+
+async function runUpdateWorkers() {
+  updateButtons(true);
+  const failures = [];
+  try {
+    startProgress(`Déploiement des ${ALL_WORKER_ACTIONS.length} workers, un par un…`);
+    for (let index = 0; index < ALL_WORKER_ACTIONS.length; index++) {
+      const action = ALL_WORKER_ACTIONS[index];
+      const label = ACTION_LABELS[action] || action;
+      progressStep(index, ALL_WORKER_ACTIONS.length, label);
+      setDiagnosticStatus(`Mise à jour en cours · ${label}`);
+      try {
+        await deployWorkerAction(action);
+        progressStep(index, ALL_WORKER_ACTIONS.length, label, true);
+      } catch (error) {
+        const message = error?.message || "La mise à jour a échoué.";
+        failures.push(`${label} — ${message}`);
+        progressStep(index, ALL_WORKER_ACTIONS.length, `${label} — échec`, true);
+      }
+    }
+    finishProgress(failures.length === 0, failures.length ? "Déploiement partiel" : "Tous les workers déployés");
+  } finally {
+    updateButtons(false);
+  }
+  await runDiagnostics();
+  if (failures.length) {
+    setDiagnosticStatus(`Déploiement partiel · ${failures.length} échec(s) · ${failures[0]}`, "error");
+  } else {
+    setDiagnosticStatus("Tous les workers déployés · diagnostic actualisé", "success");
+  }
+}
+
 export function initServerSettings() {
   if (!$("#serverServiceGrid")) return;
   renderServiceCards();
   $("#serverDiagnoseButton")?.addEventListener("click", runDiagnostics);
   $("#serverUpdateAllButton")?.addEventListener("click", () => runUpdate("all"));
+  $("#serverUpdateWorkersButton")?.addEventListener("click", runUpdateWorkers);
   document.querySelectorAll("[data-server-service]").forEach((button) => {
     button.addEventListener("click", () => runUpdate(button.dataset.serverService));
   });
