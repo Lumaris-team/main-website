@@ -466,6 +466,7 @@ dd { color: #c4cce1; font-size: 15px; margin-top: 5px }
 @media(max-width:760px){.luma-guide,.demo-luma-showcase{grid-template-columns:1fr}.luma-guide-figure img,.demo-luma-visual img{max-height:440px}.luma-guide-figure{order:-1}}
 
 .pro-teaser{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(240px,.7fr);align-items:center;gap:clamp(24px,6vw,80px);margin-block:clamp(56px,8vw,112px);padding:clamp(26px,5vw,58px);border:1px solid #a7dfff26;border-radius:32px;background:radial-gradient(ellipse at 82% 10%,#a68cff18,transparent 48%),linear-gradient(135deg,#111a31e8,#101326e8);box-shadow:0 28px 90px #02061760,inset 0 1px #ffffff12}.pro-teaser-copy{max-width:680px}.pro-teaser h2{margin-bottom:18px;font-size:clamp(32px,4vw,54px)}.pro-teaser p{max-width:620px;margin-bottom:24px}.pro-teaser-price{display:grid;gap:10px;padding:24px;border:1px solid #c9d8ff1f;border-radius:24px;background:#080b19a8}.pro-teaser-price span{color:var(--mist);font-size:13px}.pro-teaser-price strong{font-size:clamp(34px,4vw,48px);letter-spacing:-.06em}.pro-teaser-price small{font-size:.42em;color:var(--mist);letter-spacing:0}@media(max-width:760px){.pro-teaser{grid-template-columns:1fr;border-radius:24px}.pro-teaser-price{padding:18px}}
+.luma-promo{max-width:1040px}.luma-promo .primary{margin-top:24px}
 
 /* iPhone demonstration: keep the complete native preview in a dark system shell. */
 .demo-ios-showcase { align-items:start }

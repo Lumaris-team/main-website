@@ -18,7 +18,7 @@ async function serve(route) {
   if (origin !== 'https://lumaris.test') return route.abort();
   const publicPages = {
     '/':'pages/index.html', '/demo':'pages/demo/index.html',
-    '/how-it-works':'pages/how-it-works/index.html', '/lumaquiz':'pages/lumaquiz/index.html',
+    '/how-it-works':'pages/how-it-works/index.html', '/luma':'pages/luma/index.html', '/lumaquiz':'pages/lumaquiz/index.html',
     '/security':'pages/security/index.html', '/about-us':'pages/about-us/index.html',
   };
   const path = publicPages[pathname] || pathname.slice(1);
@@ -89,7 +89,7 @@ test('public navbar scrolls smoothly, tracks the section and keeps mobile naviga
   await page.addInitScript(() => {
     window.addEventListener('pagereveal', e => window.recordPage(location.pathname, !!e.viewTransition));
   });
-  const routes = new Set(['/how-it-works','/lumaquiz','/security','/about-us']);
+  const routes = new Set(['/how-it-works','/luma','/lumaquiz','/security','/about-us']);
   await page.route('**/*', route => {
     const path = new URL(route.request().url()).pathname;
     if (!routes.has(path)) return serve(route);
@@ -103,6 +103,10 @@ test('public navbar scrolls smoothly, tracks the section and keeps mobile naviga
   await page.waitForURL('**/demo');
   await page.locator('#demo').waitFor();
   assert.equal(await item('demo').getAttribute('aria-current'),'page');
+  await item('luma').click();
+  await page.waitForURL('**/luma');
+  await page.locator('#luma-flow-title').waitFor();
+  assert.equal(await item('luma').getAttribute('aria-current'),'page');
   for (const width of [1440,1261,1101,1061,881,390,320]) {
     await page.setViewportSize({width,height:844});
     const overflow = await nav.locator('.center-scroll').evaluate(el => el.scrollWidth - el.clientWidth);

@@ -4,6 +4,7 @@ const ACCOUNT_PATH = /^\/account\/([A-Za-z0-9_-]+)(\/.*)?$/;
 const SITE_URL = "https://lumaris.fr.eu.org";
 const SITE_ROUTES = {
   "/demo": "/pages/demo/",
+  "/luma": "/pages/luma/",
   "/pro": "/pages/pro/",
   "/how-it-works": "/pages/how-it-works/",
   "/about-us": "/pages/about-us/",
@@ -16,6 +17,7 @@ const SITE_ROUTES = {
 // Public, indexable pages only (sign-in/sign-up are noindex — excluded).
 const SITEMAP_URLS = [
   { loc: "/", priority: "1.0" },
+  { loc: "/luma", priority: "0.9" },
   { loc: "/pro", priority: "0.9" },
   { loc: "/demo", priority: "0.9" },
   { loc: "/how-it-works", priority: "0.8" },
@@ -58,6 +60,7 @@ Lumaris (https://lumaris.fr.eu.org) est un projet scolaire open source développ
 ## Pages
 
 - [Accueil](https://lumaris.fr.eu.org/): présentation du Workspace et de toutes les fonctionnalités.
+- [Luma](https://lumaris.fr.eu.org/luma): présentation de l’assistante vocale Lumaris.
 - [Lumaris Pro](https://lumaris.fr.eu.org/pro): formule Pro, fonctionnalités IA, Luma, ÉcoleDirecte, tarif et fonctionnement annuel.
 - [Démo](https://lumaris.fr.eu.org/demo): visite guidée du Workspace sur le web et de l'app iPhone, avec captures d'écran, sans compte.
 - [Comment ça marche](https://lumaris.fr.eu.org/how-it-works): le parcours complet, du cours de lundi à la dernière révision, avec ou sans ÉcoleDirecte.
