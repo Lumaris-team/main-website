@@ -78,6 +78,16 @@ function cancelSpeech(finishResponse = true) {
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   if (finishResponse && state.responseActive) finishVoiceResponse();
 }
+// Safari sur iPhone refuse toute voix tant qu'une première lecture n'a pas été
+// lancée pendant un geste. Une phrase vide débloque la suite, sans aucun son.
+let speechUnlocked = false;
+function unlockSpeech() {
+  if (speechUnlocked || !("speechSynthesis" in window)) return;
+  speechUnlocked = true;
+  const silent = new SpeechSynthesisUtterance(" "); silent.volume = 0;
+  speechSynthesis.speak(silent); speechSynthesis.cancel();
+}
+for (const name of ["touchend", "click", "keydown"]) document.addEventListener(name, unlockSpeech, { capture: true });
 function speechIsActive() { return "speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending); }
 function speak(text, enabled = state.mode === "voice", { final = false } = {}) {
   if (!enabled || !text || state.muted || state.listenOnly || !("speechSynthesis" in window)) {
@@ -85,6 +95,8 @@ function speak(text, enabled = state.mode === "voice", { final = false } = {}) {
     return false;
   }
   const utterance = new SpeechSynthesisUtterance(text);
+  // Garde une référence : sinon Chrome peut l'effacer avant la fin de la lecture.
+  state.utterance = utterance;
   const french = speechSynthesis.getVoices().filter(voice => /^fr(?:-|_)/i.test(voice.lang));
   utterance.voice = french.find(voice => /female|am[eé]lie|julie|audrey|marie|samantha|denise|hortense|elo[iï]se|sophie|h[eé]l[eè]ne|catherine|claire|c[eé]line|virginie/i.test(voice.name)) || french.find(voice => /fr-FR/i.test(voice.lang)) || french[0] || null;
   utterance.lang = "fr-FR"; utterance.rate = 0.96; utterance.pitch = 1.08;

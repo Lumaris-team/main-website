@@ -1201,6 +1201,7 @@ async function initSettingsPage() {
   import("./ed-settings.js").then(m => m.initEdSettings()).catch(e => logWarn("settings.ed.load_failed", { error: errMsg(e) }));
   import("./ai-prefs.js").then(m => m.initAiPrefs()).catch(e => logWarn("settings.ai_prefs.load_failed", { error: errMsg(e) }));
   import("./ai-providers.js").then(m => m.initAIProviders()).catch(e => logWarn("settings.ai_providers.load_failed", { error: errMsg(e) }));
+  import("./notification-prefs.js").then(m => m.initNotificationPrefs()).catch(e => logWarn("settings.notifications.load_failed", { error: errMsg(e) }));
   import("./security-prefs.js").then(m => m.initSecurityPrefs()).catch(e => logWarn("settings.security_prefs.load_failed", { error: errMsg(e) }));
   wireSidebar();
   loadIcons("[data-icon]").catch(() => undefined);

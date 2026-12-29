@@ -507,6 +507,25 @@ const site = {
   }
 };
 
+// App Store metadata. Safari shows its own install banner from the
+// apple-itunes-app tag; it is limited to signed-in pages and quiz invites.
+function appStoreTags(env, url: URL): string {
+  const id = (value: unknown) => /^\d{6,12}$/.test(String(value || "")) ? String(value) : "";
+  const ios = id(env.APPLE_IOS_APP_ID);
+  const mac = id(env.APPLE_MAC_APP_ID);
+  let tags = "";
+  if (ios) tags += `<meta name="lumaris-ios-app" content="${ios}">`;
+  if (mac) tags += `<meta name="lumaris-mac-app" content="${mac}">`;
+  const quiz = url.pathname === "/lumaquiz";
+  if (ios && (quiz || ACCOUNT_PATH.test(url.pathname))) {
+    const code = url.searchParams.get("code") || "";
+    const target = !quiz ? "lumaris://widget/home"
+      : `${SITE_URL}/lumaquiz${/^\d{6}$/.test(code) ? `?code=${code}` : ""}`;
+    tags += `<meta name="apple-itunes-app" content="app-id=${ios}, app-argument=${target}">`;
+  }
+  return tags;
+}
+
 // The code exercise has a separate opaque origin and no access to the
 // account, network, persistent storage, forms or parent DOM.
 function exerciseFrame() {
@@ -559,6 +578,13 @@ export default {
       headers.delete("ETag");
       headers.set("Cache-Control","no-store");
       return new Response(html,{headers});
+    }
+    const tags = response.ok && headers.get("Content-Type")?.includes("text/html") ? appStoreTags(env, url) : "";
+    if (tags) {
+      headers.delete("Content-Length");
+      headers.delete("ETag");
+      const page = new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+      return new HTMLRewriter().on("head", { element(head) { head.append(tags, { html: true }); } }).transform(page);
     }
     return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
   }
