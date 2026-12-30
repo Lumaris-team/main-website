@@ -30,6 +30,12 @@ export const FONT_PRESETS = {
 // Aucun identifiant de preset n'est envoyé ni enregistré en D1.
 export const APPEARANCE_PRESETS = [
   {
+    id: "lumaris",
+    name: "Lumaris",
+    description: "Bleu nuit et cyan signature",
+    settings: { themeMode: "dark", backgroundType: "gradient", gradientStyle: "linear", gradientOrientation: "135deg", color1: "#04070F", color2: "#0B2540", color3: "#1B4E8C", solidColor: "#050912", fontFamily: FONT_PRESETS.inter, fontWeight: "500", fontSize: 16 },
+  },
+  {
     id: "nuit-polaire",
     name: "Nuit polaire",
     description: "Bleu profond et lumière froide",
