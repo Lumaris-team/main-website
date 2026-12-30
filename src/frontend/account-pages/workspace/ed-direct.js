@@ -1,5 +1,6 @@
 import { authedFetch } from "/lib/auth.js";
 import { assertEdRequestsAllowed } from "./ed-policy.js";
+import { edFetch } from "./ed-transport.js";
 
 const ED_API = "https://api.ecoledirecte.com/v3";
 const ED_VERSION = "6.15.1";
@@ -85,7 +86,7 @@ async function directRequest(path, { data = {}, params = {}, formData = null, ra
     headers["Content-Type"] = "application/x-www-form-urlencoded";
     body = new URLSearchParams({ data: JSON.stringify(data ?? {}) }).toString();
   }
-  const res = await fetch(url, { method: "POST", headers, body, credentials: "include", cache: "no-store" });
+  const res = await edFetch(url, { method: "POST", headers, body, credentials: "include", cache: "no-store" });
   const rotated = res.headers.get("x-token");
   if (rotated) saveEdDirectSession({ token: rotated, eleveId: session.studentId });
   if (response === "raw") {
