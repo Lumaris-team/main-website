@@ -10,7 +10,8 @@
   "vars": {
     // LUMAQUIZ_DIRECTORY_KEY est un secret Wrangler partagé avec les comptes.
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGBRuixsOkHxqB2N",
-    // Identifiants numériques App Store Connect (« Apple ID » de chaque app).
+    // Identifiant numérique App Store Connect (« Apple ID »). Fiche commune
+    // iOS et macOS : mettre le même numéro dans les deux variables.
     // Vides : le site annonce « bientôt » et Safari n'affiche aucune bannière.
     "APPLE_IOS_APP_ID": "",
     "APPLE_MAC_APP_ID": ""

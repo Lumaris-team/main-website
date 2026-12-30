@@ -81,10 +81,7 @@ const APPLE_APP_SITE_ASSOCIATION = JSON.stringify({
     apps: [],
     details: [
       {
-        appIDs: [
-          "Q52JTDXG79.com.danielersen.lumaris",
-          "Q52JTDXG79.com.danielersen.lumaris.mac",
-        ],
+        appIDs: ["Q52JTDXG79.com.danielersen.lumaris"],
         components: [
           { "/": "/lumaquiz", "?": { code: "*" }, comment: "Rejoindre un LumaQuiz" },
           { "/": "/lumaquiz", comment: "Page LumaQuiz" },
