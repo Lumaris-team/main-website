@@ -18,7 +18,7 @@ const ASSETS = {
 };
 
 test('public pages are readable without JavaScript or an account', async () => {
-  for (const path of ['/', '/demo', '/how-it-works', '/security', '/about-us', '/luma', '/pro', '/sign-up', '/sign-in', '/lumaquiz', '/sign-in-card']) {
+  for (const path of ['/', '/demo', '/how-it-works', '/security', '/help', '/about-us', '/luma', '/pro', '/sign-up', '/sign-in', '/lumaquiz', '/sign-in-card']) {
     const response = await site.fetch(request(path), { ASSETS });
     assert.equal(response.status, 200);
     const html = await response.text();
@@ -32,6 +32,10 @@ test('public pages are readable without JavaScript or an account', async () => {
       assert.match(html, /rel="canonical" href="https:\/\/lumaris\.fr\.eu\.org\/pro"/);
       assert.match(html, /application\/ld\+json/);
       assert.doesNotMatch(html, /google-site-verification/);
+    }
+    if (path === '/help') {
+      assert.ok(html.includes('href="mailto:team@help.lumaris.fr.eu.org"'));
+      assert.match(html, /rel="canonical" href="https:\/\/lumaris\.fr\.eu\.org\/help"/);
     }
     if (path === '/luma') {
       for (const term of ['Luma', 'galaxie', 'trois secondes', 'ÉcoleDirecte']) assert.ok(html.toLowerCase().includes(term.toLowerCase()));
@@ -212,6 +216,6 @@ test('apple-app-site-association enables universal links for LumaQuiz',async()=>
   assert.match(response.headers.get('content-type'),/^application\/json/);
   const data = await response.json();
   const detail = data?.applinks?.details?.[0];
-  assert.ok(detail?.appIDs?.includes('NM3KC7FRAU.com.danielersen.lumaris'));
+  assert.ok(detail?.appIDs?.includes('Q52JTDXG79.com.danielersen.lumaris'));
   assert.ok(detail?.components?.some(c=>c['/']==='/lumaquiz'));
 });

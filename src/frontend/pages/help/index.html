@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="/navigation.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aide et contact — Lumaris</title>
+  <meta name="description" content="Une question, un bug ou une idée ? Trouvez une réponse rapide ou écrivez à l’équipe Lumaris : team@help.lumaris.fr.eu.org.">
+  <meta name="theme-color" content="#080b1b">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://lumaris.fr.eu.org/help">
+  <link rel="icon" href="/assets/logo/lumaris.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta property="og:site_name" content="Lumaris">
+  <meta property="og:url" content="https://lumaris.fr.eu.org/help">
+  <meta property="og:title" content="Aide et contact — Lumaris">
+  <meta property="og:description" content="Une question, un bug ou une idée ? Écrivez à l’équipe Lumaris.">
+  <meta property="og:image" content="https://lumaris.fr.eu.org/assets/og-cover.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Lumaris — espace de travail étudiant : devoirs, révisions, flashcards et assistants IA">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="fr_FR">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Aide et contact — Lumaris">
+  <meta name="twitter:description" content="Une question, un bug ou une idée ? Écrivez à l’équipe Lumaris.">
+  <meta name="twitter:image" content="https://lumaris.fr.eu.org/assets/og-cover.png">
+  <link rel="preload" href="/assets/orbit/manrope.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/pages/style.css?v=public3">
+  <link rel="stylesheet" href="/pages/help/style.css">
+
+  <script type="module" blocking="render" src="/navbar.js"></script>
+  <script type="module" src="/pages/script.js?v=public3"></script>
+  <script type="module" src="/pages/help/script.js"></script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"ContactPage","@id":"https://lumaris.fr.eu.org/help#webpage","url":"https://lumaris.fr.eu.org/help","name":"Aide et contact — Lumaris","description":"Réponses rapides et contact de l’équipe Lumaris.","inLanguage":"fr","isPartOf":{"@id":"https://lumaris.fr.eu.org/#website"},"about":{"@id":"https://lumaris.fr.eu.org/#app"},"mainEntity":{"@type":"ContactPoint","contactType":"customer support","email":"team@help.lumaris.fr.eu.org","availableLanguage":"fr"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Accueil","item":"https://lumaris.fr.eu.org/"},{"@type":"ListItem","position":2,"name":"Aide","item":"https://lumaris.fr.eu.org/help"}]}]}</script>
+
+  <script type="module" src="/pages/privacy-notice.js"></script>
+</head>
+<body class="help">
+<a href="#main" class="skip">Aller au contenu</a>
+<site-navbar site="main-website">
+  <nav aria-label="Navigation principale">
+    <a href="/">Accueil</a>
+    <a href="/demo">Démo</a>
+    <a href="/how-it-works">Guide</a>
+    <a href="/luma">Luma</a>
+    <a href="/lumaquiz">LumaQuiz</a>
+    <a href="/pro">Lumaris Pro</a>
+    <a href="/about-us">À propos</a>
+    <a href="/security">Sécurité</a>
+    <a href="/sign-in">Se connecter</a>
+  </nav>
+</site-navbar>
+<main id="main">
+  <section class="help-hero wrap">
+    <canvas class="help-sky" aria-hidden="true"></canvas>
+    <div class="help-hero-copy">
+      <div class="kicker">Aide et contact</div>
+      <h1>On vous répond.<br><em>Pas à la vitesse de la lumière.</em></h1>
+      <p>Une question, un bug, une idée ? Écrivez-nous. L’équipe est toute petite : la réponse peut prendre du temps.</p>
+    </div>
+    <div class="help-address">
+      <a class="help-mail" href="mailto:team@help.lumaris.fr.eu.org"><span>team</span><span>@help.lumaris</span><span>.fr.eu.org</span></a>
+      <div class="help-address-actions">
+        <a class="primary" href="#write">Préparer mon message <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
+        <button class="help-ghost" type="button" data-copy="address" hidden>Copier l’adresse</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="help-journey wrap" aria-labelledby="journey-title">
+    <h2 id="journey-title">Le trajet <em>de votre message.</em></h2>
+    <ol>
+      <li><h3>Il part</h3><p>Votre e-mail arrive dans la boîte de l’équipe.</p><span>Quelques instants</span></li>
+      <li><h3>Il voyage</h3><p>Nous avançons entre les cours et le développement de Lumaris.</p><span>Le plus long</span></li>
+      <li><h3>Il revient</h3><p>La réponse arrive par e-mail. Pensez à regarder vos indésirables.</p><span>Sans délai garanti</span></li>
+    </ol>
+  </section>
+
+  <section class="help-write wrap" id="write" aria-labelledby="write-title">
+    <div class="help-write-copy">
+      <h2 id="write-title">Un bon message, <em>c’est moins d’allers-retours.</em></h2>
+      <p>Choisissez un sujet : la lettre se prépare toute seule. Vous la complétez ensuite dans votre messagerie.</p>
+      <form class="help-form" hidden>
+        <fieldset>
+          <legend>Votre sujet</legend>
+          <div class="help-chips">
+            <label><input type="radio" name="topic" value="bug" checked>Un bug</label>
+            <label><input type="radio" name="topic" value="login">Connexion</label>
+            <label><input type="radio" name="topic" value="school">ÉcoleDirecte</label>
+            <label><input type="radio" name="topic" value="data">Mes données</label>
+            <label><input type="radio" name="topic" value="idea">Une idée</label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Votre appareil</legend>
+          <div class="help-chips">
+            <label><input type="radio" name="device" value="Site web" checked>Site web</label>
+            <label><input type="radio" name="device" value="iPhone ou iPad">iPhone ou iPad</label>
+            <label><input type="radio" name="device" value="Mac">Mac</label>
+            <label><input type="radio" name="device" value="Apple Watch">Apple Watch</label>
+            <label><input type="radio" name="device" value="Autre">Autre</label>
+          </div>
+        </fieldset>
+      </form>
+      <p class="help-warning"><strong>N’envoyez jamais votre mot de passe.</strong> Nous ne vous le demanderons pas. Masquez aussi les informations personnelles sur vos captures.</p>
+    </div>
+    <div class="help-letter-wrap">
+      <article class="help-letter" aria-label="Aperçu de votre message">
+        <header>
+          <dl>
+            <div><dt>À</dt><dd>team@help.lumaris.fr.eu.org</dd></div>
+            <div><dt>Objet</dt><dd data-subject>Lumaris : un bug (Site web)</dd></div>
+          </dl>
+          <span class="help-stamp" aria-hidden="true"><img src="/assets/logo/lumaris.png" alt="" width="44" height="44"></span>
+        </header>
+        <p class="help-letter-body" data-body>Bonjour,
+
+La page ou l’écran concerné :
+Ce que je faisais :
+Ce qui s’est passé :
+
+Merci !</p>
+      </article>
+      <div class="help-letter-actions">
+        <a class="primary" data-send href="mailto:team@help.lumaris.fr.eu.org?subject=Lumaris">Ouvrir dans ma messagerie <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
+        <button class="help-ghost" type="button" data-copy="letter" hidden>Copier le texte</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="help-faq wrap" id="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Peut-être <em>déjà résolu.</em></h2>
+    <div>
+      <details><summary>Quand vais-je recevoir une réponse ?</summary><p>Nous ne pouvons pas garantir de délai. Inutile de renvoyer le même message : si vous avez une précision à ajouter, répondez simplement à votre premier e-mail.</p></details>
+      <details><summary>Mon code LumaQuiz ne fonctionne pas</summary><p>Vérifiez que vous avez bien saisi les 6 chiffres. Une partie et son code expirent après 6 heures : demandez alors un nouveau code à l’organisateur. <a href="/lumaquiz">Rejoindre une partie</a></p></details>
+      <details><summary>J’ai perdu mes identifiants ÉcoleDirecte</summary><p>Lumaris est indépendant d’ÉcoleDirecte et ne peut pas les récupérer. Passez par le site d’ÉcoleDirecte ou contactez votre établissement.</p></details>
+      <details><summary>Je me suis connecté sur un appareil partagé</summary><p>Déconnectez-vous de cet appareil. Si vous n’y avez plus accès, fermez toutes les sessions depuis les réglages de votre compte.</p></details>
+      <details><summary>Comment récupérer mes données ?</summary><p>Dans Réglages, ouvrez « Données et sauvegarde » pour exporter vos données structurées. Pour vos autres droits, consultez la <a href="/security#droits">page Sécurité</a> ou écrivez-nous.</p></details>
+    </div>
+  </section>
+  <p class="help-status" role="status"></p>
+</main>
+<footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
+  <nav aria-label="Pied de page"><a href="/demo">Démo</a><a href="/how-it-works">Guide</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/security#rgpd">Confidentialité · RGPD</a><a href="/about-us">À propos</a><a aria-current="page" href="/help">Aide</a><a href="/sign-up">Accès</a></nav>
+</footer>
+</body>
+</html>

@@ -9,6 +9,7 @@ const SITE_ROUTES = {
   "/how-it-works": "/pages/how-it-works/",
   "/about-us": "/pages/about-us/",
   "/security": "/pages/security/",
+  "/help": "/pages/help/",
   "/sign-in": "/pages/sign-in/",
   "/sign-in-card": "/pages/sign-in/card",
   "/sign-up": "/pages/sign-up/",
@@ -23,6 +24,7 @@ const SITEMAP_URLS = [
   { loc: "/how-it-works", priority: "0.8" },
   { loc: "/about-us", priority: "0.7" },
   { loc: "/security", priority: "0.7" },
+  { loc: "/help", priority: "0.6" },
   { loc: "/lumaquiz", priority: "0.8" },
 ];
 
@@ -67,6 +69,7 @@ Lumaris (https://lumaris.fr.eu.org) est un projet scolaire open source développ
 - [LumaQuiz](https://lumaris.fr.eu.org/lumaquiz): rejoindre une session de quiz en direct.
 - [À propos](https://lumaris.fr.eu.org/about-us): Lumaris-team, projet scolaire open source.
 - [Sécurité & confidentialité](https://lumaris.fr.eu.org/security): données collectées, RGPD et services reliés.
+- [Aide](https://lumaris.fr.eu.org/help): réponses rapides et contact de l’équipe.
 
 ## Plateformes
 
@@ -74,7 +77,7 @@ Application web (https://lumaris.fr.eu.org), apps iOS/iPadOS, macOS, Android et 
 
 ## Contact & support
 
-Site : https://lumaris.fr.eu.org — organisation : https://github.com/Lumaris-team
+E-mail : team@help.lumaris.fr.eu.org (réponse sans délai garanti) — site : https://lumaris.fr.eu.org — organisation : https://github.com/Lumaris-team
 `;
 const APPLE_APP_SITE_ASSOCIATION = JSON.stringify({
   applinks: {
