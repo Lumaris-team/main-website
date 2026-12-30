@@ -600,15 +600,28 @@
           </article>
 
           <h3 class="ws-subhead settings-subpart" id="workspace-ed-breaks">Tâches récurrentes et congés ED</h3>
-          <p class="settings-theme-desc">Lumaris repère les périodes indiquées comme vacances ou congés dans le planning ÉcoleDirecte synchronisé. Choisis les tâches récurrentes concernées, celles qui appartiennent à certains dossiers, puis les exceptions.</p>
+          <p class="settings-theme-desc">Choisis les tâches à suspendre lorsque le planning ÉcoleDirecte indique des congés.</p>
           <article class="settings-panel bento-block ed-settings-card" id="edBreakSettings">
             <p class="state-msg" id="edBreakLoadState">Chargement des tâches récurrentes…</p>
             <div id="edBreakControls" hidden>
-              <label class="ed-settings-enable"><input type="checkbox" id="edBreaksEnabled"> Ne pas générer d’occurrence pendant les périodes de congés détectées</label>
-              <div class="ed-settings-choice-grid">
-                <fieldset><legend>Tâches récurrentes précises</legend><div id="edBreakTasks" class="ed-settings-check-list"></div></fieldset>
-                <fieldset><legend>Dossiers de tâches récurrentes</legend><div id="edBreakFolders" class="ed-settings-check-list"></div></fieldset>
-                <fieldset class="ed-settings-exclusions"><legend>Exceptions — garder ces tâches</legend><div id="edBreakExclusions" class="ed-settings-check-list"></div></fieldset>
+              <label class="ed-break-master">
+                <input type="checkbox" id="edBreaksEnabled" role="switch">
+                <span class="ed-break-switch" aria-hidden="true"></span>
+                <span class="ed-break-master-copy"><strong>Suspendre pendant les congés</strong><small>Les tâches choisies ne créeront pas d’occurrence sur ces périodes.</small></span>
+              </label>
+              <div class="ed-break-groups">
+                <details class="ed-break-group" data-ed-break-group>
+                  <summary><span><strong>Tâches précises</strong><small>Choisir les récurrences à suspendre</small></span><span class="ed-break-count" data-ed-break-count></span><span class="ed-break-chevron" aria-hidden="true">⌄</span></summary>
+                  <div id="edBreakTasks" class="ed-settings-check-list"></div>
+                </details>
+                <details class="ed-break-group" data-ed-break-group>
+                  <summary><span><strong>Dossiers</strong><small>Suspendre les tâches de dossiers choisis</small></span><span class="ed-break-count" data-ed-break-count></span><span class="ed-break-chevron" aria-hidden="true">⌄</span></summary>
+                  <div id="edBreakFolders" class="ed-settings-check-list"></div>
+                </details>
+                <details class="ed-break-group ed-break-exceptions" data-ed-break-group>
+                  <summary><span><strong>Exceptions</strong><small>Garder certaines tâches actives</small></span><span class="ed-break-count" data-ed-break-count></span><span class="ed-break-chevron" aria-hidden="true">⌄</span></summary>
+                  <div id="edBreakExclusions" class="ed-settings-check-list"></div>
+                </details>
               </div>
               <div class="ed-settings-save-row"><span id="edBreakFeedback" role="status"></span><button class="button primary" type="button" id="edBreakSave">Enregistrer</button></div>
             </div>

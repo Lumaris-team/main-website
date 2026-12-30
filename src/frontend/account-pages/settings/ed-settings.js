@@ -123,6 +123,20 @@ async function initBreakControls() {
     exclusionsRoot.innerHTML = tasks.length
       ? tasks.map((task) => taskRow(task, "ed-break-exclude", excludedIds.has(String(task.task_id)))).join("")
       : "<p class=\"ed-settings-empty\">Aucune exception disponible.</p>";
+    const updateBreakCount = (group) => {
+      const inputs = [...group.querySelectorAll(".ed-settings-check input[type=checkbox]")];
+      const selected = inputs.filter((input) => input.checked).length;
+      const count = group.querySelector("[data-ed-break-count]");
+      if (!count) return;
+      count.textContent = inputs.length ? `${selected}/${inputs.length}` : "Aucun";
+      count.setAttribute("aria-label", inputs.length
+        ? `${selected} élément${selected === 1 ? "" : "s"} sélectionné${selected === 1 ? "" : "s"} sur ${inputs.length}`
+        : "Aucun élément disponible");
+    };
+    controls.querySelectorAll("[data-ed-break-group]").forEach((group) => {
+      updateBreakCount(group);
+      group.addEventListener("change", () => updateBreakCount(group));
+    });
     loading.hidden = true;
     controls.hidden = false;
 

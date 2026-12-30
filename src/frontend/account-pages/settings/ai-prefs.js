@@ -37,6 +37,7 @@ const state = {
   titleStatus: {},
   expanded: new Set(),
   titleExpanded: false,
+  catalogRefreshing: false,
 };
 
 let root = null;
@@ -172,6 +173,17 @@ function iconButton({ action, title, icon: iconName, dir, danger = false, disabl
   return btn;
 }
 
+function removeButton(action, title, disabled = false) {
+  const btn = el("button", "aip-remove-btn");
+  btn.type = "button";
+  btn.dataset.action = action;
+  btn.title = title;
+  btn.setAttribute("aria-label", title);
+  btn.disabled = disabled;
+  btn.innerHTML = `${uiIcon("x", 14)}<span>Retirer</span>`;
+  return btn;
+}
+
 function buildRow(entry, index, plan, busy) {
   const li = el("li", "aip-row");
   li.dataset.index = String(index);
@@ -182,17 +194,19 @@ function buildRow(entry, index, plan, busy) {
   const main = el("div", "aip-main");
   main.append(el("span", "aip-name", label(entry.provider)));
 
-  // Modèle : uniquement ceux du catalogue live.
+  // Keep the saved model visible when its provider catalogue is unavailable.
+  // A blank, disabled select makes a saved priority look broken.
   const models = modelsOf(entry.provider);
-  const select = el("select", "field-input aip-model");
-  select.dataset.field = "model";
-  select.setAttribute("aria-label", `Modèle ${label(entry.provider)}`);
-  select.disabled = busy;
   const selectableModels = models.filter((model) => !plan.some((other, otherIndex) => otherIndex !== index && other.provider === entry.provider && other.model === model.id));
+  let modelControl;
   if (!models.length) {
-    select.append(new Option("Catalogue indisponible", ""));
-    select.disabled = true;
+    modelControl = el("div", "aip-model-unavailable", entry.model ? `${entry.model} · catalogue à actualiser` : "Aucun modèle chargé · actualisez le catalogue");
+    modelControl.setAttribute("role", "status");
   } else {
+    const select = el("select", "field-input aip-model");
+    select.dataset.field = "model";
+    select.setAttribute("aria-label", `Modèle ${label(entry.provider)}`);
+    select.disabled = busy;
     if (entry.model && !selectableModels.some((m) => m.id === entry.model)) {
       const stale = new Option(`${entry.model} — indisponible`, entry.model);
       stale.title = "Ce modèle n’est plus disponible pour cette ligne. Choisissez un autre modèle.";
@@ -203,8 +217,9 @@ function buildRow(entry, index, plan, busy) {
       opt.title = [m.description, m.quality ? `Qualité : ${m.quality}` : ""].filter(Boolean).join(" — ");
       select.append(opt);
     }
+    select.value = entry.model || "";
+    modelControl = select;
   }
-  select.value = entry.model || "";
 
   const flags = el("div", "aip-flags");
   const flag = (text, field, checked, title) => {
@@ -226,7 +241,7 @@ function buildRow(entry, index, plan, busy) {
   const quota = el("div", "model-quota");
   quota.setAttribute("role", "status");
   showQuota(quota, entry.provider, models.find(m => m.id === entry.model));
-  main.append(select, quota, flags);
+  main.append(modelControl, quota, flags);
 
   const tools = el("div", "aip-tools");
   const name = label(entry.provider);
@@ -235,7 +250,7 @@ function buildRow(entry, index, plan, busy) {
     iconButton({ action: "move", dir: "-1", title: `Monter ${name}`, icon: "chevron-up", disabled: busy || index === 0 }),
     iconButton({ action: "move", dir: "1", title: `Descendre ${name}`, icon: "chevron-down", disabled: busy || index === plan.length - 1 }),
     iconButton({ action: "duplicate", title: `Ajouter ${name} avec un autre modèle`, icon: "copy", disabled: busy || plan.length >= MAX_PLAN_ENTRIES || models.length < 2 || !unusedModels.some((model) => model.id !== entry.model) }),
-    iconButton({ action: "remove", title: `Retirer ${name}`, icon: "x", danger: true, disabled: busy }),
+    removeButton("remove", `Retirer ${name}`, busy),
   );
 
   li.append(pos, main, tools);
@@ -263,7 +278,7 @@ function buildCard(ctx) {
   );
   const enabledCount = plan.filter((entry) => entry.enabled !== false).length;
   const preview = plan[0] ? `Priorité : ${label(plan[0].provider)} · ${enabledCount}/${plan.length} active(s)` : "Aucune priorité configurée";
-  summary.append(head, el("span", "aip-summary-preview", preview), el("span", "aip-disclosure", "⌄"));
+  summary.append(head, el("span", "aip-summary-preview", preview), el("span", "aip-summary-action", "Configurer"), el("span", "aip-disclosure", "⌄"));
 
   const list = el("ol", "aip-list");
   list.setAttribute("aria-label", `Ordre des fournisseurs — ${ctx.label}`);
@@ -302,8 +317,9 @@ function updateAddPicker(card, ctxKey) {
   const providerSelect = card.querySelector("[data-add-provider]");
   const modelSelect = card.querySelector("[data-add-model]");
   const button = card.querySelector('[data-action="add"]');
+  const refresh = card.querySelector('[data-action="refresh-catalogs"]');
   const note = card.querySelector(".aip-add-note");
-  if (!providerSelect || !modelSelect || !button || !note) return;
+  if (!providerSelect || !modelSelect || !button || !refresh || !note) return;
 
   const previousProvider = providerSelect.value;
   const eligible = PROVIDERS.map((provider) => ({ provider, models: modelsAvailableFor(provider, plan) }))
@@ -316,24 +332,31 @@ function updateAddPicker(card, ctxKey) {
   modelSelect.value = models[0]?.id || "";
 
   const atLimit = plan.length >= MAX_PLAN_ENTRIES;
-  providerSelect.disabled = state.busy.has(ctxKey) || atLimit || !eligible.length;
-  modelSelect.disabled = state.busy.has(ctxKey) || atLimit || !models.length;
+  const unavailable = !eligible.length || atLimit;
+  providerSelect.hidden = unavailable;
+  modelSelect.hidden = unavailable;
+  button.hidden = unavailable;
+  providerSelect.disabled = state.busy.has(ctxKey) || state.catalogRefreshing || atLimit || !eligible.length;
+  modelSelect.disabled = state.busy.has(ctxKey) || state.catalogRefreshing || atLimit || !models.length;
   button.dataset.provider = provider;
   button.dataset.model = modelSelect.value;
-  button.disabled = state.busy.has(ctxKey) || atLimit || !provider || !modelSelect.value;
+  button.disabled = state.busy.has(ctxKey) || state.catalogRefreshing || atLimit || !provider || !modelSelect.value;
+  refresh.disabled = state.busy.has(ctxKey) || state.catalogRefreshing;
 
   const catalogueErrors = PROVIDERS.filter((key) => state.errors[key]).map((key) => `${label(key)} : ${state.errors[key]}`);
+  if (state.errors.refresh) catalogueErrors.push(state.errors.refresh);
   if (atLimit) note.textContent = `Limite atteinte : ${MAX_PLAN_ENTRIES} modèles dans cette priorité.`;
   else if (eligible.length) {
     const count = eligible.reduce((total, entry) => total + entry.models.length, 0);
     note.textContent = catalogueErrors.length ? `${count} autre(s) modèle(s) disponible(s). Catalogue à vérifier : ${catalogueErrors.slice(0, 2).join(" · ")}` : `${count} autre(s) modèle(s) disponible(s).`;
-  } else if (catalogueErrors.length) note.textContent = `Aucun autre modèle chargé. ${catalogueErrors.slice(0, 3).join(" · ")}`;
-  else if (PROVIDERS.every((key) => !modelsOf(key).length)) note.textContent = "Aucun modèle n’a été renvoyé par les catalogues configurés.";
+  } else if (catalogueErrors.length) note.textContent = `Aucun autre modèle chargé. Actualisez le catalogue ou vérifiez les clés des fournisseurs. ${catalogueErrors.slice(0, 2).join(" · ")}`;
+  else if (PROVIDERS.every((key) => !modelsOf(key).length)) note.textContent = "Aucun modèle n’a été renvoyé. Actualisez les catalogues ou vérifiez les clés des fournisseurs.";
   else note.textContent = "Tous les modèles disponibles sont déjà dans cette priorité.";
 }
 
 function buildAddPicker(ctxKey) {
   const add = el("div", "aip-add-picker");
+  add.append(el("span", "aip-add-label", "Ajouter une priorité"));
   const provider = el("select", "field-input");
   provider.dataset.addProvider = "";
   provider.setAttribute("aria-label", `Fournisseur à ajouter — ${CONTEXTS.find((item) => item.key === ctxKey)?.label || ctxKey}`);
@@ -343,8 +366,12 @@ function buildAddPicker(ctxKey) {
   const button = el("button", "button secondary aip-add-btn", "+ Ajouter un modèle");
   button.type = "button";
   button.dataset.action = "add";
+  const refresh = el("button", "button secondary aip-refresh-btn", "Actualiser les modèles");
+  refresh.type = "button";
+  refresh.dataset.action = "refresh-catalogs";
   const note = el("span", "aip-add-note");
-  add.append(provider, model, button, note);
+  note.setAttribute("role", "status");
+  add.append(provider, model, button, refresh, note);
   updateAddPicker(add, ctxKey);
   return add;
 }
@@ -397,28 +424,35 @@ function buildTitleRow(id, index, busy) {
   main.append(el("span", "aip-name", titleModelLabel(id)));
 
   const models = modelsOf("workers");
-  const select = el("select", "field-input aip-model");
-  select.dataset.tfield = "model";
-  select.setAttribute("aria-label", `Modèle de titrage ${index + 1}`);
-  select.disabled = busy || !models.length;
-  if (id && !models.some((m) => m.id === id)) {
-    const stale = new Option(`${id} — indisponible`, id);
-    stale.title = "Ce modèle n'est plus proposé. Choisissez-en un autre.";
-    select.append(stale);
+  let modelControl;
+  if (!models.length) {
+    modelControl = el("div", "aip-model-unavailable", id ? `${id} · catalogue à actualiser` : "Aucun modèle chargé · actualisez le catalogue");
+    modelControl.setAttribute("role", "status");
+  } else {
+    const select = el("select", "field-input aip-model");
+    select.dataset.tfield = "model";
+    select.setAttribute("aria-label", `Modèle de titrage ${index + 1}`);
+    select.disabled = busy;
+    if (id && !models.some((m) => m.id === id)) {
+      const stale = new Option(`${id} — indisponible`, id);
+      stale.title = "Ce modèle n'est plus proposé. Choisissez-en un autre.";
+      select.append(stale);
+    }
+    for (const m of models) {
+      const opt = new Option(m.label || m.id, m.id);
+      opt.title = [m.description, m.quality ? `Qualité : ${m.quality}` : ""].filter(Boolean).join(" — ");
+      select.append(opt);
+    }
+    select.value = id;
+    modelControl = select;
   }
-  for (const m of models) {
-    const opt = new Option(m.label || m.id, m.id);
-    opt.title = [m.description, m.quality ? `Qualité : ${m.quality}` : ""].filter(Boolean).join(" — ");
-    select.append(opt);
-  }
-  select.value = id;
-  main.append(select);
+  main.append(modelControl);
 
   const tools = el("div", "aip-tools");
   tools.append(
     iconButton({ action: "tmove", dir: "-1", title: "Monter", icon: "chevron-up", disabled: busy || index === 0 }),
     iconButton({ action: "tmove", dir: "1", title: "Descendre", icon: "chevron-down", disabled: busy || index === state.titleModels.length - 1 }),
-    iconButton({ action: "tremove", title: "Retirer", icon: "x", danger: true, disabled: busy }),
+    removeButton("tremove", `Retirer ${titleModelLabel(id)}`, busy),
   );
 
   li.append(main, tools);
@@ -440,7 +474,7 @@ function renderTitleCard() {
     el("h4", "aip-card-title", "Titres de conversations"),
     el("span", `aip-badge${custom ? " is-custom" : ""}`, custom ? "Personnalisé" : "Par défaut"),
   );
-  summary.append(head, el("span", "aip-summary-preview", `${state.titleModels.length} modèle(s) de titrage`), el("span", "aip-disclosure", "⌄"));
+  summary.append(head, el("span", "aip-summary-preview", `${state.titleModels.length} modèle(s) de titrage`), el("span", "aip-summary-action", "Configurer"), el("span", "aip-disclosure", "⌄"));
 
   const list = el("ol", "aip-list");
   list.setAttribute("aria-label", "Priorité des modèles pour les titres");
@@ -449,23 +483,34 @@ function renderTitleCard() {
 
   const add = el("div", "aip-add-picker aip-title-add");
   const unused = modelsOf("workers").filter((m) => !state.titleModels.includes(m.id));
+  add.append(el("span", "aip-add-label", "Ajouter une priorité"));
   if (unused.length) {
     const pick = el("select", "field-input");
     pick.dataset.tfield = "add-model";
     pick.setAttribute("aria-label", "Modèle à ajouter");
     pick.disabled = busy;
     for (const m of unused) pick.append(new Option(m.label || m.id, m.id));
-    const btn = el("button", "button secondary aip-add-btn", "+ Ajouter");
+    const btn = el("button", "button secondary aip-add-btn", "+ Ajouter le modèle");
     btn.type = "button";
     btn.dataset.action = "tadd";
     btn.disabled = busy || !unused.length;
     btn.dataset.model = unused[0].id;
     add.append(pick, btn);
+    const refresh = el("button", "button secondary aip-refresh-btn", "Actualiser les modèles");
+    refresh.type = "button";
+    refresh.dataset.action = "trefresh-catalogs";
+    refresh.disabled = busy || state.catalogRefreshing;
+    add.append(refresh);
   } else {
     const note = modelsOf("workers").length
       ? "Tous les modèles Workers AI disponibles sont déjà dans cette priorité."
-      : state.errors.workers || "Le catalogue Workers AI est vide ou indisponible. Vérifiez les réglages du fournisseur IA.";
+      : state.errors.workers || state.errors.refresh || "Le catalogue Workers AI est vide ou indisponible. Vérifiez les réglages du fournisseur IA.";
     add.append(el("span", "aip-add-note", note));
+    const refresh = el("button", "button secondary aip-refresh-btn", "Actualiser les modèles");
+    refresh.type = "button";
+    refresh.dataset.action = "trefresh-catalogs";
+    refresh.disabled = busy || state.catalogRefreshing;
+    add.append(refresh);
   }
 
   const foot = el("div", "aip-foot");
@@ -568,7 +613,9 @@ function editEntry(ctxKey, index, mutate) {
 async function save(ctxKey) {
   const ctx = CONTEXTS.find((c) => c.key === ctxKey);
   const plan = planOf(ctxKey);
-  if (!plan.length) return setStatus(ctxKey, "Ajoutez au moins un fournisseur.", true);
+  // An empty custom list has the same runtime behavior as deleting the
+  // override: restore the account's default provider order.
+  if (!plan.length) return reset(ctxKey);
   if (plan.length > MAX_PLAN_ENTRIES) return setStatus(ctxKey, `Limite de ${MAX_PLAN_ENTRIES} modèles par priorité.`, true);
   const bad = plan.find((e) => !isAvailable(e));
   if (bad) {
@@ -651,6 +698,7 @@ function onTitleClick(btn) {
     }
     case "tsave": saveTitleModels(); break;
     case "treset": resetTitleModels(); break;
+    case "trefresh-catalogs": refreshCatalogs(); break;
   }
 }
 
@@ -663,6 +711,9 @@ function onClick(event) {
   const index = Number(btn.closest("[data-index]")?.dataset.index);
 
   switch (btn.dataset.action) {
+    case "refresh-catalogs":
+      refreshCatalogs();
+      break;
     case "move": {
       const plan = planOf(ctxKey);
       const j = index + Number(btn.dataset.dir);
@@ -729,7 +780,7 @@ function onChange(event) {
     const button = input.closest(".aip-add-picker")?.querySelector('[data-action="add"]');
     if (button) {
       button.dataset.model = input.value;
-      button.disabled = !input.value || !ctxKey || state.busy.has(ctxKey) || planOf(ctxKey).length >= MAX_PLAN_ENTRIES;
+      button.disabled = !input.value || !ctxKey || state.busy.has(ctxKey) || state.catalogRefreshing || planOf(ctxKey).length >= MAX_PLAN_ENTRIES;
     }
     return;
   }
@@ -772,7 +823,20 @@ export async function initAiPrefs() {
 }
 
 export async function refreshCatalogs() {
-  if (!root) return;
-  await loadCatalogs();
-  renderAll();
+  if (!root || state.catalogRefreshing) return;
+  state.catalogRefreshing = true;
+  root.querySelectorAll('[data-action="refresh-catalogs"], [data-action="trefresh-catalogs"]').forEach((button) => {
+    button.disabled = true;
+    button.textContent = "Actualisation…";
+  });
+  try {
+    delete state.errors.refresh;
+    await loadProviders();
+    await loadCatalogs();
+  } catch (error) {
+    state.errors.refresh = error?.message || "Impossible d’actualiser les modèles";
+  } finally {
+    state.catalogRefreshing = false;
+    renderAll();
+  }
 }
