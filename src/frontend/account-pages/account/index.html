@@ -37,6 +37,10 @@
               <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/shield.svg"></span>
               <span>Mot de passe</span>
             </a>
+            <a class="settings-nav" href="#sec-parents-password" data-target="sec-parents-password">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr/eu.org/icons/user.svg"></span>
+              <span>Mot de passe parent</span>
+            </a>
             <a class="settings-nav" href="#sec-notifications" data-target="sec-notifications">
               <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/chat.svg"></span>
               <span>Notifications</span>
@@ -139,7 +143,35 @@
           </div>
         </section>
 
-        <section class="settings-theme" id="sec-notifications" style="--card: 3">
+        <section class="settings-theme" id="sec-parents-password" style="--card: 3">
+          <div class="settings-theme-head">
+            <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr/eu.org/icons/user.svg"></span>
+            <div>
+              <span class="block-eyebrow">Espace parent</span>
+              <h2>Mot de passe parent</h2>
+            </div>
+          </div>
+          <p class="settings-theme-desc">Mot de passe dédié à la connexion de l'espace parent. Minimum 8 caractères — aucun mot de passe actuel n'est demandé.</p>
+
+          <div class="account-card bento-block">
+            <form id="parentsPasswordForm" class="account-form" autocomplete="off">
+              <label class="account-field">
+                <span>Nouveau mot de passe parent</span>
+                <input class="account-input" id="parentsNewPassword" name="next" type="password" minlength="8" autocomplete="new-password" required>
+              </label>
+              <label class="account-field">
+                <span>Confirmer le mot de passe parent</span>
+                <input class="account-input" id="parentsConfirmPassword" type="password" minlength="8" autocomplete="new-password" required>
+              </label>
+              <div class="account-actions">
+                <button class="button primary" type="submit" id="parentsPasswordSave">Changer le mot de passe parent</button>
+                <span class="account-status" id="parentsPasswordStatus" role="status"></span>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="settings-theme" id="sec-notifications" style="--card: 4">
           <div class="settings-theme-head">
             <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/chat.svg"></span>
             <div>
@@ -159,7 +191,7 @@
           </div>
         </section>
 
-        <section class="settings-theme" id="sec-sessions" style="--card: 4">
+        <section class="settings-theme" id="sec-sessions" style="--card: 5">
           <div class="settings-theme-head">
             <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/clock.svg"></span>
             <div>

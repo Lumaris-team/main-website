@@ -93,6 +93,30 @@ $("#passwordForm").addEventListener("submit", async (e) => {
   }
 });
 
+// ---------- Mot de passe parent ----------
+// Pas d'ancien mot de passe demandé : la session compte authentifiée suffit.
+$("#parentsPasswordForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("#parentsPasswordSave");
+  const status = $("#parentsPasswordStatus");
+  const next = $("#parentsNewPassword").value;
+  if (next !== $("#parentsConfirmPassword").value) {
+    setStatus(status, "La confirmation ne correspond pas.", true);
+    return;
+  }
+  btn.disabled = true;
+  setStatus(status, "Enregistrement…");
+  try {
+    await call("/parents-password", "POST", { next });
+    e.target.reset();
+    setStatus(status, "Mot de passe parent mis à jour.");
+  } catch (err) {
+    setStatus(status, err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 // ---------- Notifications ----------
 function renderNotifications(notifications, unread) {
   const list = $("#notifList");
