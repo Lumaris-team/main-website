@@ -14,8 +14,7 @@ const NAV_INDICATOR_STYLE = `
   width: 0;
   height: 0;
   border-radius: 999px;
-  background: rgba(140, 236, 255, .16);
-  box-shadow: 0 0 26px rgba(140, 236, 255, .14), inset 0 0 0 1px rgba(140, 236, 255, .04);
+  background: rgba(163, 224, 240, .14);
   opacity: 0;
   pointer-events: none;
   transform: translate3d(0, 0, 0);

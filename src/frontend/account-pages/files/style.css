@@ -10,12 +10,12 @@
   --line: rgba(255, 255, 255, 0.1);
   --surface: rgba(255, 255, 255, 0.05);
   --surface-strong: rgba(255, 255, 255, 0.08);
-  --accent: #8cecff;
-  --accent-soft: rgba(140, 236, 255, 0.14);
-  --radius: 10px;
+  --accent: #a3e0f0;
+  --accent-soft: rgba(163, 224, 240, 0.13);
+  --radius: 18px;
   --sidebar-w: 76px;
   --faint: rgba(243, 251, 247, 0.4);
-  --accent-2: #9274ff;
+  --accent-2: #a3e0f0;
 }
 
 * {
@@ -24,10 +24,7 @@
 
 html {
   min-height: 100%;
-  background:
-    radial-gradient(circle at top left, rgba(140, 236, 255, 0.18), transparent 28rem),
-    radial-gradient(circle at top right, rgba(119, 183, 255, 0.12), transparent 30rem),
-    linear-gradient(145deg, var(--bg-a), var(--bg-b));
+  background: var(--bg-a);
 }
 
 body {
@@ -35,7 +32,7 @@ body {
   min-height: 100vh;
   color: var(--text);
   font-family:
-    Inter,
+    Manrope,
     ui-sans-serif,
     system-ui,
     -apple-system,
@@ -80,9 +77,9 @@ a {
 .files-title {
   margin: 0 0 12px 0;
   font-size: clamp(1.8rem, 3vw, 2.4rem);
-  font-weight: 600;
+  font-weight: 650;
   color: var(--text);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.035em;
 }
 
 /* ===================== PATH BREADCRUMB ===================== */
@@ -90,11 +87,7 @@ a {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
-  margin-bottom: 16px;
+  margin: 0 0 16px -8px;
   flex-wrap: wrap;
   font-size: 0.9rem;
 }
@@ -133,7 +126,7 @@ a {
 
 /* ===================== FILES CONTAINER ===================== */
 .files-container {
-  padding: 20px;
+  padding: 8px;
   min-height: 400px;
 }
 
@@ -141,44 +134,23 @@ a {
 .files-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
 }
 
 /* ===================== FILE/FOLDER BLOCK ===================== */
 .file-block {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 10px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02)),
-    rgba(8, 9, 18, 0.32);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.2);
+  gap: 14px;
+  padding: 11px 12px;
+  border-radius: 12px;
   cursor: pointer;
-  transition:
-    transform 180ms ease,
-    box-shadow 180ms ease,
-    border-color 180ms ease;
+  transition: background 160ms ease;
 }
+
+.file-block + .file-block { box-shadow: 0 -1px 0 var(--line); }
 
 .file-block:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.3);
-  border-color: rgba(75, 216, 139, 0.3);
-}
-
-.file-block:active {
-  transform: translateY(0);
-}
-
-.file-block.folder {
-  border-color: rgba(119, 183, 255, 0.2);
-}
-
-.file-block.folder:hover {
-  border-color: rgba(119, 183, 255, 0.4);
+  background: var(--surface);
 }
 
 .file-icon {
@@ -252,12 +224,6 @@ a {
 .file-actions {
   display: flex;
   gap: 8px;
-  opacity: 0;
-  transition: opacity 180ms ease;
-}
-
-.file-block:hover .file-actions {
-  opacity: 1;
 }
 
 .file-action-btn {
@@ -265,10 +231,10 @@ a {
   height: 40px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
-  color: rgba(243, 251, 247, 0.55);
+  color: var(--muted);
   cursor: pointer;
   transition:
     color 180ms ease,
@@ -287,7 +253,6 @@ a {
   color: var(--text);
   background: transparent;
   border-color: rgba(255, 255, 255, 0.15);
-  transform: translateY(-1px);
 }
 
 .file-action-btn:active {
@@ -302,11 +267,10 @@ a {
 
 .file-block.uploading {
   opacity: 0.6;
-  border-color: rgba(140, 236, 255, 0.3);
 }
 
 .file-block.uploading .file-name::after {
-  content: ' (uploading...)';
+  content: ' (envoi en cours…)';
   font-size: 0.8em;
   color: var(--accent);
   font-weight: normal;
@@ -322,8 +286,7 @@ a {
   color: var(--muted);
   font-size: 1rem;
   text-align: center;
-  border: 2px dashed var(--line);
-  border-radius: var(--radius);
+
 }
 
 .empty-state-icon {
@@ -387,12 +350,8 @@ a {
   max-width: 420px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02)),
-    rgba(8, 9, 18, 0.95);
-  backdrop-filter: blur(20px) saturate(1.2);
-  -webkit-backdrop-filter: blur(20px) saturate(1.2);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.4);
+  background: #101528;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
   padding: 28px;
   transform: scale(0.95);
   transition: transform 200ms ease;
@@ -494,8 +453,7 @@ a {
 }
 
 .btn-primary:hover {
-  background: #5ce69d;
-  transform: translateY(-1px);
+  background: #d3f1f9;
 }
 
 .btn-primary:active {
@@ -564,11 +522,11 @@ a {
   background: var(--card, rgba(255,255,255,0.04));
   color: var(--text, #e8e8f0);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  min-height: 40px;
   padding: 7px 14px;
-  border-radius: 999px;
+  border-radius: 11px;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
@@ -585,24 +543,19 @@ a {
 
 .file-source-badge,
 .file-ext-badge {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(90, 200, 250, 0.15);
-  color: var(--accent, #5ac8fa);
-  border: 1px solid rgba(90, 200, 250, 0.3);
+  font-size: 12px;
+  font-weight: 650;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .file-ext-badge {
   background: rgba(255, 255, 255, 0.06);
-  color: var(--text-secondary, #9aa0b4);
-  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--muted);
 }
 
-.file-block:focus-within .file-actions { opacity: 1 }
 .file-actions, .file-meta, .files-source-tabs { flex-wrap: wrap }
 @media (max-width: 768px) {
   .file-block { flex-wrap: wrap; gap: 10px; padding: 12px }

@@ -1,9 +1,16 @@
+@font-face {
+  font-family: Manrope;
+  src: url(/assets/orbit/manrope.woff2) format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
 :root {
   color-scheme: dark;
   --luma-bg: #080b1b;
   --luma-line: rgba(170, 185, 255, .13);
   --luma-text: #f2f4ff;
-  --luma-muted: #a5abc6;
+  --luma-muted: #b3b9d2;
+  --luma-accent: #a3e0f0;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -11,7 +18,7 @@ body {
   margin: 0;
   min-height: 100vh;
   overflow-x: hidden;
-  background: radial-gradient(ellipse at 50% 12%, #252052 0, #11142d 34%, var(--luma-bg) 74%);
+  background: radial-gradient(ellipse at 50% 12%, #171d3c 0, #0e1228 38%, var(--luma-bg) 74%);
   color: var(--luma-text);
   font-family: Manrope, Inter, system-ui, sans-serif;
 }
@@ -28,20 +35,21 @@ body {
 .luma-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 8px 4px; }
 .luma-heading h1 { font-size: clamp(1.7rem, 3.5vw, 2.45rem); line-height: 1; margin: 5px 0; }
 .luma-heading p { margin: 0; color: var(--luma-muted); }
-.luma-eyebrow { display: block; color: #aab8ff; font-size: .66rem; font-weight: 800; letter-spacing: .18em; }
+.luma-eyebrow { display: block; color: var(--luma-accent); font-size: .84rem; font-weight: 600; }
+.luma-page :is(button, select, textarea, a):focus-visible { outline: 2px solid var(--luma-accent); outline-offset: 3px; }
 .luma-heading-actions { display: flex; gap: 8px; }
 .luma-quiet {
   min-height: 40px; padding: 0 14px; border: 1px solid var(--luma-line); border-radius: 999px;
-  background: #ffffff08; color: var(--luma-text); font: inherit; font-size: .82rem; cursor: pointer;
+  background: #ffffff08; color: var(--luma-text); font: inherit; font-size: .9rem; cursor: pointer;
 }
 .luma-quiet:hover { background: #ffffff12; }
 .luma-quiet.icon-only { width: 42px; padding: 0; font-size: 1.05rem; display: inline-flex; align-items: center; justify-content: center; }
 .luma-state-button svg { width: 19px; height: 19px; display: block; margin: auto; }
-.luma-state-button[aria-pressed="true"] { color: #e6deff; border-color: #9c8bff7d; background: #8975ff25; box-shadow: inset 0 0 0 1px #8975ff14; }
+.luma-state-button[aria-pressed="true"] { color: var(--luma-accent); border-color: transparent; background: rgba(163, 224, 240, .14); }
 .luma-setting-field { display: grid; gap: 7px; margin: 15px 0; }
-.luma-setting-field label { color: #eef0ff; font-size: .82rem; font-weight: 750; }
+.luma-setting-field label { color: #eef0ff; font-size: .94rem; font-weight: 640; }
 .luma-setting-field select { width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--luma-line); border-radius: 13px; background: #0e1328; color: var(--luma-text); font: inherit; }
-.luma-setting-field small { color: var(--luma-muted); font-size: .73rem; line-height: 1.4; }
+.luma-setting-field small { color: var(--luma-muted); font-size: .84rem; line-height: 1.45; }
 .mode-icon { display: none; width: 18px; height: 18px; }
 .mode-icon svg { width: 100%; height: 100%; display: block; }
 #mode-toggle .mode-icon-chat { display: block; }
@@ -52,7 +60,7 @@ body {
 #mute-toggle[aria-pressed="true"] .sound-off { display: block; }
 .luma-listen-preview {
   z-index: 2; width: min(660px, calc(100% - 34px)); max-height: 3.2em; overflow: hidden;
-  margin: 8px 17px 0; color: #c6c5e0; text-align: center; font-size: .79rem; line-height: 1.55;
+  margin: 8px 17px 0; color: #d0d4e8; text-align: center; font-size: .92rem; line-height: 1.55;
   mask-image: linear-gradient(#000 65%, transparent);
 }
 .luma-listen-preview[hidden] { display: none; }
@@ -62,14 +70,8 @@ body {
      et le bloc de texte du bas (phase + réponse + événements). */
   grid-template-rows: minmax(0, 1fr) auto auto auto;
   overflow: hidden; border: 1px solid var(--luma-line); border-radius: 34px;
-  background: radial-gradient(ellipse at center, #25214c70, transparent 58%), linear-gradient(145deg, #141933b8, #090d20e8);
-  box-shadow: 0 26px 90px #0005, inset 0 1px #ffffff0a;
+  background: #0c1024;
 }
-.luma-stage:before, .luma-stage:after {
-  position: absolute; content: ""; width: 370px; height: 370px; border: 1px solid #b2a1ff12;
-  border-radius: 50%; pointer-events: none;
-}
-.luma-stage:after { width: 500px; height: 500px; border-color: #76deff0b; }
 .luma-orbit {
   position: relative; width: min(48vw, 340px); height: min(38vw, 260px); min-width: 220px; min-height: 170px;
   display: grid; place-items: center; align-self: center; justify-self: center; cursor: grab;
@@ -80,46 +82,46 @@ body {
   transition: transform .42s cubic-bezier(.2, .78, .2, 1), filter .42s ease;
 }
 .luma-orbit.is-pressed { transform: translateY(2px) scale(.976); filter: brightness(.94); cursor: grabbing; }
-.luma-orbit:focus-visible { outline: 2px solid #b2a3ff; outline-offset: 5px; border-radius: 28px; }
+.luma-orbit:focus-visible { outline: 2px solid var(--luma-accent); outline-offset: 5px; border-radius: 28px; }
 .luma-orbit canvas { position: relative; z-index: 2; width: 100%; height: 100%; }
-.luma-phase { z-index: 2; margin-top: 14px; color: #c3baff; font-size: .64rem; font-weight: 800; letter-spacing: .21em; text-align: center; }
+.luma-phase { z-index: 2; margin-top: 14px; color: var(--luma-accent); font-size: .92rem; font-weight: 620; text-align: center; text-transform: lowercase; }
+/* The script writes the states in capitals; show them as ordinary sentences. */
+.luma-phase::first-letter { text-transform: uppercase; }
 .luma-reply {
   position: relative; z-index: 2; width: min(620px, calc(100% - 40px)); margin: 12px 20px 0; padding: 12px 18px;
   border: 1px solid rgba(201, 202, 255, .18); border-radius: 20px;
-  color: #f2f2ff; background: rgba(18, 22, 46, .42); box-shadow: 0 12px 42px rgba(0, 0, 0, .18), inset 0 1px rgba(255,255,255,.07);
-  backdrop-filter: blur(22px) saturate(145%); -webkit-backdrop-filter: blur(22px) saturate(145%);
+  color: #f2f2ff; background: rgba(20, 25, 48, .92);
   text-align: center; font-size: clamp(.9rem, 1.6vw, 1.12rem); font-weight: 560; line-height: 1.52;
   opacity: 0; visibility: hidden; filter: blur(8px); transform: translateY(7px) scale(.99); pointer-events: none;
   transition: opacity .34s ease, filter .34s ease, transform .34s cubic-bezier(.2,.7,.25,1), visibility 0s linear .38s;
 }
 .luma-reply.is-visible { opacity: 1; visibility: visible; filter: blur(0); transform: translateY(0) scale(1); transition-delay: 0s; }
 .luma-reply.is-fading { opacity: 0; visibility: visible; filter: blur(9px); transform: translateY(-4px) scale(.985); transition-delay: 0s; }
-.luma-reply::after { position: absolute; z-index: -1; content: ""; inset: -5px; border-radius: inherit; background: linear-gradient(110deg, rgba(142,213,255,.12), rgba(184,143,255,.1)); filter: blur(13px); opacity: .7; }
-.luma-events { z-index: 2; min-height: 22px; margin-top: 8px; color: #aab8d5; font-size: .78rem; }
+.luma-events { z-index: 2; min-height: 22px; margin-top: 8px; color: #b9c4de; font-size: .86rem; }
 .luma-conversation { max-height: min(28vh, 240px); overflow: auto; scrollbar-width: thin; }
 .luma-messages { display: flex; flex-direction: column; gap: 10px; padding: 2px 6px; }
 .luma-message {
   width: fit-content; max-width: min(82%, 720px); padding: 11px 15px; border: 1px solid var(--luma-line);
   border-radius: 18px; background: #11162bc9; line-height: 1.48; white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.luma-message.user { align-self: flex-end; background: #6559c72a; border-color: #aaa4ff32; }
-.luma-message.assistant { align-self: flex-start; border-color: rgba(201,202,255,.17); background: rgba(18,22,46,.42); box-shadow: inset 0 1px rgba(255,255,255,.05), 0 8px 26px rgba(0,0,0,.12); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); }
+.luma-message.user { align-self: flex-end; background: rgba(163, 224, 240, .15); border-color: transparent; }
+.luma-message.assistant { align-self: flex-start; background: #141930; }
 .luma-controls { display: grid; justify-items: center; gap: 8px; }
 .luma-talk {
   position: relative; display: grid; place-items: center; width: 70px; height: 70px; padding: 7px;
-  border: 0; border-radius: 50%; background: linear-gradient(145deg, #6154cc, #8f67e6 52%, #39a9cf);
-  color: #fff; box-shadow: 0 12px 35px #614fc544; cursor: pointer; transition: transform .18s, filter .18s;
+  border: 0; border-radius: 50%; background: var(--luma-accent);
+  color: #071123; cursor: pointer; transition: transform .18s, background .18s;
 }
-.luma-talk:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.luma-talk:hover { background: #d3f1f9; }
 .luma-talk:active { transform: scale(.96); }
-.luma-mic-ring { display: grid; place-items: center; width: 55px; height: 55px; border: 1px solid #ffffff77; border-radius: 50%; background: #ffffff1a; font-size: 1.45rem; }
+.luma-mic-ring { display: grid; place-items: center; width: 55px; height: 55px; border-radius: 50%; font-size: 1.45rem; }
 .luma-mic-ring svg { width: 26px; height: 26px; }
 .luma-talk #talk-label, .luma-talk-hint { display: none; }
 .luma-talk.is-listening { animation: luma-listen 1.4s ease-in-out infinite; }
-.luma-privacy { max-width: 600px; margin: 2px 10px 0; color: #878eaa; text-align: center; font-size: .69rem; }
+.luma-privacy { max-width: 600px; margin: 2px 10px 0; color: #a0a7c2; text-align: center; font-size: .82rem; line-height: 1.5; }
 .luma-chat-form { display: flex; width: min(100%, 720px); gap: 8px; padding: 8px; border: 1px solid var(--luma-line); border-radius: 20px; background: #12172e; }
 .luma-chat-form textarea { flex: 1; min-width: 0; max-height: 120px; resize: none; border: 0; outline: 0; background: transparent; color: var(--luma-text); font: inherit; padding: 8px; }
-.luma-chat-form button { align-self: flex-end; width: 42px; height: 42px; border: 0; border-radius: 14px; background: #7a69e8; color: white; font-size: 1.4rem; cursor: pointer; }
+.luma-chat-form button { align-self: flex-end; width: 42px; height: 42px; border: 0; border-radius: 14px; background: var(--luma-accent); color: #071123; font-size: 1.4rem; cursor: pointer; }
 .luma-chat-form[hidden] { display: none; }
 /* Mode chat : pas de fil de conversation — seule la réponse de Luma
    (dans `.luma-reply`, au centre de la scène) est affichée. */
@@ -151,33 +153,33 @@ body {
   width: min(520px, calc(100% - 28px)); padding: 26px; border: 1px solid #ffffff1a; border-radius: 26px;
   background: #12172d; color: var(--luma-text); box-shadow: 0 25px 100px #0009;
 }
-.luma-settings::backdrop { background: #030513aa; backdrop-filter: blur(8px); }
+.luma-settings::backdrop { background: #030513cc; }
 .luma-settings h2 { margin: 9px 0 5px; }
 .luma-settings p { color: var(--luma-muted); font-size: .9rem; }
 .luma-conversations-dialog { width: min(560px, calc(100vw - 28px)); }
 .luma-dialog-action {
   width: 100%; border: 1px solid #ffffff1f; border-radius: 14px; padding: 11px 13px;
-  background: linear-gradient(135deg, #6d63ff22, #80e9ff14); color: var(--luma-text);
+  background: rgba(163, 224, 240, .12); color: var(--luma-text);
   text-align: left; cursor: pointer; font: inherit; margin: 8px 0 12px;
 }
-.luma-dialog-action:hover { border-color: #9e9aff66; background: #ffffff12; }
+.luma-dialog-action:hover { background: rgba(163, 224, 240, .2); }
 .luma-conversation-list { display: grid; gap: 8px; max-height: min(52vh, 480px); overflow: auto; padding-right: 2px; }
 .luma-conversation-item {
   display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; width: 100%; text-align: left;
   border: 1px solid #ffffff16; border-radius: 14px; padding: 11px 13px; background: #ffffff08;
   color: var(--luma-text); cursor: pointer; font: inherit;
 }
-.luma-conversation-item:hover, .luma-conversation-item[aria-current="true"] { border-color: #a9a4ff66; background: #8c87ff14; }
+.luma-conversation-item:hover, .luma-conversation-item[aria-current="true"] { border-color: rgba(163, 224, 240, .4); background: rgba(163, 224, 240, .1); }
 .luma-conversation-item strong { font-size: .9rem; font-weight: 650; }
-.luma-conversation-item small { color: var(--luma-muted); font-size: .74rem; }
+.luma-conversation-item small { color: var(--luma-muted); font-size: .82rem; }
 .luma-conversation-empty { color: var(--luma-muted); font-size: .86rem; padding: 16px 4px; text-align: center; }
 .dialog-close { position: absolute; right: 18px; top: 15px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #ffffff0d; color: white; font-size: 1.4rem; cursor: pointer; }
 .palette-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 20px 0; }
-.palette-option { display: grid; justify-items: center; gap: 8px; padding: 10px 5px; border: 1px solid var(--luma-line); border-radius: 15px; background: #ffffff05; color: white; font: inherit; font-size: .69rem; cursor: pointer; }
-.palette-preview { width: 36px; height: 36px; border-radius: 50%; background: var(--swatch); box-shadow: 0 0 18px color-mix(in srgb, var(--swatch), transparent 50%); }
-.palette-option[aria-pressed=true] { border-color: #b2a3ff; background: #8874ff18; }
-.settings-note { font-size: .78rem !important; }
-.settings-note a { color: #c3baff; }
+.palette-option { display: grid; justify-items: center; gap: 8px; padding: 10px 5px; border: 1px solid var(--luma-line); border-radius: 15px; background: #ffffff05; color: white; font: inherit; font-size: .82rem; cursor: pointer; }
+.palette-preview { width: 36px; height: 36px; border-radius: 50%; background: var(--swatch); }
+.palette-option[aria-pressed=true] { border-color: var(--luma-accent); background: rgba(163, 224, 240, .12); }
+.settings-note { font-size: .84rem !important; }
+.settings-note a { color: var(--luma-accent); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .luma-page[data-mode="voice"] { width: min(1280px, 100%); }
@@ -189,12 +191,10 @@ body {
 .luma-page[data-mode="voice"] .luma-privacy { display: none; }
 .luma-page[data-mode="voice"] .luma-listen-preview:not([hidden]) { display: block; }
 .luma-page[data-mode="voice"] .luma-heading h1 { font-size: 1.5rem; margin: 0; }
-.luma-page[data-mode="voice"] .luma-stage { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.luma-page[data-mode="voice"] .luma-stage:before,
-.luma-page[data-mode="voice"] .luma-stage:after { display: none; }
+.luma-page[data-mode="voice"] .luma-stage { border: 0; border-radius: 0; background: transparent; }
 .luma-page[data-mode="voice"] .luma-orbit { width: min(94vw, 1000px); height: min(62svh, 650px); min-width: 0; min-height: 0; }
-.luma-page[data-mode="voice"] .luma-phase { margin-top: 8px; font-size: .67rem; letter-spacing: .16em; }
-.luma-page[data-mode="voice"] .luma-reply { width: min(540px, calc(100% - 32px)); margin-top: 7px; padding: 10px 15px; font-size: clamp(.82rem, 1.45vw, 1rem); }
+.luma-page[data-mode="voice"] .luma-phase { margin-top: 8px; }
+.luma-page[data-mode="voice"] .luma-reply { width: min(540px, calc(100% - 32px)); margin-top: 7px; padding: 10px 15px; font-size: clamp(.95rem, 1.45vw, 1.05rem); }
 .luma-page[data-mode="voice"] .luma-controls { align-self: end; padding-bottom: 2px; }
 .luma-page[data-mode="voice"] .luma-talk { width: 68px; height: 68px; }
 .luma-page[data-mode="voice"] .luma-pending { padding: 10px 12px; gap: 8px; }
@@ -202,11 +202,11 @@ body {
 .luma-page[data-mode="voice"] .luma-pending small,
 .luma-page[data-mode="voice"] .pending-diff { display: none; }
 .luma-page[data-mode="voice"] .luma-pending > div:nth-child(2) { min-width: 0; }
-.luma-page[data-mode="voice"] .luma-pending .luma-eyebrow { font-size: .58rem; }
-.luma-page[data-mode="voice"] .luma-pending strong { font-size: .83rem; }
-.luma-page[data-mode="voice"] .luma-pending button { min-height: 34px; padding: 0 11px; font-size: .78rem; }
+.luma-page[data-mode="voice"] .luma-pending .luma-eyebrow { font-size: .8rem; }
+.luma-page[data-mode="voice"] .luma-pending strong { font-size: .92rem; }
+.luma-page[data-mode="voice"] .luma-pending button { min-height: 40px; padding: 0 13px; font-size: .88rem; }
 
-@keyframes luma-listen { 50% { box-shadow: 0 12px 35px #614fc544, 0 0 0 7px #8f67e62c; } }
+@keyframes luma-listen { 50% { box-shadow: 0 0 0 9px rgba(163, 224, 240, .22); } }
 @media (max-width: 680px) {
   .luma-page { min-height: 500px; padding: 78px 13px 12px; gap: 8px; }
   .luma-heading { align-items: center; gap: 8px; }

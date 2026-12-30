@@ -9,6 +9,8 @@ const ERRORS = {
   too_many_attempts: "Trop de tentatives. Réessayez plus tard.",
   invalid_new_password: "Le nouveau mot de passe doit contenir 8 à 200 caractères.",
   same_password: "Le nouveau mot de passe doit être différent de l'actuel.",
+  weak_password: "Ce mot de passe est trop facile à deviner. Essayez plusieurs mots sans lien entre eux.",
+  password_shared: "Les mots de passe élève et parent doivent être différents.",
   missing_current_password: "Saisissez votre mot de passe actuel.",
   auth_unavailable: "Vérification indisponible, réessayez.",
   update_failed: "Enregistrement du mot de passe impossible.",
@@ -107,9 +109,13 @@ $("#parentsPasswordForm").addEventListener("submit", async (e) => {
   btn.disabled = true;
   setStatus(status, "Enregistrement…");
   try {
-    await call("/parents-password", "POST", { next });
+    const result = await call("/parents-password", "POST", { next });
     e.target.reset();
-    setStatus(status, "Mot de passe parent mis à jour.");
+    if (result?.revocationPending) {
+      setStatus(status, "Mot de passe changé. Déconnectez tous les appareils dans les réglages.", true);
+    } else {
+      setStatus(status, "Mot de passe parent mis à jour. Les sessions parent ouvertes sont fermées.");
+    }
   } catch (err) {
     setStatus(status, err.message, true);
   } finally {

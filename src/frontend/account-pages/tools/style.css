@@ -5,13 +5,13 @@
   --bg-b: #11121f;
   --text: #f3fbf7;
   --muted: rgba(243, 251, 247, 0.68);
-  --faint: rgba(243, 251, 247, 0.4);
+  --faint: rgba(243, 251, 247, 0.62);
   --line: rgba(255, 255, 255, 0.1);
   --surface: rgba(255, 255, 255, 0.05);
   --surface-strong: rgba(255, 255, 255, 0.08);
-  --accent: #8cecff;
-  --accent-soft: rgba(140, 236, 255, 0.14);
-  --radius: 10px;
+  --accent: #a3e0f0;
+  --accent-soft: rgba(163, 224, 240, 0.13);
+  --radius: 14px;
   --sidebar-w: 76px;
 }
 
@@ -21,10 +21,7 @@
 
 html {
   min-height: 100%;
-  background:
-    radial-gradient(circle at top left, rgba(140, 236, 255, 0.18), transparent 28rem),
-    radial-gradient(circle at top right, rgba(119, 183, 255, 0.12), transparent 30rem),
-    linear-gradient(145deg, var(--bg-a), var(--bg-b));
+  background: var(--bg-a);
 }
 
 body {
@@ -32,7 +29,7 @@ body {
   min-height: 100vh;
   color: var(--text);
   font-family:
-    Inter,
+    Manrope,
     ui-sans-serif,
     system-ui,
     -apple-system,
@@ -82,10 +79,13 @@ a {
 }
 
 .section-title {
-  font-size: clamp(1.4rem, 2vw, 1.8rem);
-  margin: 8px 0 16px 0;
-  letter-spacing: -0.02em;
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  font-weight: 650;
+  margin: 0 0 20px;
+  letter-spacing: -0.035em;
 }
+/* The title already names the tool. */
+.tools-section .block-eyebrow { display: none; }
 
 /* ===================== CALCULATOR STYLES ===================== */
 
@@ -129,6 +129,8 @@ a {
   font-size: clamp(1.8rem, 4vw, 2.4rem);
   color: var(--text);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
   word-break: break-all;
 }
 
@@ -149,11 +151,11 @@ a {
 
 .calc-btn {
   height: 56px;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--surface-strong);
   color: var(--text);
-  font-size: 1.1rem;
+  font-size: 1.15rem;
   font-weight: 500;
   cursor: pointer;
   transition:
@@ -170,13 +172,17 @@ a {
 }
 
 .calc-btn:active {
-  transform: scale(0.95);
+  transform: scale(0.97);
+}
+
+.calc-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .calc-btn-operator {
   background: var(--accent-soft);
-  border-color: rgba(140, 236, 255, 0.3);
-  color: var(--text);
+  color: var(--accent);
 }
 
 .calc-btn-operator:hover {
@@ -184,9 +190,13 @@ a {
 }
 
 .calc-btn-function {
-  font-size: 0.9rem;
-  color: #b8f4d9;
+  background: var(--surface);
+  font-size: 0.95rem;
+  color: var(--muted);
 }
+
+.calc-btn[data-action="equals"] { background: var(--accent); color: #071123; }
+.calc-btn[data-action="equals"]:hover { background: #d3f1f9; }
 
 /* ===================== CONVERTER STYLES ===================== */
 
@@ -309,13 +319,14 @@ a {
 
 .converter-result {
   padding: 16px;
-  border: 1px solid rgba(140, 236, 255, 0.2);
   border-radius: var(--radius);
-  background: rgba(140, 236, 255, 0.08);
-  color: #b8f4d9;
-  font-size: 0.9rem;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 1rem;
   min-height: 24px;
 }
+
+.converter-result:empty { display: none; }
 
 /* ===================== CODE EXECUTOR STYLES ===================== */
 
@@ -413,12 +424,13 @@ a {
 }
 
 .code-actions button:first-child {
-  background: var(--accent-soft);
-  border-color: rgba(140, 236, 255, 0.3);
+  background: var(--accent);
+  border-color: transparent;
+  color: #071123;
 }
 
 .code-actions button:first-child:hover {
-  background: rgba(140, 236, 255, 0.25);
+  background: #d3f1f9;
 }
 
 .code-actions button svg {
@@ -475,7 +487,7 @@ a {
   font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
   font-size: 0.85rem;
   line-height: 1.5;
-  color: #b8f4d9;
+  color: var(--text);
   white-space: pre-wrap;
   word-break: break-word;
   min-height: 60px;
@@ -658,7 +670,6 @@ a {
   text-align: center;
   padding: clamp(18px, 4vw, 44px) 12px;
 }
-.focus-pane .block-eyebrow { text-align: center; }
 .focus-modes, .focus-actions {
   display: flex;
   flex-wrap: wrap;
@@ -666,7 +677,7 @@ a {
   gap: 8px;
 }
 .focus-pane button {
-  border-radius: 24px;
+  border-radius: 13px;
   min-height: 44px;
   border: 1px solid var(--line);
   padding: 8px clamp(8px, 1.4vw, 20px);
@@ -685,10 +696,11 @@ a {
   display: grid;
   place-items: center;
   position: relative;
-  font: 500 clamp(3rem, 10vw, 4.1rem) "DM Mono", monospace;
+  font-size: clamp(3.2rem, 11vw, 4.4rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   letter-spacing: -.05em;
   border-radius: 50%;
-  background: radial-gradient(circle, var(--accent-soft), transparent 70%);
 }
 .focus-dial::before {
   content: "";

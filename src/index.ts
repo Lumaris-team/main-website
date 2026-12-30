@@ -229,6 +229,16 @@ async function revokeCookieSession(request: Request) {
   } catch { /* best-effort */ }
 }
 
+// Compare digests so the duration does not depend on the matching prefix.
+async function sameSecret(a: string, b: string) {
+  const encoder = new TextEncoder();
+  const [x, y] = await Promise.all([a, b].map(async value =>
+    new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)))));
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
+
 // One object per six-digit code. Conditional registration prevents two
 // accounts from publishing the same code, even from different regions.
 type Listing = { username: string; expires_at: number };
@@ -275,7 +285,11 @@ const site = {
           (method === "POST" && origin !== url.origin && source !== "same-origin")) {
         return Response.json({valid:false},{status:403,headers:{"Cache-Control":"no-store"}});
       }
-      if (Number(request.headers.get("Content-Length")) > 8192) return new Response(null,{status:413});
+      // Session payloads are tiny. The account API enforces its own limits:
+      // uploads, imports and long AI texts legitimately exceed 8 KB.
+      if (url.pathname.startsWith("/auth/") && Number(request.headers.get("Content-Length")) > 8192) {
+        return new Response(null,{status:413});
+      }
     }
     const accountMatch = url.pathname.match(ACCOUNT_PATH);
     const corsHeaders = {
@@ -306,7 +320,11 @@ const site = {
         const target = new URL(accountPath + url.search, accountWorkerBase(username));
         const headers = new Headers(request.headers);
         headers.delete("Cookie");
-        const proxied = new Request(target, { method: request.method, headers, body: request.body, redirect: "manual" });
+        // Internal header: never accept a client address chosen by the browser.
+        headers.delete("X-Lumaris-Client-IP");
+        const proxied = new Request(target, {
+          method: request.method, headers, body: request.body, redirect: "manual", duplex: "half",
+        } as any);
         try {
           return await fetch(proxied);
         } catch (e) {
@@ -393,7 +411,8 @@ const site = {
         const username = String(payload?.username || "");
         const ttl = Math.min(Math.max(Number(payload?.ttl) || 21600, 60), 86400);
         const expectedKey = (env as any).LUMAQUIZ_DIRECTORY_KEY;
-        if (typeof expectedKey !== "string" || !expectedKey.trim() || key !== expectedKey || !/^\d{6}$/.test(code) ||
+        if (typeof expectedKey !== "string" || !expectedKey.trim() || typeof key !== "string" ||
+            !(await sameSecret(key, expectedKey)) || !/^\d{6}$/.test(code) ||
             !/^[A-Za-z0-9_-]{1,64}$/.test(username)) {
           return Response.json({ ok: false }, { status: 403, headers: { "Cache-Control": "no-store" } });
         }
@@ -553,6 +572,7 @@ export default {
     headers.set("Strict-Transport-Security","max-age=31536000");
     if (headers.get("Content-Type")?.includes("text/html")) {
       headers.set("X-Frame-Options","DENY");
+      headers.set("Cross-Origin-Opener-Policy","same-origin-allow-popups");
       headers.set("Permissions-Policy","camera=(), geolocation=(), payment=(), microphone=(self)");
       const workspace = /\/(workspace[^/]*|wsx|tools)(\/|$)/.test(url.pathname);
       const extras = workspace ? " https://cdn.jsdelivr.net https://cdnjs.cloudflare.com 'wasm-unsafe-eval'" : "";

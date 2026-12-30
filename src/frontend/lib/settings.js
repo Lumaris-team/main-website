@@ -6,12 +6,12 @@ const STORAGE_KEY = "dashboard_settings:" + (window.__ACCOUNT_BASE_PATH__ || "lo
 const DEFAULT_SETTINGS = {
   themeMode: "dark",
   backgroundType: "gradient",
-  gradientStyle: "radial",
+  gradientStyle: "diffuse",
   gradientOrientation: "135deg",
-  color1: "#070913",
-  color2: "#17143A",
-  color3: "#13213E",
-  solidColor: "#070913",
+  color1: "#04070F",
+  color2: "#0B2540",
+  color3: "#1B4E8C",
+  solidColor: "#04070F",
   fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
   fontWeight: "500",
   fontSize: 16,
@@ -33,7 +33,7 @@ export const APPEARANCE_PRESETS = [
     id: "lumaris",
     name: "Lumaris",
     description: "Bleu nuit et cyan signature",
-    settings: { themeMode: "dark", backgroundType: "gradient", gradientStyle: "linear", gradientOrientation: "135deg", color1: "#04070F", color2: "#0B2540", color3: "#1B4E8C", solidColor: "#050912", fontFamily: FONT_PRESETS.inter, fontWeight: "500", fontSize: 16 },
+    settings: { themeMode: "dark", backgroundType: "gradient", gradientStyle: "diffuse", gradientOrientation: "135deg", color1: "#04070F", color2: "#0B2540", color3: "#1B4E8C", solidColor: "#050912", fontFamily: FONT_PRESETS.inter, fontWeight: "500", fontSize: 16 },
   },
   {
     id: "nuit-polaire",
@@ -78,7 +78,7 @@ const ORIENTATIONS = [
   "315deg",
 ];
 
-const GRADIENT_STYLES = ["linear", "radial"];
+const GRADIENT_STYLES = ["linear", "radial", "diffuse"];
 const BACKGROUND_TYPES = ["gradient", "solid"];
 const THEME_MODES = ["dark", "light"];
 
@@ -137,6 +137,29 @@ export function defaultSettings() {
   return normalizeSettings(DEFAULT_SETTINGS);
 }
 
+function rgba(hex, alpha) {
+  const match = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(String(hex));
+  if (!match) return `rgba(27, 78, 140, ${alpha})`;
+  return `rgba(${parseInt(match[1], 16)}, ${parseInt(match[2], 16)}, ${parseInt(match[3], 16)}, ${alpha})`;
+}
+
+export function gradientBackground(settings = {}) {
+  const { gradientStyle, gradientOrientation, color1, color2, color3 } = settings;
+  if (gradientStyle === "diffuse") {
+    return [
+      `radial-gradient(ellipse 64% 48% at 13% 14%, ${rgba(color2, 0.34)} 0%, ${rgba(color2, 0.14)} 43%, transparent 78%)`,
+      `radial-gradient(ellipse 52% 62% at 86% 22%, ${rgba(color3, 0.32)} 0%, ${rgba(color3, 0.13)} 42%, transparent 80%)`,
+      `radial-gradient(ellipse 60% 44% at 58% 94%, ${rgba(color2, 0.22)} 0%, ${rgba(color2, 0.10)} 46%, transparent 78%)`,
+      `radial-gradient(ellipse 44% 54% at 7% 78%, ${rgba(color3, 0.18)} 0%, ${rgba(color3, 0.08)} 44%, transparent 80%)`,
+      color1,
+    ].join(", ");
+  }
+  if (gradientStyle === "radial") {
+    return `radial-gradient(circle at center, ${color1} 0%, ${color2} 50%, ${color3} 100%)`;
+  }
+  return `linear-gradient(${gradientOrientation}, ${color1} 0%, ${color2} 50%, ${color3} 100%)`;
+}
+
 export function saveSettings(settings) {
   const normalized = normalizeSettings(settings);
   try {
@@ -153,12 +176,9 @@ export function applyThemeSettings(settings) {
   const body = document.body;
   const root = document.documentElement;
 
-  const background =
-    normalized.backgroundType === "solid"
-      ? normalized.solidColor
-      : normalized.gradientStyle === "radial"
-      ? `radial-gradient(circle at center, ${normalized.color1} 0%, ${normalized.color2} 50%, ${normalized.color3} 100%)`
-      : `linear-gradient(${normalized.gradientOrientation}, ${normalized.color1} 0%, ${normalized.color2} 50%, ${normalized.color3} 100%)`;
+  const background = normalized.backgroundType === "solid"
+    ? normalized.solidColor
+    : gradientBackground(normalized);
 
   // The root paints the canvas during overscroll. The viewport layer in
   // navigation.css keeps the gradient independent of the document length.

@@ -49,8 +49,13 @@
   height: 24px;
   stroke: rgba(255,255,255,0.92);
   fill: none;
-  opacity: 0.5;
-  filter: none;
+  opacity: 0.68;
+  transition: opacity 180ms ease;
+}
+:is(.ai-nav, .ws-nav, .websites-nav, .tools-nav, .files-nav, .settings-nav):hover svg { opacity: 1; }
+:is(.ai-nav, .ws-nav, .websites-nav, .tools-nav, .files-nav, .settings-nav):focus-visible {
+  outline: 2px solid #a3e0f0;
+  outline-offset: 2px;
 }
 
 .ai-nav.active svg,
@@ -61,7 +66,7 @@
 .files-nav[data-active="true"] svg,
 .settings-nav.active svg,
 .settings-nav[data-active="true"] svg {
-  stroke: #8cecff;
+  stroke: #a3e0f0;
   opacity: 1;
   filter: none;
 }
@@ -129,9 +134,7 @@
     padding: 6px;
     border: 1px solid transparent;
     border-radius: 18px;
-    background: rgba(8, 9, 18, 0.42);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    background: #111628;
   }
 
   /* Navigation buttons - smaller size */

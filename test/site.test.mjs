@@ -193,6 +193,19 @@ test('private session changes require same-origin requests, with no sliding expi
   assert.match(await notice.text(),/Confidentialité · RGPD/);
 });
 
+test('the account proxy accepts large bodies and drops internal headers',async t=>{
+  let forwarded;
+  t.mock.method(globalThis,'fetch',async req=>{forwarded=req;return Response.json({resp:{}});});
+  const send = path => site.fetch(new Request('https://lumaris.test'+path,{
+    method:'POST',body:'x'.repeat(9000),headers:{origin:'https://lumaris.test','content-length':'9000',
+      cookie:'lumaris_session=secret','x-lumaris-client-ip':'192.0.2.1'}
+  }),{});
+  assert.equal((await send('/account/demo/api/files/upload')).status,200);
+  assert.equal(forwarded.headers.get('cookie'),null);
+  assert.equal(forwarded.headers.get('x-lumaris-client-ip'),null);
+  assert.equal((await send('/auth/remember')).status,413);
+});
+
 test('both calculators can run under the account content policy',async()=>{
   const {calculate} = await import('../src/frontend/lib/calculator.js');
   assert.equal(calculate('2(3+4)−3²'.replace('²','^2')),5);
@@ -207,7 +220,8 @@ test('the public privacy contact is optional plain text, isolated from the HTML'
   const html = await response.text();
   assert.match(html, /id="privacy-contact">Équipe &lt;exemple&gt; &amp; \$&amp;<\/p>/);
   assert.match(response.headers.get('cache-control'), /no-store/);
-  assert.match(html,/adresse e-mail et votre identifiant/);
+  assert.match(html,/Adresse e-mail/);
+  assert.match(html,/Identifiant de compte/);
 });
 
 test('apple-app-site-association enables universal links for LumaQuiz',async()=>{

@@ -8,9 +8,11 @@ export function showLoadingOverlay() {
   
   overlay = document.createElement('div');
   overlay.id = 'loading-overlay';
+  overlay.setAttribute('role', 'status');
+  overlay.setAttribute('aria-label', 'Chargement');
   overlay.innerHTML = `
     <div class="loading-content">
-      <img src="https://shared-assets.lumaris.fr.eu.org/logo/logo.png" alt="Lumaris" class="loading-logo">
+      <img src="https://shared-assets.lumaris.fr.eu.org/logo/logo.png" alt="" class="loading-logo">
       <div class="loading-spinner"></div>
     </div>
   `;
@@ -23,9 +25,7 @@ export function showLoadingOverlay() {
       left: 0;
       width: 100%;
       height: 100%;
-      background: rgba(8, 9, 18, 0.7);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
+      background: #070913;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -47,24 +47,33 @@ export function showLoadingOverlay() {
       gap: 24px;
     }
     .loading-logo {
-      width: 80px;
-      height: 80px;
-      animation: pulse 2s ease-in-out infinite;
-    }
-    @keyframes pulse {
-      0%, 100% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(1.1); opacity: 0.8; }
+      width: 56px;
+      height: 56px;
+      object-fit: contain;
     }
     .loading-spinner {
-      width: 40px;
-      height: 40px;
-      border: 3px solid rgba(255, 255, 255, 0.1);
-      border-top-color: #fff;
-      border-radius: 50%;
-      animation: spin 1s linear infinite;
+      position: relative;
+      width: 96px;
+      height: 3px;
+      overflow: hidden;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.12);
     }
-    @keyframes spin {
-      to { transform: rotate(360deg); }
+    .loading-spinner::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 40%;
+      border-radius: inherit;
+      background: #a3e0f0;
+      animation: lumaris-loading 1.1s cubic-bezier(.6, 0, .4, 1) infinite;
+    }
+    @keyframes lumaris-loading {
+      from { transform: translateX(-100%); }
+      to { transform: translateX(250%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .loading-spinner::after { width: 100%; animation: none; }
     }
   `;
   

@@ -1,4 +1,4 @@
-import { loadSettings, saveSettings, applyThemeSettings, saveRemoteSettings, saveRawRemoteSettings, fetchRemoteSettings, fetchRemoteSettingMeta, fetchDefaultSettings, backendSettingsToFrontend, APPEARANCE_PRESETS } from "/lib/settings.js";
+import { loadSettings, saveSettings, applyThemeSettings, saveRemoteSettings, saveRawRemoteSettings, fetchRemoteSettings, fetchRemoteSettingMeta, fetchDefaultSettings, backendSettingsToFrontend, APPEARANCE_PRESETS, gradientBackground } from "/lib/settings.js";
 import { loadIcons } from "/lib/icons.js";
 import { authedFetch, refreshSession, getSessionInfo, logout } from "/lib/auth.js";
 import { initColorPickers } from "./color-picker.js";
@@ -23,6 +23,7 @@ const fields = {
   gradientOrientation: $("#gradientOrientation"),
   gradientLinearBtn: $("#gradientLinear"),
   gradientRadialBtn: $("#gradientRadial"),
+  gradientDiffuseBtn: $("#gradientDiffuse"),
   color1: $("#color1"),
   color2: $("#color2"),
   color3: $("#color3"),
@@ -73,20 +74,17 @@ function syncSolidFieldVisibility() {
 
 function syncGradientStyleVisibility() {
   if (!fields.gradientStyle || !fields.gradientOrientation) return;
-  const isRadial = fields.gradientStyle.value === "radial";
+  const isDirectional = fields.gradientStyle.value === "linear";
   const hiddenBySolid = fields.backgroundType && fields.backgroundType.value === "solid";
-  setRow("orientation", isRadial || hiddenBySolid);
+  setRow("orientation", !isDirectional || hiddenBySolid);
 }
 
 function renderPreview(settings) {
   const card = fields.settingsPreview?.querySelector(".preview-card");
   if (!card) return;
-  card.style.background =
-    settings.backgroundType === "solid"
-      ? settings.solidColor
-      : settings.gradientStyle === "radial"
-      ? `radial-gradient(circle at center, ${settings.color1} 0%, ${settings.color2} 50%, ${settings.color3} 100%)`
-      : `linear-gradient(${settings.gradientOrientation}, ${settings.color1} 0%, ${settings.color2} 50%, ${settings.color3} 100%)`;
+  card.style.background = settings.backgroundType === "solid"
+    ? settings.solidColor
+    : gradientBackground(settings);
   card.style.color = settings.backgroundType === "solid" ? "#f7fbff" : "#ffffff";
   card.style.fontFamily = settings.fontFamily;
   card.style.fontWeight = settings.fontWeight;
@@ -161,10 +159,7 @@ function handleFieldChange() {
 
 function appearanceBackground(settings) {
   if (settings.backgroundType === "solid") return settings.solidColor;
-  if (settings.gradientStyle === "radial") {
-    return `radial-gradient(circle at 30% 25%, ${settings.color1}, ${settings.color2} 55%, ${settings.color3})`;
-  }
-  return `linear-gradient(${settings.gradientOrientation}, ${settings.color1}, ${settings.color2} 52%, ${settings.color3})`;
+  return gradientBackground(settings);
 }
 
 function settingsMatchPreset(settings, preset) {
@@ -358,10 +353,14 @@ function updateBgToggleButtons() {
 
 function updateGradientToggleButtons() {
   const val = fields.gradientStyle.value;
-  fields.gradientLinearBtn.classList.toggle("active", val === "linear");
-  fields.gradientRadialBtn.classList.toggle("active", val === "radial");
-  fields.gradientLinearBtn.setAttribute("aria-pressed", String(val === "linear"));
-  fields.gradientRadialBtn.setAttribute("aria-pressed", String(val === "radial"));
+  for (const [button, value] of [
+    [fields.gradientLinearBtn, "linear"],
+    [fields.gradientRadialBtn, "radial"],
+    [fields.gradientDiffuseBtn, "diffuse"],
+  ]) {
+    button?.classList.toggle("active", val === value);
+    button?.setAttribute("aria-pressed", String(val === value));
+  }
 }
 
 function updateOrientationButtons() {
@@ -471,6 +470,10 @@ function wireThemeEvents() {
   });
   fields.gradientRadialBtn?.addEventListener("click", () => {
     fields.gradientStyle.value = "radial";
+    updateGradientToggleButtons(); syncGradientStyleVisibility(); handleFieldChange();
+  });
+  fields.gradientDiffuseBtn?.addEventListener("click", () => {
+    fields.gradientStyle.value = "diffuse";
     updateGradientToggleButtons(); syncGradientStyleVisibility(); handleFieldChange();
   });
   fields.orientationButtons.forEach((btn) => {

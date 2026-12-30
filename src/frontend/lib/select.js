@@ -17,10 +17,11 @@ const CSS = `
   color: var(--text, #eef0f8); font: inherit; font-size: .85rem;
   transition: border-color .15s ease, box-shadow .15s ease;
 }
-.lum-select-trigger:hover { border-color: rgba(140,236,255,.4); }
+.lum-select-trigger:hover { border-color: rgba(163,224,240,.4); }
+.lum-select-trigger:focus-visible { outline: 2px solid var(--accent, #a3e0f0); outline-offset: 2px; }
 .lum-select.is-open .lum-select-trigger {
-  border-color: rgba(140,236,255,.5);
-  box-shadow: 0 0 0 3px rgba(140,236,255,.12);
+  border-color: rgba(163,224,240,.5);
+  box-shadow: 0 0 0 3px rgba(163,224,240,.12);
 }
 .lum-select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lum-select-caret { flex: none; color: var(--muted, rgba(255,255,255,.55)); transition: transform .18s ease; }
@@ -29,24 +30,25 @@ const CSS = `
   position: absolute; top: calc(100% + 5px); left: 0; right: auto; z-index: 4000;
   width: max-content; min-width: max(100%, 180px); max-width: min(420px, calc(100vw - 24px));
   display: none; flex-direction: column; gap: 2px; padding: 5px;
-  border-radius: 10px; max-height: 230px; overflow-y: auto;
+  border-radius: 13px; max-height: 230px; overflow-y: auto; overscroll-behavior: contain;
   border: 1px solid var(--line, rgba(255,255,255,.14));
-  background: rgba(14, 16, 30, .6); backdrop-filter: blur(18px) saturate(1.5);
-  box-shadow: 0 16px 40px rgba(0,0,0,.5);
-  scrollbar-width: thin; scrollbar-color: rgba(140,236,255,.3) transparent;
+  background: #1a2036;
+  box-shadow: 0 16px 40px rgba(0,0,0,.4);
+  scrollbar-width: thin; scrollbar-color: rgba(163,224,240,.3) transparent;
 }
 .lum-select.is-open .lum-select-options { display: flex; }
 .lum-select.is-align-right .lum-select-options { left: auto; right: 0; }
 /* Flip upward when there isn't room below (modals scroll, lists clip). */
 .lum-select.is-up .lum-select-options { top: auto; bottom: calc(100% + 5px); }
 .lum-select-option {
-  display: block; width: 100%; padding: 6px 9px; border: 0; border-radius: 7px;
-  background: transparent; color: var(--text, #eef0f8); font: inherit; font-size: .85rem;
+  display: block; flex: none; width: 100%; min-height: 36px; padding: 7px 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--text, #eef0f8); font: inherit; font-size: .9rem;
   text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   cursor: pointer; transition: background .12s ease;
 }
-.lum-select-option:hover { background: rgba(140,236,255,.1); }
-.lum-select-option.is-selected { background: rgba(140,236,255,.15); color: var(--accent, #8cecff); }
+.lum-select-option:hover, .lum-select-option:focus-visible { outline: none; background: rgba(255,255,255,.08); }
+.lum-select-option:focus-visible { box-shadow: inset 0 0 0 2px var(--accent, #a3e0f0); }
+.lum-select-option.is-selected { background: rgba(163,224,240,.14); color: var(--accent, #a3e0f0); }
 .lum-select-option.is-selected::after { content: ""; float: right; width: .8rem; height: .8rem; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat; }
 .lum-select-option[disabled] { opacity: .4; cursor: default; }
 `;
@@ -109,6 +111,7 @@ export function enhanceSelect(select) {
         }
         syncLabel();
         closeAll();
+        trigger.focus({ preventScroll: true });
       });
     });
   };
@@ -117,15 +120,58 @@ export function enhanceSelect(select) {
     const opt = select.selectedOptions?.[0];
     valueEl.textContent = opt ? opt.textContent.trim() : "";
     valueEl.title = valueEl.textContent;
-    listEl.querySelectorAll(".lum-select-option").forEach((o) =>
-      o.classList.toggle("is-selected", o.dataset.value === select.value)
-    );
+    listEl.querySelectorAll(".lum-select-option").forEach((o) => {
+      const selected = o.dataset.value === select.value;
+      o.classList.toggle("is-selected", selected);
+      o.setAttribute("aria-selected", String(selected));
+    });
   };
 
+  // The native element is hidden: carry its accessible name to the button.
+  const fieldLabel = select.closest("label");
+  const name = select.getAttribute("aria-label") || select.title;
+  const nameTrigger = () => {
+    const label = name || fieldLabel?.querySelector(":scope > span")?.textContent.trim();
+    if (label) trigger.setAttribute("aria-label", `${label} : ${valueEl.textContent}`);
+  };
+
+  // Same keys as a native list: arrows, Home, End, and typing a first letter.
+  wrap.addEventListener("keydown", (e) => {
+    const open = wrap.classList.contains("is-open");
+    if (!open) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); trigger.click(); }
+      else return;
+    }
+    const options = [...listEl.querySelectorAll(".lum-select-option")];
+    if (!options.length) return;
+    const at = options.indexOf(document.activeElement);
+    let next = -1;
+    if (!open) next = Math.max(0, options.findIndex((o) => o.classList.contains("is-selected")));
+    else if (e.key === "ArrowDown") next = Math.min(options.length - 1, at + 1);
+    else if (e.key === "ArrowUp") next = Math.max(0, at - 1);
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = options.length - 1;
+    else if (e.key === "Tab") { closeAll(); return; }
+    else if (e.key === "Escape") {
+      // Close the list only, not the dialog behind it.
+      e.stopPropagation();
+      closeAll();
+      trigger.focus({ preventScroll: true });
+      return;
+    } else if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const letter = e.key.toLowerCase();
+      const order = [...options.slice(at + 1), ...options.slice(0, at + 1)];
+      next = options.indexOf(order.find((o) => o.textContent.trim().toLowerCase().startsWith(letter)));
+    }
+    if (next < 0) return;
+    e.preventDefault();
+    options[next].focus();
+  });
+
   // Options injected or toggled after enhancement → refresh the list.
-  new MutationObserver(() => { buildOptions(); syncLabel(); })
+  new MutationObserver(() => { buildOptions(); syncLabel(); nameTrigger(); })
     .observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "disabled"] });
-  select.addEventListener("change", syncLabel);
+  select.addEventListener("change", () => { syncLabel(); nameTrigger(); });
 
   // Fields wrap the select in a <label> — clicking the label text should open
   // the dropdown like it would focus the native select.
@@ -159,6 +205,7 @@ export function enhanceSelect(select) {
 
   buildOptions();
   syncLabel();
+  nameTrigger();
 }
 
 export function enhanceSelects(root = document) {

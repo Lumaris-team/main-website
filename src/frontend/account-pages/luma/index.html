@@ -19,7 +19,7 @@
   <site-navbar site="client-worker" current="luma"></site-navbar>
   <main class="luma-page" id="luma-app">
     <header class="luma-heading">
-      <div><span class="luma-eyebrow">ASSISTANTE VOCALE · LUMARIS</span><h1>Luma</h1><p>Une conversation, tous tes espaces.</p></div>
+      <div><span class="luma-eyebrow">Assistante vocale</span><h1>Luma</h1><p>Une conversation, tous tes espaces.</p></div>
       <div class="luma-heading-actions">
         <button type="button" class="luma-quiet icon-only luma-state-button" id="lock-toggle" aria-pressed="false" aria-label="Activer l’écoute seule" title="Écoute seule">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="5" y="10" width="14" height="11" rx="2.5" stroke="currentColor" stroke-width="1.7"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
@@ -44,7 +44,7 @@
       <div class="luma-orbit" id="luma-orbit" role="button" tabindex="0" aria-label="Galaxie animée de Luma">
         <canvas id="luma-galaxy" aria-hidden="true"></canvas>
       </div>
-      <div class="luma-phase" id="luma-phase" role="status" aria-live="polite">PRÊTE QUAND TU VEUX</div>
+      <div class="luma-phase" id="luma-phase" role="status" aria-live="polite">Prête quand tu veux</div>
       <div class="luma-listen-preview" id="luma-listen-preview" hidden></div>
       <div class="luma-reply" id="luma-reply">Qu’est-ce que tu veux retrouver ou faire dans Lumaris ?</div>
       <div class="luma-events" id="luma-events" aria-live="polite"></div>
@@ -66,12 +66,12 @@
       <p class="luma-privacy">Le cadenas active l’écoute seule. Le bouton son coupe la voix de Luma. Le micro s’arrête pendant toute réponse; Lumaris ne conserve pas l’audio brut. <a href="/security#donnees">Confidentialité</a>. Toute modification demande une vérification et ton accord.</p>
     </section>
     <section class="luma-pending" id="luma-pending" hidden aria-live="polite">
-      <div class="pending-icon">✓</div><div><span class="luma-eyebrow">VALIDATION NÉCESSAIRE</span><strong id="pending-summary"></strong><small>Une seconde IA a contrôlé cette demande.</small><dl class="pending-diff" id="pending-diff"></dl></div>
+      <div class="pending-icon">✓</div><div><span class="luma-eyebrow">Validation nécessaire</span><strong id="pending-summary"></strong><small>Une seconde IA a contrôlé cette demande.</small><dl class="pending-diff" id="pending-diff"></dl></div>
       <button id="pending-cancel" type="button">Annuler</button><button id="pending-confirm" type="button">Confirmer</button>
     </section>
     <dialog class="luma-settings" id="luma-settings" aria-labelledby="settings-title">
       <form method="dialog"><button class="dialog-close" aria-label="Fermer">×</button></form>
-      <span class="luma-eyebrow">PERSONNALISATION</span><h2 id="settings-title">La galaxie de Luma</h2>
+      <span class="luma-eyebrow">Personnalisation</span><h2 id="settings-title">La galaxie de Luma</h2>
       <p>Choisis un ruban de couleurs. Le réglage se synchronise avec l’app iPhone.</p>
       <div class="palette-grid" id="palette-grid" role="group" aria-label="Couleurs de la galaxie"></div>
       <div class="luma-setting-field">
@@ -97,7 +97,7 @@
     </dialog>
     <dialog class="luma-settings luma-conversations-dialog" id="luma-conversations" aria-labelledby="conversations-title">
       <form method="dialog"><button class="dialog-close" aria-label="Fermer">×</button></form>
-      <span class="luma-eyebrow">GATEWAY · LUMA</span><h2 id="conversations-title">Discussions précédentes</h2>
+      <span class="luma-eyebrow">Historique</span><h2 id="conversations-title">Discussions précédentes</h2>
       <p>Les dix dernières conversations de Luma sont conservées dans le même historique Gateway que les autres chats.</p>
       <button type="button" class="luma-dialog-action" id="new-conversation">＋ Nouvelle discussion</button>
       <div class="luma-conversation-list" id="luma-conversation-list" aria-live="polite"></div>

@@ -23,7 +23,7 @@
     </style>
     <script type="module" blocking="render" src="/account-pages/init-auth.js"></script>
     <script type="module" src="/lib/settings.js"></script>
-    <link rel="stylesheet" href="/pages/workspace/style.css?v=20261228a">
+    <link rel="stylesheet" href="/pages/workspace/style.css?v=20261230b">
     <script type="module" blocking="render" src="/navbar.js"></script>
     <script type="module" src="/pages/workspace/icons.js"></script>
   </head>
@@ -101,7 +101,7 @@
         <div class="ws-nav-group ws-nav-right">
           <div class="ws-search">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <input type="text" id="searchInput" placeholder="Rechercher…" autocomplete="off" spellcheck="false">
+            <input type="text" id="searchInput" aria-label="Rechercher" placeholder="Rechercher…" autocomplete="off" spellcheck="false">
           </div>
           <div class="ws-new-group" id="newGroup">
             <button class="ws-btn ws-btn-primary" type="button" id="newBtn" title="Ouvrir le formulaire de création">+ Nouveau</button>
@@ -132,10 +132,10 @@
               <span class="ws-detail-badges" id="dBadges"></span>
             </div>
             <div class="ws-detail-actions">
-              <button class="ws-icon-btn" type="button" id="dExpand" title="Ouvrir l'éditeur plein écran"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+              <button class="ws-icon-btn" type="button" id="dExpand" aria-label="Ouvrir l'éditeur plein écran" title="Ouvrir l'éditeur plein écran"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
               <button class="ws-icon-btn" type="button" id="dToggleDone" title="Marquer comme fait"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
-              <button class="ws-icon-btn" type="button" id="dEdit" title="Modifier tous les champs"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
-              <button class="ws-icon-btn" type="button" id="dClose" title="Fermer"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+              <button class="ws-icon-btn" type="button" id="dEdit" aria-label="Modifier tous les champs" title="Modifier tous les champs"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
+              <button class="ws-icon-btn" type="button" id="dClose" aria-label="Fermer" title="Fermer"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
             </div>
           </div>
 
@@ -151,7 +151,7 @@
     <!-- ===== Creation / edit modal ===== -->
     <div class="ws-modal-root" id="modalRoot" hidden></div>
 
-    <div class="ws-toast" id="toast" hidden></div>
+    <div class="ws-toast" id="toast" role="status" hidden></div>
 
     <script type="module" src="/pages/workspace/script.js?v=20261228a"></script>
   </body>

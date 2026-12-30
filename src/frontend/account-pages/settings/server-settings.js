@@ -82,7 +82,7 @@ function findActionError(value, depth = 0) {
 // Résumé affiché sur la carte une fois l'action confirmée par le serveur.
 function actionSummary(action, report) {
   if (action !== "database") return "Mise à jour terminée";
-  const changes = ["databases_created", "tables_created", "tables_renamed", "tables_replaced", "columns_added", "indexes_created", "rows_inserted"]
+  const changes = ["databases_created", "tables_created", "tables_renamed", "tables_replaced", "columns_added", "indexes_created", "rows_inserted", "rows_updated"]
     .reduce((count, key) => count + (Array.isArray(report?.[key]) ? report[key].length : 0), 0);
   return changes ? `Bases mises à jour · ${changes} changement(s)` : "Bases à jour · rien à modifier";
 }
@@ -187,7 +187,7 @@ function workerStatus(report, names) {
 
 function storageIssueCount(storage) {
   if (!storage || typeof storage !== "object") return null;
-  return ["missing_databases", "missing_tables", "missing_columns", "extra_columns", "missing_indexes", "mismatched_indexes", "errors"]
+  return ["missing_databases", "missing_tables", "missing_columns", "extra_columns", "missing_indexes", "mismatched_indexes", "missing_rows", "mismatched_rows", "errors"]
     .reduce((count, key) => count + (Array.isArray(storage[key]) ? storage[key].length : 0), 0);
 }
 
