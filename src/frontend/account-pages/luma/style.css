@@ -98,7 +98,7 @@ body {
 .luma-reply.is-visible { opacity: 1; visibility: visible; filter: blur(0); transform: translateY(0) scale(1); transition-delay: 0s; }
 .luma-reply.is-fading { opacity: 0; visibility: visible; filter: blur(9px); transform: translateY(-4px) scale(.985); transition-delay: 0s; }
 .luma-events { z-index: 2; min-height: 22px; margin-top: 8px; color: #b9c4de; font-size: .86rem; }
-.luma-conversation { max-height: min(28vh, 240px); overflow: auto; scrollbar-width: thin; }
+.luma-conversation { min-height: 0; }
 .luma-messages { display: flex; flex-direction: column; gap: 10px; padding: 2px 6px; }
 .luma-message {
   width: fit-content; max-width: min(82%, 720px); padding: 11px 15px; border: 1px solid var(--luma-line);
@@ -163,7 +163,7 @@ body {
   text-align: left; cursor: pointer; font: inherit; margin: 8px 0 12px;
 }
 .luma-dialog-action:hover { background: rgba(163, 224, 240, .2); }
-.luma-conversation-list { display: grid; gap: 8px; max-height: min(52vh, 480px); overflow: auto; padding-right: 2px; }
+.luma-conversation-list { display: grid; gap: 8px; padding-right: 2px; }
 .luma-conversation-item {
   display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; width: 100%; text-align: left;
   border: 1px solid #ffffff16; border-radius: 14px; padding: 11px 13px; background: #ffffff08;
@@ -216,7 +216,6 @@ body {
   .luma-heading-actions #mode-label { font-size: .72rem; }
   .luma-stage { border-radius: 26px; }
   .luma-orbit { width: 78vw; height: 52vw; min-width: 200px; min-height: 150px; }
-  .luma-conversation { max-height: 24vh; }
   .luma-message { max-width: 92%; }
   .palette-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .luma-page[data-mode="voice"] { padding-top: 78px; padding-bottom: 10px; gap: 4px; }

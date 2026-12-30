@@ -35,6 +35,8 @@ const state = {
   titleModels: [],
   titleCustomized: false,
   titleStatus: {},
+  expanded: new Set(),
+  titleExpanded: false,
 };
 
 let root = null;
@@ -245,33 +247,30 @@ function buildCard(ctx) {
   const plan = planOf(ctx.key);
   const custom = state.customized.has(ctx.key);
 
-  const card = el("article", "settings-panel bento-block aip-card");
+  const card = el("details", "settings-panel bento-block aip-card");
   card.dataset.ctx = ctx.key;
+  card.open = state.expanded.has(ctx.key);
+  card.addEventListener("toggle", () => {
+    if (card.open) state.expanded.add(ctx.key);
+    else state.expanded.delete(ctx.key);
+  });
 
-  const head = el("header", "aip-card-head");
+  const summary = el("summary", "aip-card-summary");
+  const head = el("div", "aip-card-head");
   head.append(
     el("h4", "aip-card-title", ctx.label),
     el("span", `aip-badge${custom ? " is-custom" : ""}`, custom ? "Personnalisé" : "Par défaut"),
-    el("p", "aip-card-hint", ctx.hint),
   );
+  const enabledCount = plan.filter((entry) => entry.enabled !== false).length;
+  const preview = plan[0] ? `Priorité : ${label(plan[0].provider)} · ${enabledCount}/${plan.length} active(s)` : "Aucune priorité configurée";
+  summary.append(head, el("span", "aip-summary-preview", preview), el("span", "aip-disclosure", "⌄"));
 
   const list = el("ol", "aip-list");
   list.setAttribute("aria-label", `Ordre des fournisseurs — ${ctx.label}`);
   plan.forEach((entry, i) => list.append(buildRow(entry, i, plan, busy)));
   if (!plan.length) list.append(el("li", "aip-empty", "Ajoutez un fournisseur disponible ou configurez une clé API."));
 
-  const add = el("div", "aip-add");
-  for (const p of PROVIDERS) {
-    const available = modelsOf(p).filter((model) => !plan.some((entry) => entry.provider === p && entry.model === model.id));
-    if (!available.length) continue;
-    const btn = el("button", "button secondary aip-add-btn", `+ ${label(p)} · ${available[0].label || available[0].id}`);
-    btn.type = "button";
-    btn.dataset.action = "add";
-    btn.dataset.provider = p;
-    btn.dataset.model = available[0].id;
-    btn.disabled = busy || plan.length >= MAX_PLAN_ENTRIES;
-    add.append(btn);
-  }
+  const add = buildAddPicker(ctx.key);
 
   const foot = el("div", "aip-foot");
   const save = el("button", "button primary", busy ? "Enregistrement…" : "Enregistrer");
@@ -287,14 +286,77 @@ function buildCard(ctx) {
   status.setAttribute("role", "status");
   foot.append(save, reset, status);
 
-  card.append(head, list, add, foot);
+  const body = el("div", "aip-card-body");
+  body.append(el("p", "aip-card-hint", ctx.hint), list, add, foot);
+  card.append(summary, body);
   return card;
+}
+
+function modelsAvailableFor(provider, plan) {
+  return modelsOf(provider).filter((model) => !plan.some((entry) => entry.provider === provider && entry.model === model.id));
+}
+
+function updateAddPicker(card, ctxKey) {
+  if (!card) return;
+  const plan = planOf(ctxKey);
+  const providerSelect = card.querySelector("[data-add-provider]");
+  const modelSelect = card.querySelector("[data-add-model]");
+  const button = card.querySelector('[data-action="add"]');
+  const note = card.querySelector(".aip-add-note");
+  if (!providerSelect || !modelSelect || !button || !note) return;
+
+  const previousProvider = providerSelect.value;
+  const eligible = PROVIDERS.map((provider) => ({ provider, models: modelsAvailableFor(provider, plan) }))
+    .filter((entry) => entry.models.length);
+  providerSelect.replaceChildren(...eligible.map((entry) => new Option(`${label(entry.provider)} · ${entry.models.length} disponible(s)`, entry.provider)));
+  const provider = eligible.some((entry) => entry.provider === previousProvider) ? previousProvider : eligible[0]?.provider || "";
+  providerSelect.value = provider;
+  const models = eligible.find((entry) => entry.provider === provider)?.models || [];
+  modelSelect.replaceChildren(...models.map((model) => new Option(model.label || model.id, model.id)));
+  modelSelect.value = models[0]?.id || "";
+
+  const atLimit = plan.length >= MAX_PLAN_ENTRIES;
+  providerSelect.disabled = state.busy.has(ctxKey) || atLimit || !eligible.length;
+  modelSelect.disabled = state.busy.has(ctxKey) || atLimit || !models.length;
+  button.dataset.provider = provider;
+  button.dataset.model = modelSelect.value;
+  button.disabled = state.busy.has(ctxKey) || atLimit || !provider || !modelSelect.value;
+
+  const catalogueErrors = PROVIDERS.filter((key) => state.errors[key]).map((key) => `${label(key)} : ${state.errors[key]}`);
+  if (atLimit) note.textContent = `Limite atteinte : ${MAX_PLAN_ENTRIES} modèles dans cette priorité.`;
+  else if (eligible.length) {
+    const count = eligible.reduce((total, entry) => total + entry.models.length, 0);
+    note.textContent = catalogueErrors.length ? `${count} autre(s) modèle(s) disponible(s). Catalogue à vérifier : ${catalogueErrors.slice(0, 2).join(" · ")}` : `${count} autre(s) modèle(s) disponible(s).`;
+  } else if (catalogueErrors.length) note.textContent = `Aucun autre modèle chargé. ${catalogueErrors.slice(0, 3).join(" · ")}`;
+  else if (PROVIDERS.every((key) => !modelsOf(key).length)) note.textContent = "Aucun modèle n’a été renvoyé par les catalogues configurés.";
+  else note.textContent = "Tous les modèles disponibles sont déjà dans cette priorité.";
+}
+
+function buildAddPicker(ctxKey) {
+  const add = el("div", "aip-add-picker");
+  const provider = el("select", "field-input");
+  provider.dataset.addProvider = "";
+  provider.setAttribute("aria-label", `Fournisseur à ajouter — ${CONTEXTS.find((item) => item.key === ctxKey)?.label || ctxKey}`);
+  const model = el("select", "field-input");
+  model.dataset.addModel = "";
+  model.setAttribute("aria-label", "Modèle à ajouter");
+  const button = el("button", "button secondary aip-add-btn", "+ Ajouter un modèle");
+  button.type = "button";
+  button.dataset.action = "add";
+  const note = el("span", "aip-add-note");
+  add.append(provider, model, button, note);
+  updateAddPicker(add, ctxKey);
+  return add;
 }
 
 function renderCard(ctxKey) {
   const ctx = CONTEXTS.find((c) => c.key === ctxKey);
   const current = root?.querySelector(`[data-ctx="${ctxKey}"]`);
   if (!ctx || !current) return;
+  if (current instanceof HTMLDetailsElement) {
+    if (current.open) state.expanded.add(ctxKey);
+    else state.expanded.delete(ctxKey);
+  }
   const next = buildCard(ctx);
   current.replaceWith(next);
   return next;
@@ -367,22 +429,25 @@ function renderTitleCard() {
   const busy = state.busy.has(TITLE_KEY);
   const custom = state.titleCustomized;
 
-  const card = el("article", "settings-panel bento-block aip-card");
+  const card = el("details", "settings-panel bento-block aip-card aip-title-card");
   card.dataset.tcard = "";
+  card.open = state.titleExpanded;
+  card.addEventListener("toggle", () => { state.titleExpanded = card.open; });
 
-  const head = el("header", "aip-card-head");
+  const summary = el("summary", "aip-card-summary");
+  const head = el("div", "aip-card-head");
   head.append(
     el("h4", "aip-card-title", "Titres de conversations"),
     el("span", `aip-badge${custom ? " is-custom" : ""}`, custom ? "Personnalisé" : "Par défaut"),
-    el("p", "aip-card-hint", "Ordre des modèles Workers AI essayés pour générer le titre d'une nouvelle conversation — le premier qui répond valide gagne. Laisser vide utilise llama-3.2-3b."),
   );
+  summary.append(head, el("span", "aip-summary-preview", `${state.titleModels.length} modèle(s) de titrage`), el("span", "aip-disclosure", "⌄"));
 
   const list = el("ol", "aip-list");
   list.setAttribute("aria-label", "Priorité des modèles pour les titres");
   state.titleModels.forEach((id, i) => list.append(buildTitleRow(id, i, busy)));
   if (!state.titleModels.length) list.append(el("li", "aip-empty", "Aucun modèle — le modèle par défaut sera utilisé."));
 
-  const add = el("div", "aip-add");
+  const add = el("div", "aip-add-picker aip-title-add");
   const unused = modelsOf("workers").filter((m) => !state.titleModels.includes(m.id));
   if (unused.length) {
     const pick = el("select", "field-input");
@@ -393,10 +458,14 @@ function renderTitleCard() {
     const btn = el("button", "button secondary aip-add-btn", "+ Ajouter");
     btn.type = "button";
     btn.dataset.action = "tadd";
-    btn.disabled = busy;
+    btn.disabled = busy || !unused.length;
     btn.dataset.model = unused[0].id;
     add.append(pick, btn);
-    pick.addEventListener("change", () => { btn.dataset.model = pick.value; });
+  } else {
+    const note = modelsOf("workers").length
+      ? "Tous les modèles Workers AI disponibles sont déjà dans cette priorité."
+      : state.errors.workers || "Le catalogue Workers AI est vide ou indisponible. Vérifiez les réglages du fournisseur IA.";
+    add.append(el("span", "aip-add-note", note));
   }
 
   const foot = el("div", "aip-foot");
@@ -413,13 +482,16 @@ function renderTitleCard() {
   status.setAttribute("role", "status");
   foot.append(save, reset, status);
 
-  card.append(head, list, add, foot);
+  const body = el("div", "aip-card-body");
+  body.append(el("p", "aip-card-hint", "Ordre des modèles Workers AI essayés pour générer le titre d'une nouvelle conversation — le premier qui répond valide gagne. Laisser vide utilise llama-3.2-3b."), list, add, foot);
+  card.append(summary, body);
   return card;
 }
 
 function renderTitleCardInPlace() {
   const current = root?.querySelector("[data-tcard]");
   if (!current) return;
+  state.titleExpanded = current.open;
   current.replaceWith(renderTitleCard());
 }
 
@@ -569,7 +641,7 @@ function onTitleClick(btn) {
       break;
     }
     case "tadd": {
-      const id = btn.dataset.model;
+      const id = btn.closest("[data-tcard]")?.querySelector('[data-tfield="add-model"]')?.value || btn.dataset.model;
       if (id && !state.titleModels.includes(id)) {
         state.titleModels.push(id);
         setTitleStatus("");
@@ -633,11 +705,31 @@ function onClick(event) {
 function onChange(event) {
   const input = event.target;
   // Carte « Titres de conversations » : select de modèle dans une ligne.
+  if (input.dataset.tfield === "add-model") {
+    const button = input.closest("[data-tcard]")?.querySelector('[data-action="tadd"]');
+    if (button) button.dataset.model = input.value;
+    return;
+  }
   if (input.dataset.tfield === "model") {
     const i = Number(input.closest("[data-tindex]")?.dataset.tindex);
     if (Number.isInteger(i) && i >= 0 && i < state.titleModels.length) {
       state.titleModels[i] = input.value;
       setTitleStatus("");
+    }
+    return;
+  }
+  if (input.hasAttribute("data-add-provider")) {
+    const card = input.closest("[data-ctx]");
+    updateAddPicker(card, card?.dataset.ctx);
+    return;
+  }
+  if (input.hasAttribute("data-add-model")) {
+    const card = input.closest("[data-ctx]");
+    const ctxKey = card?.dataset.ctx;
+    const button = input.closest(".aip-add-picker")?.querySelector('[data-action="add"]');
+    if (button) {
+      button.dataset.model = input.value;
+      button.disabled = !input.value || !ctxKey || state.busy.has(ctxKey) || planOf(ctxKey).length >= MAX_PLAN_ENTRIES;
     }
     return;
   }
@@ -652,6 +744,7 @@ function onChange(event) {
     const { provider } = planOf(ctxKey)[index];
     showQuota(input.closest(".aip-row").querySelector(".model-quota"), provider,
       modelsOf(provider).find(m => m.id === input.value));
+    updateAddPicker(input.closest("[data-ctx]"), ctxKey);
   } else if (field === "disabled") {
     editEntry(ctxKey, index, (e) => { e.enabled = !input.checked; });
   } else {

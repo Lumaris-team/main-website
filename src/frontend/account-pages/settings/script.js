@@ -1098,6 +1098,9 @@ function wireSidebar() {
       });
     });
     if (updateHash) history.replaceState(null, "", `#${subpart || id}`);
+    if (updateHash && !subpart) {
+      requestAnimationFrame(() => section.scrollIntoView({ block: "start", behavior: "smooth" }));
+    }
   };
 
   links.forEach((link) => {
@@ -1135,7 +1138,6 @@ function wireSidebar() {
     link.addEventListener("click", (event) => {
       event.preventDefault();
       setActive(link.dataset.target);
-      section.scrollTop = 0;
     });
   });
 
@@ -1146,19 +1148,20 @@ function wireSidebar() {
     return [...parts].filter((part) => part.getBoundingClientRect().top <= threshold).at(-1)?.id || parts[0].id;
   }
 
-  sections.forEach((section) => {
-    section.addEventListener("scroll", () => {
-      const current = activeSectionPart(section);
-      const link = links.find((item) => item.dataset.target === section.id);
-      const menu = link?.parentElement?.querySelector(".settings-subnav");
-      menu?.querySelectorAll("[data-subtarget]").forEach((item) => {
-        const active = item.dataset.subtarget === current;
-        item.dataset.active = String(active);
-        if (active) item.setAttribute("aria-current", "location");
-        else item.removeAttribute("aria-current");
-      });
-    }, { passive: true });
-  });
+  const syncActiveSubpart = () => {
+    const section = sections.find((item) => !item.hidden);
+    if (!section) return;
+    const current = activeSectionPart(section);
+    const link = links.find((item) => item.dataset.target === section.id);
+    const menu = link?.parentElement?.querySelector(".settings-subnav");
+    menu?.querySelectorAll("[data-subtarget]").forEach((item) => {
+      const active = item.dataset.subtarget === current;
+      item.dataset.active = String(active);
+      if (active) item.setAttribute("aria-current", "location");
+      else item.removeAttribute("aria-current");
+    });
+  };
+  window.addEventListener("scroll", syncActiveSubpart, { passive: true });
 
   const hashTarget = decodeURIComponent(location.hash.slice(1));
   const hashPart = document.getElementById(hashTarget);

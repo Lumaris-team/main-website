@@ -32,8 +32,6 @@ body {
   position: sticky;
   top: calc(var(--navbar-height) + 14px);
   width: var(--sidebar-w);
-  max-height: calc(100vh - var(--navbar-height) - 28px);
-  overflow-y: auto;
   z-index: 40;
 }
 
@@ -228,6 +226,10 @@ body {
     margin: 88px 16px 56px;
   }
   .settings-theme-desc { margin-left: 0; }
+}
+
+@media (max-height: 700px) {
+  .settings-sidebar { position: static; top: auto; }
 }
 
 .account-hero h1 {
