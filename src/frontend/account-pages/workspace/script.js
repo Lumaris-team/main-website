@@ -548,6 +548,7 @@ const TASK_SECTIONS = [
     fields: [
       { key: "is_homework", label: "Devoir", type: "toggle", tables: HOMEWORK_TABLES, scope: "school" },
       { key: "after_class", label: "Après le cours", type: "toggle", scope: "school" },
+      { key: "allow_luma_to_do_it", label: "Luma peut s’en charger", type: "toggle", hint: "Autorise Luma à réaliser l’action décrite par cette tâche. Cela ne coche pas la tâche comme terminée.", tables: HOMEWORK_TABLES },
       { key: "homeworks_id", label: "Devoir ÉcoleDirecte", type: "edhw", tables: HOMEWORK_TABLES, scope: "school" },
       { key: "urls", label: "URLs", type: "lines", links: true, placeholder: "Une URL par ligne — ex. https://…" },
       { key: "attachements_id", label: "Pièces jointes", type: "attachments", attKind: "tasks" },
@@ -3370,6 +3371,7 @@ function fieldHTML(f, value, ctx = {}) {
         <button type="button" class="ws-bool${on ? " is-on" : ""}" data-bool="${f.key}" aria-pressed="${on}">
           <span class="ws-bool-ico" aria-hidden="true">${uiIcon("check", 12)}</span><span class="ws-bool-txt">${esc(f.label)}</span>
         </button>
+        ${f.hint ? `<span class="ws-field-hint">${esc(f.hint)}</span>` : ""}
       </div>`;
   } else if (f.type === "chips") {
     const opts = chipsOptions(f, ctx);
