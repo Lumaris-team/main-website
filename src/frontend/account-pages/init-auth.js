@@ -57,11 +57,14 @@ async function init() {
       window.location.replace(`${base}/pages/home/`);
       return;
     }
-    if (sessionStorage.getItem('lumaris_session_warning')) {
+    const sessionWarning = sessionStorage.getItem('lumaris_session_warning');
+    if (sessionWarning) {
       sessionStorage.removeItem('lumaris_session_warning');
       const message = document.createElement('p');
       message.setAttribute('role','alert');
-      message.textContent = 'La préférence « Rester connecté » n’a pas pu être enregistrée. Déconnectez-vous avant de quitter cet appareil.';
+      message.textContent = sessionWarning === 'logout'
+        ? 'La session précédente n’a pas pu être révoquée. Déconnectez-la depuis cet appareil si vous ne souhaitez plus y rester connecté.'
+        : 'La préférence « Rester connecté » n’a pas pu être enregistrée. Déconnectez-vous avant de quitter cet appareil.';
       document.querySelector('main')?.prepend(message);
     }
     startJWTRenewal();

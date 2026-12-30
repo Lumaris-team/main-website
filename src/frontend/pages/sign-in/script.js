@@ -54,11 +54,20 @@ form.addEventListener("submit", async (event) => {
     storeJWT(data.jwt, data.oneTimeToken, username);
     // Keep credentials out of URLs. Complete the cookie change before navigation.
     const session = await fetch(remember ? "/auth/remember" : "/auth/logout", {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", credentials: "include", cache: "no-store", headers: { "Content-Type": "application/json" },
       body: remember ? JSON.stringify({ username, oneTimeToken: data.oneTimeToken }) : undefined,
       signal: AbortSignal.timeout(8000),
     }).catch(() => null);
-    if (!session?.ok) sessionStorage.setItem("lumaris_session_warning", "1");
+    let persistentSessionReady = !remember && !!session?.ok;
+    if (remember && session?.ok) {
+      const resolved = await fetch("/auth/session", {
+        method: "GET", credentials: "include", cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      }).then(async (res) => res.ok ? res.json() : null).catch(() => null);
+      persistentSessionReady = !!(resolved?.valid && resolved.jwt && resolved.oneTimeToken && resolved.username === username && (resolved.role || "student") === (data.role || "student"));
+      if (persistentSessionReady) storeJWT(resolved.jwt, resolved.oneTimeToken, username);
+    }
+    if (!persistentSessionReady) sessionStorage.setItem("lumaris_session_warning", remember ? "remember" : "logout");
     const landing = data.role === "parent" ? "pages/parents/" : "";
     await redirect("/account/" + username + "/" + landing);
   } catch (error) {

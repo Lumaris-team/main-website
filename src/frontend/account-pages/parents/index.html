@@ -29,12 +29,6 @@
         <div class="sync-note" id="syncStatus" role="status">Lecture seule · dernière actualisation —</div>
       </header>
 
-      <nav class="p-tabs" role="tablist" aria-label="Espace parents">
-        <a class="p-tab" href="#home" data-tab="home" role="tab">Accueil</a>
-        <a class="p-tab" href="#timetable" data-tab="timetable" role="tab">Planning</a>
-        <a class="p-tab" href="#notes" data-tab="notes" role="tab">Notes</a>
-      </nav>
-
       <section id="tab-home" class="p-panel" role="tabpanel">
         <div class="kpi-grid parent-kpis">
           <div class="kpi"><span class="kpi-label">Demain · début</span><span class="kpi-value" id="tomorrowStart">—</span><span class="kpi-detail" id="tomorrowDate">—</span></div>
@@ -56,7 +50,7 @@
             <div id="parentBusyDays" class="busy-days"><p class="p-empty">Calcul en cours…</p></div>
           </article>
           <article class="p-card">
-            <div class="card-heading"><div><p class="card-kicker">Organisation</p><h2 class="p-card-title">Travail à suivre</h2></div><a class="card-link" href="#timetable">Voir le planning</a></div>
+            <div class="card-heading"><div><p class="card-kicker">Organisation</p><h2 class="p-card-title">Travail à suivre</h2></div></div>
             <div class="kpi-inline"><span id="kpiToday">—</span><small>à faire aujourd'hui</small><span id="kpiRemaining">—</span><small>temps estimé restant</small></div>
             <div id="todayList" class="task-list"><p class="p-empty">Chargement…</p></div>
           </article>
@@ -78,8 +72,34 @@
         <div id="notesStatus" role="status"></div>
         <div id="periodsWrap"><p class="p-empty">Chargement des notes…</p></div>
       </section>
+
+      <section id="tab-luma" class="p-panel parent-luma" role="tabpanel" aria-labelledby="parentLumaTitle" hidden>
+        <div class="parent-luma-head">
+          <div>
+            <p class="card-kicker">Assistant vocal · espace parents</p>
+            <h2 id="parentLumaTitle">Luma</h2>
+            <p>Pose une question sur les informations scolaires synchronisées. Luma peut consulter les données, jamais les modifier.</p>
+          </div>
+          <span class="parent-luma-privacy"><span aria-hidden="true">◉</span> Lecture seule · Sans historique</span>
+        </div>
+        <div class="parent-luma-orbit" aria-hidden="true">
+          <canvas id="parentLumaGalaxy"></canvas>
+          <div id="parentLumaPhase" role="status" aria-live="polite">Prête quand tu veux</div>
+          <div id="parentLumaReply" class="parent-luma-reply" hidden></div>
+        </div>
+        <div id="parentLumaMessages" class="parent-luma-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+        <form id="parentLumaForm" class="parent-luma-form">
+          <button type="button" id="parentLumaMic" class="parent-luma-mic" aria-label="Parler à Luma" title="Parler à Luma"><span aria-hidden="true">◉</span></button>
+          <label class="sr-only" for="parentLumaInput">Question à Luma</label>
+          <textarea id="parentLumaInput" rows="1" maxlength="5000" placeholder="Demande une information…"></textarea>
+          <button type="button" id="parentLumaMute" class="parent-luma-mute" aria-pressed="false" aria-label="Couper la voix de Luma" title="Couper la voix">♫</button>
+          <button type="submit" class="parent-luma-send" aria-label="Envoyer">↑</button>
+        </form>
+        <p id="parentLumaStatus" class="parent-luma-status" role="status">Les échanges disparaissent à la fermeture de cette page et ne sont pas ajoutés à l’historique Luma.</p>
+      </section>
     </main>
     <div id="tip" class="p-tip" hidden></div>
     <script type="module" src="/pages/parents/script.js"></script>
+    <script type="module" src="/pages/parents/luma.js"></script>
   </body>
 </html>

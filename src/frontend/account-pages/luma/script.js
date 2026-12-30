@@ -17,6 +17,7 @@ const state = {
   analyser: null, lastVoiceAt: 0, lastSilenceArm: 0, speechDetected: false, silenceExpired: false, listenOnly: false, lockedDraft: "",
   muted: localStorage.getItem("lumaris_luma_voice_muted") === "true", controller: null,
   responseActive: false, responseSpeechDone: false, speechEpoch: 0, captureStarting: false, captureEpoch: 0, confirmationListening: false,
+  speechQueue: Promise.resolve(), speechPending: 0, audio: null, audioUrl: null, speechStop: null, playbackContext: null,
   autoConfirm: false,
   conversationId: null, conversationName: "Luma", conversations: [],
 };
@@ -65,52 +66,67 @@ function finishVoiceResponse() {
   if (state.mode === "voice" && state.voiceSession) beginVoiceCapture().catch(showError);
   else setPhase("ready", "PRÊTE QUAND TU VEUX");
 }
-function waitForSpeechQueue(epoch) {
-  if (epoch !== state.speechEpoch) return;
-  if (speechSynthesis.speaking || speechSynthesis.pending) {
-    setTimeout(() => waitForSpeechQueue(epoch), 40);
-    return;
-  }
-  finishVoiceResponse();
-}
 function cancelSpeech(finishResponse = true) {
   state.speechEpoch++;
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  state.speechPending = 0;
+  state.speechQueue = Promise.resolve();
+  state.speechStop?.(); state.speechStop = null;
+  if (state.audio) { try { state.audio.stop(); } catch {} try { state.audio.disconnect(); } catch {} state.audio = null; }
+  if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
+  state.audioUrl = null;
   if (finishResponse && state.responseActive) finishVoiceResponse();
 }
-// Safari sur iPhone refuse toute voix tant qu'une première lecture n'a pas été
-// lancée pendant un geste. Une phrase vide débloque la suite, sans aucun son.
-let speechUnlocked = false;
-function unlockSpeech() {
-  if (speechUnlocked || !("speechSynthesis" in window)) return;
-  speechUnlocked = true;
-  const silent = new SpeechSynthesisUtterance(" "); silent.volume = 0;
-  speechSynthesis.speak(silent); speechSynthesis.cancel();
+function speechIsActive() { return state.speechPending > 0 || !!state.audio; }
+function unlockPlayback() {
+  const AudioContextType = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextType) return;
+  try {
+    state.playbackContext ||= new AudioContextType();
+    if (state.playbackContext.state === "suspended") state.playbackContext.resume().catch(() => {});
+  } catch { /* The voice route will report playback errors if the browser blocks audio. */ }
 }
-for (const name of ["touchend", "click", "keydown"]) document.addEventListener(name, unlockSpeech, { capture: true });
-function speechIsActive() { return "speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending); }
+for (const name of ["pointerdown", "keydown", "touchend"]) document.addEventListener(name, unlockPlayback, { capture: true, passive: true });
 function speak(text, enabled = state.mode === "voice", { final = false } = {}) {
-  if (!enabled || !text || state.muted || state.listenOnly || !("speechSynthesis" in window)) {
+  if (!enabled || !text || state.muted || state.listenOnly) {
     if (final) finishVoiceResponse();
     return false;
   }
-  const utterance = new SpeechSynthesisUtterance(text);
-  // Garde une référence : sinon Chrome peut l'effacer avant la fin de la lecture.
-  state.utterance = utterance;
-  const french = speechSynthesis.getVoices().filter(voice => /^fr(?:-|_)/i.test(voice.lang));
-  utterance.voice = french.find(voice => /female|am[eé]lie|julie|audrey|marie|samantha|denise|hortense|elo[iï]se|sophie|h[eé]l[eè]ne|catherine|claire|c[eé]line|virginie/i.test(voice.name)) || french.find(voice => /fr-FR/i.test(voice.lang)) || french[0] || null;
-  utterance.lang = "fr-FR"; utterance.rate = 0.96; utterance.pitch = 1.08;
-  if (final) {
-    utterance.onstart = () => setPhase("speaking", "JE TE RÉPONDS");
-    const epoch = state.speechEpoch;
-    utterance.onend = () => waitForSpeechQueue(epoch);
-    utterance.onerror = () => waitForSpeechQueue(epoch);
-  }
-  // Browsers can leave the speech queue paused after a tab switch. Resuming
-  // the queue does not change the device volume; it only asks the browser to
-  // play at the level already selected by the user.
-  speechSynthesis.resume?.();
-  speechSynthesis.speak(utterance);
+  const phrase = String(text).trim();
+  if (!phrase) return false;
+  const epoch = state.speechEpoch;
+  state.speechPending++;
+  state.speechQueue = state.speechQueue.then(async () => {
+    if (epoch !== state.speechEpoch || state.muted) return;
+    const result = await api("/api/luma/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: phrase }) });
+    if (epoch !== state.speechEpoch || state.muted) return;
+    const binary = atob(result.audio || ""), bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    unlockPlayback();
+    if (!state.playbackContext) throw new Error("La lecture vocale n’est pas disponible dans ce navigateur.");
+    if (state.playbackContext.state === "suspended") await state.playbackContext.resume();
+    const audioData = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const buffer = await state.playbackContext.decodeAudioData(audioData);
+    if (epoch !== state.speechEpoch || state.muted) return;
+    const source = state.playbackContext.createBufferSource();
+    source.buffer = buffer;
+    source.connect(state.playbackContext.destination);
+    state.audio = source;
+    if (final) setPhase("speaking", "JE TE RÉPONDS");
+    await new Promise((resolve, reject) => {
+      state.speechStop = resolve;
+      source.onended = resolve;
+      try { source.start(0); } catch (error) { reject(error); }
+    }).finally(() => {
+      state.speechStop = null;
+      try { source.disconnect(); } catch {}
+      state.audio = null;
+    });
+  }).catch((error) => {
+    if (epoch === state.speechEpoch && error?.name !== "AbortError") showError(error);
+  }).finally(() => {
+    if (epoch === state.speechEpoch) state.speechPending = Math.max(0, state.speechPending - 1);
+    if (final && epoch === state.speechEpoch) finishVoiceResponse();
+  });
   return true;
 }
 function appendMessage(role, text) {
@@ -855,7 +871,6 @@ document.addEventListener("visibilitychange", () => {
     stopVoice(false); cancelSpeech(false); renderVoiceControls();
   }
 });
-if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
 loadLumaIcons("#mode-toggle [data-icon]");
 setMode("voice");
 loadSettings(); loadHistory();

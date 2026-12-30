@@ -146,7 +146,7 @@ async function doRenewJWT() {
   // fresh JWT + rotated one-time token even when the stored OTT is dead
   // (IP change, evicted cache, consumed by another tab…).
   try {
-    const res = await fetch("/auth/session", { credentials: "same-origin" });
+    const res = await fetch("/auth/session", { credentials: "include", cache: "no-store" });
     const data = await res.json().catch(() => null);
     if (authEpoch === epoch && data?.valid && data.jwt && data.oneTimeToken && data.username && matchesAccount(data.username)) {
       storeJWT(data.jwt, data.oneTimeToken, data.username);
