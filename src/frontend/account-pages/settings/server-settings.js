@@ -44,7 +44,7 @@ async function request(path, init = {}) {
   const json = await response.json().catch(() => ({}));
   const data = json?.resp ?? json;
   if (!response.ok || data?.error) {
-    throw new Error(data?.error || `Réponse serveur (${response.status})`);
+    throw new Error(data?.error || findActionError(data?.result) || `Réponse serveur (${response.status})`);
   }
   return data;
 }
@@ -70,13 +70,21 @@ function findActionError(value, depth = 0) {
   if (typeof value !== "object") return "";
   if (typeof value.error === "string" && value.error) return value.error;
   if (value.status === "error") return String(value.message || "Une étape a échoué.");
-  if (value.completed === false) return "Le gestionnaire signale une mise à jour incomplète.";
   if (Array.isArray(value.errors) && value.errors.length) return value.errors.map(String).join(" · ");
   for (const key of ["result", "workers", "storage", "ai_gateways"]) {
     const found = findActionError(value[key], depth + 1);
     if (found) return found;
   }
+  if (value.completed === false) return "Le gestionnaire signale une mise à jour incomplète.";
   return "";
+}
+
+// Résumé affiché sur la carte une fois l'action confirmée par le serveur.
+function actionSummary(action, report) {
+  if (action !== "database") return "Mise à jour terminée";
+  const changes = ["databases_created", "tables_created", "tables_renamed", "tables_replaced", "columns_added", "indexes_created", "rows_inserted"]
+    .reduce((count, key) => count + (Array.isArray(report?.[key]) ? report[key].length : 0), 0);
+  return changes ? `Bases mises à jour · ${changes} changement(s)` : "Bases à jour · rien à modifier";
 }
 
 function setDiagnosticStatus(message, state = "neutral") {
@@ -270,7 +278,12 @@ async function runUpdate(serviceId) {
   const actions = service?.actions || (serviceId === "all" ? ["all"] : []);
   if (!actions.length) return;
   updateButtons(true);
-  let updateError = "";
+  const title = service?.title || "Lumaris";
+  const button = document.querySelector(`[data-server-service="${serviceId}"]`);
+  if (button) button.textContent = "Mise à jour…";
+  setCardStatus(serviceId, "busy", "Mise à jour en cours…");
+  startProgress(`Mise à jour · ${title}`);
+  let summary = "Mise à jour terminée";
   try {
     for (let index = 0; index < actions.length; index++) {
       const action = actions[index];
@@ -288,18 +301,21 @@ async function runUpdate(serviceId) {
       });
       const failure = findActionError(result?.result);
       if (failure) throw new Error(failure);
+      summary = actionSummary(action, result?.result);
       progressStep(index, actions.length, label, true);
     }
     finishProgress(true, "Mise à jour terminée");
+    setCardStatus(serviceId, "ok", summary);
+    setDiagnosticStatus(`${title} · ${summary}`, "success");
   } catch (error) {
-    updateError = error?.message || "La mise à jour a échoué.";
+    const message = error?.message || "La mise à jour a échoué.";
     finishProgress(false, "Mise à jour interrompue");
+    setCardStatus(serviceId, "error", `Échec · ${message}`);
+    setDiagnosticStatus(`${title} · Mise à jour interrompue · ${message}`, "error");
   } finally {
+    if (button) button.textContent = "Mettre à jour";
     updateButtons(false);
   }
-  await runDiagnostics();
-  if (updateError) setDiagnosticStatus(`Mise à jour interrompue · ${updateError}`, "error");
-  else setDiagnosticStatus("Mise à jour terminée · diagnostic actualisé", "success");
 }
 
 async function deployWorkerAction(action) {
@@ -337,11 +353,10 @@ async function runUpdateWorkers() {
   } finally {
     updateButtons(false);
   }
-  await runDiagnostics();
   if (failures.length) {
     setDiagnosticStatus(`Déploiement partiel · ${failures.length} échec(s) · ${failures[0]}`, "error");
   } else {
-    setDiagnosticStatus("Tous les workers déployés · diagnostic actualisé", "success");
+    setDiagnosticStatus("Tous les workers déployés", "success");
   }
 }
 

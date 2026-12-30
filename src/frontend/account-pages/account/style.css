@@ -133,7 +133,12 @@ body {
   width: 100%;
 }
 
-.settings-theme { scroll-margin-top: calc(var(--navbar-height) + 22px); }
+.settings-theme {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  scroll-margin-top: calc(var(--navbar-height) + 22px);
+}
 
 .settings-hero-copy {
   max-width: 720px;
@@ -170,7 +175,8 @@ body {
 }
 
 .settings-theme-head h2 {
-  margin: 2px 0 0;
+  margin: 8px 0 0;
+  line-height: 1.2;
   font-size: 1.45rem;
   font-weight: 800;
   letter-spacing: -.02em;
@@ -190,10 +196,11 @@ body {
 .settings-theme-icon svg { width: 20px; height: 20px; stroke: currentColor; fill: none; }
 
 .settings-theme-desc {
-  margin: -8px 0 0 56px;
+  margin: 0 0 0 56px;
   max-width: 560px;
   color: var(--settings-muted);
   font-size: .88rem;
+  line-height: 1.55;
 }
 
 @media (max-width: 960px) {
@@ -221,6 +228,7 @@ body {
   .settings-shell {
     margin: 88px 16px 56px;
   }
+  .settings-theme-desc { margin-left: 0; }
 }
 
 .account-hero h1 {

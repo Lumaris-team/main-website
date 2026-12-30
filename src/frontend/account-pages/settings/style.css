@@ -818,7 +818,8 @@ body {
   scroll-margin-top: 96px;
 }
 .settings-theme-head h2 {
-  margin: 2px 0 0;
+  margin: 8px 0 0;
+  line-height: 1.2;
   font-size: 1.45rem;
   font-weight: 800;
   letter-spacing: -.02em;
@@ -1752,7 +1753,8 @@ body {
    sous-partie ça collait le texte au titre et l'indentait bizarrement. */
 .settings-subpart + .settings-theme-desc,
 .settings-subpart + .appearance-preset-hint {
-  margin: 4px 4px 0;
+  margin: 4px 4px 16px;
+  line-height: 1.55;
 }
 /* Intro de section : la marge haute négative collait la description au titre. */
 .settings-theme-head + .settings-theme-desc { margin-top: 10px; }
@@ -1859,7 +1861,9 @@ body {
 .server-service-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 11px; }
 .server-service-card { display: flex; min-width: 0; flex-direction: column; padding: 16px; border: 1px solid var(--line); border-radius: 17px; background: linear-gradient(155deg, rgba(255,255,255,.052), rgba(255,255,255,.02)); }
 .server-service-head { display: flex; align-items: center; gap: 7px; color: var(--settings-muted); font-size: .69rem; }
-.server-service-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(180,180,200,.55); box-shadow: 0 0 0 3px rgba(180,180,200,.08); }
+.server-service-state { min-width: 0; overflow-wrap: anywhere; }
+.server-service-card[data-state="busy"] .server-service-dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.server-service-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: rgba(180,180,200,.55); box-shadow: 0 0 0 3px rgba(180,180,200,.08); }
 .server-service-card[data-state="ok"] .server-service-dot { background: #86efac; box-shadow: 0 0 0 3px rgba(134,239,172,.11); }
 .server-service-card[data-state="warning"] .server-service-dot { background: #fbbf24; box-shadow: 0 0 0 3px rgba(251,191,36,.12); }
 .server-service-card[data-state="error"] .server-service-dot { background: #fb7185; box-shadow: 0 0 0 3px rgba(251,113,133,.12); }
