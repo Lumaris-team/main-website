@@ -85,8 +85,8 @@ function renderPreview(settings) {
     settings.backgroundType === "solid"
       ? settings.solidColor
       : settings.gradientStyle === "radial"
-      ? `radial-gradient(circle at center, ${settings.color1} 0%, ${settings.color3} 50%, ${settings.color2} 100%)`
-      : `linear-gradient(${settings.gradientOrientation}, ${settings.color1} 0%, ${settings.color3} 50%, ${settings.color2} 100%)`;
+      ? `radial-gradient(circle at center, ${settings.color1} 0%, ${settings.color2} 50%, ${settings.color3} 100%)`
+      : `linear-gradient(${settings.gradientOrientation}, ${settings.color1} 0%, ${settings.color2} 50%, ${settings.color3} 100%)`;
   card.style.color = settings.backgroundType === "solid" ? "#f7fbff" : "#ffffff";
   card.style.fontFamily = settings.fontFamily;
   card.style.fontWeight = settings.fontWeight;
@@ -162,9 +162,9 @@ function handleFieldChange() {
 function appearanceBackground(settings) {
   if (settings.backgroundType === "solid") return settings.solidColor;
   if (settings.gradientStyle === "radial") {
-    return `radial-gradient(circle at 30% 25%, ${settings.color1}, ${settings.color3} 55%, ${settings.color2})`;
+    return `radial-gradient(circle at 30% 25%, ${settings.color1}, ${settings.color2} 55%, ${settings.color3})`;
   }
-  return `linear-gradient(${settings.gradientOrientation}, ${settings.color1}, ${settings.color3} 52%, ${settings.color2})`;
+  return `linear-gradient(${settings.gradientOrientation}, ${settings.color1}, ${settings.color2} 52%, ${settings.color3})`;
 }
 
 function settingsMatchPreset(settings, preset) {
@@ -192,7 +192,7 @@ function renderAppearancePresets() {
     const swatch = document.createElement("span");
     swatch.className = "appearance-preset-swatch";
     swatch.style.background = appearanceBackground(preset.settings);
-    const colors = [preset.settings.color1, preset.settings.color3, preset.settings.color2];
+    const colors = [preset.settings.color1, preset.settings.color2, preset.settings.color3];
     const palette = document.createElement("span");
     palette.className = "appearance-preset-palette";
     palette.setAttribute("aria-hidden", "true");

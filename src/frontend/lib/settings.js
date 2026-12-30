@@ -9,8 +9,8 @@ const DEFAULT_SETTINGS = {
   gradientStyle: "radial",
   gradientOrientation: "135deg",
   color1: "#070913",
-  color2: "#13213E",
-  color3: "#17143A",
+  color2: "#17143A",
+  color3: "#13213E",
   solidColor: "#070913",
   fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
   fontWeight: "500",
@@ -33,31 +33,31 @@ export const APPEARANCE_PRESETS = [
     id: "nuit-polaire",
     name: "Nuit polaire",
     description: "Bleu profond et lumière froide",
-    settings: { themeMode: "dark", backgroundType: "gradient", gradientStyle: "radial", gradientOrientation: "135deg", color1: "#070B18", color2: "#263C70", color3: "#171D3C", solidColor: "#080D1C", fontFamily: FONT_PRESETS.inter, fontWeight: "500", fontSize: 16 },
+    settings: { themeMode: "dark", backgroundType: "gradient", gradientStyle: "radial", gradientOrientation: "135deg", color1: "#070B18", color2: "#171D3C", color3: "#263C70", solidColor: "#080D1C", fontFamily: FONT_PRESETS.inter, fontWeight: "500", fontSize: 16 },
   },
   {
     id: "lagon",
     name: "Lagon",
     description: "Dégradé minéral aux reflets marins",
-    settings: { themeMode: "dark", backgroundType: "gradient", gradientStyle: "linear", gradientOrientation: "135deg", color1: "#071313", color2: "#14505A", color3: "#0D2C32", solidColor: "#081B1E", fontFamily: FONT_PRESETS.ibm, fontWeight: "600", fontSize: 16 },
+    settings: { themeMode: "dark", backgroundType: "gradient", gradientStyle: "linear", gradientOrientation: "135deg", color1: "#071313", color2: "#0D2C32", color3: "#14505A", solidColor: "#081B1E", fontFamily: FONT_PRESETS.ibm, fontWeight: "600", fontSize: 16 },
   },
   {
     id: "velours",
     name: "Velours",
     description: "Prune feutré et typographie éditoriale",
-    settings: { themeMode: "dark", backgroundType: "gradient", gradientStyle: "radial", gradientOrientation: "225deg", color1: "#120D18", color2: "#4A2B48", color3: "#29182E", solidColor: "#160F19", fontFamily: FONT_PRESETS.lora, fontWeight: "500", fontSize: 17 },
+    settings: { themeMode: "dark", backgroundType: "gradient", gradientStyle: "radial", gradientOrientation: "225deg", color1: "#120D18", color2: "#29182E", color3: "#4A2B48", solidColor: "#160F19", fontFamily: FONT_PRESETS.lora, fontWeight: "500", fontSize: 17 },
   },
   {
     id: "sable",
     name: "Sable",
     description: "Fond uni chaud, doux et lisible",
-    settings: { themeMode: "dark", backgroundType: "solid", gradientStyle: "linear", gradientOrientation: "180deg", color1: "#17100D", color2: "#533A28", color3: "#302319", solidColor: "#17100D", fontFamily: FONT_PRESETS.poppins, fontWeight: "600", fontSize: 16 },
+    settings: { themeMode: "dark", backgroundType: "solid", gradientStyle: "linear", gradientOrientation: "180deg", color1: "#17100D", color2: "#302319", color3: "#533A28", solidColor: "#17100D", fontFamily: FONT_PRESETS.poppins, fontWeight: "600", fontSize: 16 },
   },
   {
     id: "atelier",
     name: "Atelier",
     description: "Graphite précis, compact et technique",
-    settings: { themeMode: "dark", backgroundType: "gradient", gradientStyle: "linear", gradientOrientation: "315deg", color1: "#0B0E12", color2: "#303D4A", color3: "#1B242D", solidColor: "#101418", fontFamily: FONT_PRESETS.jetbrains, fontWeight: "400", fontSize: 15.5 },
+    settings: { themeMode: "dark", backgroundType: "gradient", gradientStyle: "linear", gradientOrientation: "315deg", color1: "#0B0E12", color2: "#1B242D", color3: "#303D4A", solidColor: "#101418", fontFamily: FONT_PRESETS.jetbrains, fontWeight: "400", fontSize: 15.5 },
   },
 ];
 
@@ -151,8 +151,8 @@ export function applyThemeSettings(settings) {
     normalized.backgroundType === "solid"
       ? normalized.solidColor
       : normalized.gradientStyle === "radial"
-      ? `radial-gradient(circle at center, ${normalized.color1} 0%, ${normalized.color3} 50%, ${normalized.color2} 100%)`
-      : `linear-gradient(${normalized.gradientOrientation}, ${normalized.color1} 0%, ${normalized.color3} 50%, ${normalized.color2} 100%)`;
+      ? `radial-gradient(circle at center, ${normalized.color1} 0%, ${normalized.color2} 50%, ${normalized.color3} 100%)`
+      : `linear-gradient(${normalized.gradientOrientation}, ${normalized.color1} 0%, ${normalized.color2} 50%, ${normalized.color3} 100%)`;
 
   // The root paints the canvas during overscroll. The viewport layer in
   // navigation.css keeps the gradient independent of the document length.
@@ -163,7 +163,7 @@ export function applyThemeSettings(settings) {
   root.style.setProperty("--theme-font-weight", normalized.fontWeight);
   root.style.setProperty("--theme-font-size", `${normalized.fontSize}px`);
   root.style.setProperty("--theme-accent", normalized.color1);
-  root.style.setProperty("--theme-accent-strong", normalized.color2);
+  root.style.setProperty("--theme-accent-strong", normalized.color3);
 
   body.style.background = "transparent";
   body.style.color = "var(--text, #f2f0eb)";
