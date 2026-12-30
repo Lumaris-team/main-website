@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <link rel="stylesheet" href="/navigation.css">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sécurité et confidentialité · RGPD — Lumaris</title>
-  <meta name="description" content="Ce que la connexion enregistre, les services que vous pouvez relier et les précautions à prendre sur un appareil partagé.">
+  <title>Politique de confidentialité et sécurité — Lumaris</title>
+  <meta name="description" content="Les données que Lumaris collecte, pourquoi, qui les reçoit, combien de temps elles sont conservées et comment les supprimer.">
   <meta name="theme-color" content="#080b1b">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://lumaris.fr.eu.org/security">
@@ -13,8 +13,8 @@
   <link rel="manifest" href="/site.webmanifest">
   <meta property="og:site_name" content="Lumaris">
   <meta property="og:url" content="https://lumaris.fr.eu.org/security">
-  <meta property="og:title" content="Sécurité et confidentialité · RGPD — Lumaris">
-  <meta property="og:description" content="Ce que la connexion enregistre, les services que vous pouvez relier et les précautions à prendre sur un appareil partagé.">
+  <meta property="og:title" content="Politique de confidentialité et sécurité — Lumaris">
+  <meta property="og:description" content="Les données que Lumaris collecte, pourquoi, qui les reçoit, combien de temps elles sont conservées et comment les supprimer.">
   <meta property="og:image" content="https://lumaris.fr.eu.org/assets/og-cover.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -22,16 +22,16 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Sécurité et confidentialité · RGPD — Lumaris">
-  <meta name="twitter:description" content="Ce que la connexion enregistre, les services que vous pouvez relier et les précautions à prendre sur un appareil partagé.">
+  <meta name="twitter:title" content="Politique de confidentialité et sécurité — Lumaris">
+  <meta name="twitter:description" content="Les données que Lumaris collecte, pourquoi, qui les reçoit, combien de temps elles sont conservées et comment les supprimer.">
   <meta name="twitter:image" content="https://lumaris.fr.eu.org/assets/og-cover.png">
   <link rel="preload" href="/assets/orbit/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/pages/style.css?v=public3">
-  <link rel="stylesheet" href="/pages/security/style.css">
+  <link rel="stylesheet" href="/pages/security/style.css?v=privacy1">
 
   <script type="module" blocking="render" src="/navbar.js"></script>
   <script type="module" src="/pages/script.js?v=public3"></script>
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://lumaris.fr.eu.org/security#webpage","url":"https://lumaris.fr.eu.org/security","name":"Sécurité et confidentialité · RGPD — Lumaris","description":"Ce que la connexion enregistre, les services que vous pouvez relier et les précautions à prendre sur un appareil partagé.","inLanguage":"fr","isPartOf":{"@id":"https://lumaris.fr.eu.org/#website"},"about":{"@id":"https://lumaris.fr.eu.org/#app"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Accueil","item":"https://lumaris.fr.eu.org/"},{"@type":"ListItem","position":2,"name":"Sécurité et confidentialité","item":"https://lumaris.fr.eu.org/security"}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://lumaris.fr.eu.org/security#webpage","url":"https://lumaris.fr.eu.org/security","name":"Politique de confidentialité et sécurité — Lumaris","description":"Les données que Lumaris collecte, pourquoi, qui les reçoit, combien de temps elles sont conservées et comment les supprimer.","inLanguage":"fr","dateModified":"2026-12-30","isPartOf":{"@id":"https://lumaris.fr.eu.org/#website"},"about":{"@id":"https://lumaris.fr.eu.org/#app"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Accueil","item":"https://lumaris.fr.eu.org/"},{"@type":"ListItem","position":2,"name":"Confidentialité et sécurité","item":"https://lumaris.fr.eu.org/security"}]}]}</script>
 
   <script type="module" src="/pages/privacy-notice.js"></script>
 </head>
@@ -52,65 +52,148 @@
 </site-navbar>
 <main id="main">
   <section class="page-hero wrap">
-    <div><div class="kicker">Sécurité</div>
-      <h1>Des protections<br><em>au bon endroit.</em></h1>
-      <p>Lumaris protège les connexions, limite les accès et sépare les espaces de compte. Voici les principes techniques qui encadrent le service.</p>
-      <a class="primary" href="#controls">Comprendre les accès <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
-      <p><a href="#rgpd">Vos données et vos droits ↓</a></p>
+    <div>
+      <h1>Politique de<br><em>confidentialité.</em></h1>
+      <p>Ce que Lumaris collecte, pourquoi, qui le reçoit et comment l’effacer. Cette page concerne le site et les apps iPhone, iPad, Mac et Apple Watch.</p>
+      <a class="primary" href="#donnees">Voir les données collectées <svg aria-hidden="true"><use href="/pages/icons.svg#arrow"/></svg></a>
+      <nav class="privacy-nav" aria-label="Sommaire">
+        <a href="#prestataires">Qui les reçoit</a>
+        <a href="#ia">IA</a>
+        <a href="#durees">Durées</a>
+        <a href="#droits">Vos droits</a>
+        <a href="#privacy-contact">Contact</a>
+        <a href="#security-practices">Sécurité</a>
+      </nav>
+      <p class="privacy-date">Mise à jour le <time datetime="2026-12-30">30 décembre 2026</time></p>
     </div>
     <div class="seal" aria-hidden="true"><i></i><i></i><i></i><svg viewBox="0 0 64 72"><path d="M32 3 59 14v20Q59 54 32 69 5 54 5 34V14Z M20 35l8 8 16-17"/></svg></div>
   </section>
-  <section id="security-practices" class="security-practices wrap">
-    <div class="kicker">Sécurité informatique</div><h2>Des protections <em>concrètes.</em></h2>
-    <p class="security-intro">Les contrôles sont appliqués aux connexions et aux services qui traitent les données.</p>
-    <div class="security-grid">
-      <article><span>01</span><h3>Connexion chiffrée</h3><p>Le site utilise HTTPS. Les cookies de session sont sécurisés, limités au domaine et inaccessibles au JavaScript de la page.</p></article>
-      <article><span>02</span><h3>Sessions vérifiées</h3><p>Les sessions ont une durée limitée et peuvent être révoquées. Les requêtes de compte vérifient le rôle et la session avant d’accéder aux données.</p></article>
-      <article><span>03</span><h3>Frein aux tentatives abusives</h3><p>La connexion web vérifie un défi anti-robot et applique une limite aux tentatives. Les erreurs ne révèlent pas quel identifiant ou mot de passe est incorrect.</p></article>
-      <article><span>04</span><h3>Accès séparés</h3><p>Les données et les services sont organisés par compte. Les accès parent et invité restent limités aux actions prévues pour leur rôle.</p></article>
-      <article><span>05</span><h3>Défense du navigateur</h3><p>Le site applique des en-têtes de sécurité contre l’intégration non autorisée, les types de contenu trompeurs et certaines fuites de navigation.</p></article>
-      <article><span>06</span><h3>Données réduites</h3><p>Les services ne reçoivent que les informations nécessaires à la fonction demandée. Les identifiants d’un service externe ne doivent pas être recopiés dans un signalement.</p></article>
-    </div>
-  </section>
-  <section id="cookies" class="security-cookie wrap"><div><div class="kicker">Cookies</div><h2>Seulement <em>ceux qui servent.</em></h2></div><p>Les cookies Lumaris servent à maintenir une session et à sécuriser la connexion. Le site n’utilise pas de cookie publicitaire ou de suivi d’audience. Le composant anti-robot de Cloudflare peut traiter des données techniques lors de la connexion. <a href="#rgpd">Voir les informations sur les données et les prestataires.</a></p></section>
-  <section id="controls" class="band wrap">
-    <div class="kicker">Les contrôles</div><h2>De la connexion <em>à la session.</em></h2>
-    <div class="tiles">
-      <article><small>01</small><h3>Connexion</h3><p>Votre mot de passe est personnel. Ni un organisateur de quiz ni une personne qui vous aide ne doit vous le demander.</p></article>
-      <article><small>02</small><h3>Échanges protégés</h3><p>Les échanges avec Lumaris sont chiffrés pendant le transport. Vérifiez l’adresse du site avant de vous connecter.</p></article>
-      <article><small>03</small><h3>Fin de session</h3><p>Sur un appareil partagé, déconnectez-vous avant de quitter le site. Si vous avez un doute, vous pouvez fermer toutes les sessions dans les réglages.</p></article>
-      <article><small>04</small><h3>Rester connecté</h3><p>Cette option conserve la connexion sur votre appareil grâce à un cookie pendant 30 jours au maximum. Réservez-la à vos appareils personnels.</p></article>
-      <article><small>05</small><h3>Lecture parentale</h3><p>Un accès parent configuré permet de consulter le travail et les résultats. Les commandes de modification sont réservées à l’élève.</p></article>
-      <article><small>06</small><h3>Partie invitée</h3><p>Les invités peuvent jouer sans accéder au compte de l’hôte. Partagez seulement le code ou le lien joueur.</p></article>
-    </div>
-  </section>
+
   <section id="rgpd" class="band wrap">
-    <div class="kicker" id="donnees">Confidentialité · RGPD</div>
-    <h2>Où vont <em>vos données ?</em></h2>
-    <div class="tiles">
-      <article><small>01</small><h3>Votre espace</h3><p>Chaque compte dispose de sa propre instance sur un compte Cloudflare créé à l’inscription. Vous y gérez vos cours, notes, devoirs, préférences et accès. Une intervention d’assistance sur votre instance nécessite votre accord.</p></article>
-      <article><small>02</small><h3>Les services communs</h3><p>Le service de comptes associe votre adresse e-mail et votre identifiant pour retrouver votre compte. Le site et ses hébergeurs traitent aussi des données techniques, dont l’adresse IP, pour charger les pages et protéger les connexions. Ces données peuvent figurer dans leurs journaux.</p></article>
-      <article><small>03</small><h3>Sur cet appareil</h3><p>Le navigateur conserve les informations de session dans l’onglet et vos préférences d’affichage sur l’appareil. Les applications peuvent garder une copie locale pour le mode hors ligne. Effacer un appareil ne supprime pas les données du compte.</p></article>
-      <article><small>04</small><h3>Services reliés</h3><p>ÉcoleDirecte fournit vos données scolaires si vous le reliez. Les fichiers confiés à MEGA y restent hébergés. Retirer un identifiant ne supprime pas les données déjà importées. Le chargement de polices et d’outils peut transmettre votre IP à des services tiers. Les notifications mobiles passent par Apple ou Google avec un identifiant d’appareil et le contenu du message.</p></article>
-      <article><small>05</small><h3>Intelligence artificielle</h3><p>Les demandes, pièces jointes et extraits pertinents de votre espace peuvent passer par Cloudflare, les fournisseurs configurés et leurs partenaires. OpenRouter peut aussi transmettre la demande au fournisseur du modèle. Pour Luma, la reconnaissance vocale iPhone passe par Speech d’iOS; sur le site, le navigateur utilise son service vocal disponible ou, en secours, Groq Whisper. Lumaris ne conserve pas l’audio brut; la transcription et les réponses sont enregistrées dans la conversation jusqu’à son effacement. L’analyse automatique des devoirs est désactivée par défaut. Évitez les noms et les informations sensibles.</p></article>
-      <article><small>06</small><h3>LumaQuiz</h3><p>Un annuaire temporaire relie le code à l’identifiant de l’hôte. Son instance traite votre pseudo, vos réponses et vos scores. Votre pseudo et votre classement sont visibles des participants. Une IA peut corriger les réponses rédigées. Choisissez un pseudo sans votre nom.</p></article>
-    </div>
+    <h2>L’essentiel <em>en quatre points.</em></h2>
+    <ul class="privacy-short">
+      <li><strong>Pas de publicité</strong>Lumaris n’affiche pas de publicité et ne vous suit pas sur d’autres apps ou sites.</li>
+      <li><strong>Pas de vente</strong>Vos données ne sont ni vendues, ni transmises à des courtiers en données.</li>
+      <li><strong>Un seul usage</strong>Elles servent à faire fonctionner Lumaris, à le protéger et à vous répondre.</li>
+      <li><strong>Vous décidez</strong>Vous pouvez demander une copie de vos données ou la suppression de votre compte.</li>
+    </ul>
   </section>
-  <section class="band wrap" id="droits">
-    <div class="kicker">Vos choix</div><h2>Garder la main <em>sur vos données.</em></h2>
+
+  <section id="donnees" class="band wrap">
+    <h2>Les données <em>que nous collectons.</em></h2>
+    <p>Ces données sont liées à votre compte. Beaucoup sont facultatives : si vous n’utilisez pas une fonction, les données correspondantes ne sont pas collectées.</p>
+    <table class="privacy-table">
+      <thead><tr><th scope="col">Donnée</th><th scope="col">Ce que cela comprend</th><th scope="col">Pourquoi</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Nom</th><td data-label="Comprend">Le prénom et le nom que vous indiquez dans votre profil.</td><td data-label="Pourquoi">Personnaliser votre espace.</td></tr>
+        <tr><th scope="row">Adresse e-mail</th><td data-label="Comprend">L’adresse de votre compte et celle que vous utilisez pour nous écrire.</td><td data-label="Pourquoi">Retrouver votre compte et vous répondre.</td></tr>
+        <tr><th scope="row">Identifiant de compte</th><td data-label="Comprend">Votre nom d’utilisateur et les informations de vos sessions.</td><td data-label="Pourquoi">Vous connecter et protéger votre compte.</td></tr>
+        <tr><th scope="row">Identifiant d’appareil</th><td data-label="Comprend">Le jeton de notification, le type et le nom de l’appareil, et la version de l’app.</td><td data-label="Pourquoi">Envoyer les notifications que vous avez autorisées.</td></tr>
+        <tr><th scope="row">Contenus que vous créez</th><td data-label="Comprend">Tâches, événements, leçons, cartes, fichiers, préférences, messages à Luma et aux autres assistants.</td><td data-label="Pourquoi">Les enregistrer, les synchroniser et produire les réponses demandées.</td></tr>
+        <tr><th scope="row">Photos et images</th><td data-label="Comprend">Seulement celles que vous choisissez d’importer ou d’envoyer à un assistant.</td><td data-label="Pourquoi">Les joindre à votre travail ou les analyser à votre demande.</td></tr>
+        <tr><th scope="row">Voix</th><td data-label="Comprend">Le son capté quand vous dictez ou parlez à Luma, puis le texte obtenu.</td><td data-label="Pourquoi">Transformer votre voix en texte. Le son brut de la dictée n’est pas enregistré dans votre espace.</td></tr>
+        <tr><th scope="row">Activité de révision</th><td data-label="Comprend">Durée, réponses, scores et progression de vos séances.</td><td data-label="Pourquoi">Reprendre une séance et suivre vos progrès.</td></tr>
+        <tr><th scope="row">Données scolaires</th><td data-label="Comprend">Notes, moyennes de classe, devoirs et emploi du temps ÉcoleDirecte, si vous reliez ce service.</td><td data-label="Pourquoi">Les afficher et vous signaler une nouveauté.</td></tr>
+      </tbody>
+    </table>
+    <p class="privacy-note"><strong>Données techniques.</strong> Pour charger les pages et bloquer les abus, nos services et leurs hébergeurs traitent votre adresse IP. Le journal des connexions de votre compte n’en garde qu’une empreinte, avec la date, le résultat et l’origine (site ou app).</p>
+    <p class="privacy-note"><strong>Votre mot de passe ÉcoleDirecte</strong> n’est pas enregistré sur les serveurs Lumaris. Les requêtes partent de votre appareil. Si vous choisissez d’enregistrer vos identifiants, ils restent sur cet appareil. Les données reçues sont filtrées pour retirer les identifiants et les noms d’élèves et d’enseignants avant leur enregistrement ; un nom écrit dans le texte d’un devoir peut toutefois y rester.</p>
+    <p class="privacy-note"><strong>LumaQuiz.</strong> Les joueurs invités n’ont pas besoin de compte. La partie traite leur pseudo, leurs réponses et leur score. Le pseudo et le classement sont visibles des participants : évitez votre vrai nom.</p>
+  </section>
+
+  <section id="prestataires" class="band wrap">
+    <h2>Qui reçoit <em>vos données.</em></h2>
+    <p>Lumaris s’appuie sur des prestataires. Chacun reçoit seulement ce qu’il faut pour la fonction que vous utilisez.</p>
+    <table class="privacy-table">
+      <thead><tr><th scope="col">Prestataire</th><th scope="col">Son rôle</th><th scope="col">Quand</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Cloudflare</th><td data-label="Rôle">Hébergement du site, des bases de données et des conversations, protection anti-robot, passage des demandes IA.</td><td data-label="Quand">Toujours</td></tr>
+        <tr><th scope="row">MEGA</th><td data-label="Rôle">Stockage de vos fichiers.</td><td data-label="Quand">Si vous ajoutez des fichiers</td></tr>
+        <tr><th scope="row">Apple et Google</th><td data-label="Rôle">Envoi des notifications, avec le jeton de l’appareil et le contenu du message. Apple peut aussi transcrire la voix dans l’app iPhone.</td><td data-label="Quand">Si vous autorisez les notifications ou le micro</td></tr>
+        <tr><th scope="row">Fournisseurs d’IA</th><td data-label="Rôle">Production des réponses, résumés, corrections, traductions et transcriptions. <a href="#ia">Voir la liste</a></td><td data-label="Quand">Si vous utilisez une fonction IA</td></tr>
+        <tr><th scope="row">ÉcoleDirecte</th><td data-label="Rôle">Fourniture de vos données scolaires. Lumaris est indépendant de ce service.</td><td data-label="Quand">Si vous reliez votre compte</td></tr>
+      </tbody>
+    </table>
+    <p class="privacy-note">Certains prestataires peuvent traiter des données en dehors de l’Espace économique européen, notamment aux États-Unis. Pour connaître les garanties applicables à un service, <a href="#privacy-contact">écrivez-nous</a>. Un accès parent, s’il est activé, permet aussi de consulter le travail et les résultats de l’élève.</p>
+  </section>
+
+  <section id="ia" class="band wrap">
+    <h2>L’intelligence <em>artificielle.</em></h2>
     <div class="tiles">
-      <article><small>01</small><h3>Durées de conservation</h3><p>Une partie et son code expirent après 6 heures. La dernière copie temporaire d’import ÉcoleDirecte est utilisable 7 jours au maximum. Elle est ensuite purgée quotidiennement. Les éléments datés de la corbeille sont purgés après 30 jours. Les cours et données synchronisées restent dans votre espace jusqu’à leur suppression.</p></article>
-      <article><small>02</small><h3>Consulter et modifier</h3><p>Corrigez votre profil dans Compte. Dans Réglages, ouvrez Données et sauvegarde pour exporter vos données structurées, effacer la copie temporaire ou activer et désactiver l’analyse automatique des devoirs. Les conversations se suppriment depuis l’historique IA.</p></article>
-      <article><small>03</small><h3>Faire une demande</h3><p>Selon votre situation, vous pouvez demander l’accès, la rectification, l’effacement, la limitation, la portabilité ou vous opposer à un traitement. Vous pouvez retirer un consentement pour l’avenir et saisir votre autorité de protection des données, par exemple la <a href="https://www.cnil.fr/fr/agir">CNIL en France ↗</a>.</p></article>
+      <article><h3>Ce qui est envoyé</h3><p>Votre demande, les fichiers ou images que vous y joignez et les extraits de votre espace utiles à la réponse : par exemple une leçon, une tâche ou des notes.</p></article>
+      <article><h3>À qui</h3><p>Selon le modèle utilisé : Cloudflare Workers AI, Google (Gemini), Groq, OpenRouter, OpenAI, Anthropic ou Hack Club AI. OpenRouter et Hack Club AI peuvent transmettre la demande au fournisseur du modèle. Un fournisseur ajouté dans vos réglages reçoit aussi les demandes que vous lui adressez.</p></article>
+      <article><h3>Ce que vous contrôlez</h3><p>L’analyse automatique des devoirs est désactivée par défaut. Vous pouvez supprimer vos conversations. Évitez d’écrire des noms ou des informations sensibles, et vérifiez les réponses importantes.</p></article>
+    </div>
+    <p class="privacy-note">Chaque fournisseur applique ses propres règles de conservation. Supprimer une conversation dans Lumaris n’efface pas forcément les copies temporaires qu’il peut garder.</p>
+  </section>
+
+  <section id="durees" class="band wrap">
+    <h2>Combien de temps <em>nous les gardons.</em></h2>
+    <table class="privacy-table">
+      <thead><tr><th scope="col">Donnée</th><th scope="col">Durée</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Compte et profil</th><td data-label="Durée">Jusqu’à la suppression du compte.</td></tr>
+        <tr><th scope="row">Leçons, cartes, révisions et fichiers</th><td data-label="Durée">Jusqu’à ce que vous les supprimiez ou que le compte soit supprimé.</td></tr>
+        <tr><th scope="row">Tâches et événements passés</th><td data-label="Durée">Les éléments non récurrents sont placés dans la corbeille plus de 7 jours après leur date.</td></tr>
+        <tr><th scope="row">Corbeille</th><td data-label="Durée">Suppression définitive après 30 jours.</td></tr>
+        <tr><th scope="row">Conversations avec l’IA</th><td data-label="Durée">Jusqu’à leur suppression. La mémoire de Luma se limite à ses 100 derniers messages.</td></tr>
+        <tr><th scope="row">Données ÉcoleDirecte</th><td data-label="Durée">Jusqu’à leur effacement dans les réglages ou la suppression du compte. Déconnecter ÉcoleDirecte ne les efface pas.</td></tr>
+        <tr><th scope="row">Session</th><td data-label="Durée">30 jours au maximum, ou jusqu’à la déconnexion.</td></tr>
+        <tr><th scope="row">Journal des connexions et appareils</th><td data-label="Durée">Jusqu’à la suppression du compte ou sur demande. Un appareil retiré ne reçoit plus de notifications.</td></tr>
+        <tr><th scope="row">Partie LumaQuiz</th><td data-label="Durée">La partie et son code expirent après 6 heures.</td></tr>
+        <tr><th scope="row">E-mails d’assistance</th><td data-label="Durée">Le temps de traiter et de suivre votre demande. Vous pouvez en demander la suppression.</td></tr>
+      </tbody>
+    </table>
+    <p class="privacy-note">Les apps gardent aussi une copie locale pour fonctionner hors ligne. Effacer un appareil ne supprime pas les données du compte.</p>
+  </section>
+
+  <section id="droits" class="band wrap">
+    <h2>Garder la main <em>sur vos données.</em></h2>
+    <div class="tiles">
+      <article><h3>Consulter et corriger</h3><p>Modifiez votre profil dans Compte, sur le site. Vous pouvez aussi nous demander quelles données nous avons sur vous.</p></article>
+      <article><h3>Récupérer une copie</h3><p>Sur le site, ouvrez Réglages, puis Données et sauvegarde pour exporter vos données structurées.</p></article>
+      <article><h3>Supprimer votre compte</h3><p>Écrivez-nous avec l’objet « Supprimer mon compte », depuis l’adresse liée à celui-ci. Nous pourrons vérifier qu’il s’agit bien de vous.</p></article>
+      <article><h3>Retirer votre accord</h3><p>Coupez le micro, les photos ou les notifications dans les réglages de votre appareil. Vous pouvez aussi arrêter l’analyse des devoirs ou déconnecter ÉcoleDirecte.</p></article>
+      <article><h3>Limiter ou refuser</h3><p>Selon votre situation, vous pouvez demander la limitation d’un traitement ou vous y opposer.</p></article>
+      <article><h3>Faire une réclamation</h3><p>Vous pouvez saisir votre autorité de protection des données, par exemple la <a href="https://www.cnil.fr/fr/agir">CNIL en France</a>.</p></article>
     </div>
     <div class="privacy-contact">
-      <h3>À qui s’adresser ?</h3>
-      <p>Pour les données de l’instance, contactez la personne ou l’organisme qui l’administre. Pour un quiz, contactez son organisateur. Si vous êtes mineur, un adulte de confiance peut vous accompagner. Ne publiez pas de document scolaire ni d’adresse e-mail dans une discussion publique.</p>
-      <p id="privacy-contact">Pour le site et l’annuaire commun, utilisez le canal privé par lequel votre accès vous a été remis.</p>
-      <p>Certains prestataires peuvent traiter des données en dehors de l’Espace économique européen. Les lieux, durées et garanties dépendent des services activés. Demandez ces précisions avant de relier un service.</p>
+      <h3 id="privacy-contact">Nous écrire</h3>
+      <p>Pour toute question ou demande sur vos données : <a href="mailto:team@help.lumaris.fr.eu.org?subject=Mes%20donn%C3%A9es%20Lumaris">team@help.lumaris.fr.eu.org</a>. Nous répondons aux demandes liées à vos droits dans un délai d’un mois. Si une demande est complexe, ce délai peut être prolongé : nous vous en informerons.</p>
+      <p>N’envoyez jamais votre mot de passe.</p>
+      <h3>Sur quelles bases ?</h3>
+      <p>Nous utilisons vos données pour fournir le service que vous demandez, avec votre accord pour les fonctions facultatives comme le micro ou les notifications, et dans notre intérêt légitime pour protéger les comptes contre les abus.</p>
+      <h3>Si vous êtes mineur</h3>
+      <p>Lisez cette page avec un parent ou un adulte de confiance. En France, avant 15 ans, l’accord d’un parent est aussi nécessaire pour les fonctions qui reposent sur votre consentement. Un parent peut nous écrire pour consulter ou supprimer les données de son enfant.</p>
+      <h3>Si cette page change</h3>
+      <p>Nous modifierons la date en haut de la page. Si le changement est important, nous vous préviendrons dans Lumaris ou par e-mail.</p>
     </div>
   </section>
-  <section id="report" class="band wrap split"><h2>Signaler <em>un problème.</em></h2><p>Pour un problème technique, indiquez la page concernée et ce que vous faisiez. Gardez vos informations personnelles, mots de passe et liens privés hors des signalements publics.</p></section></main>
+
+  <section id="cookies" class="security-cookie wrap"><div><h2>Seulement les cookies <em>qui servent.</em></h2></div><p>Les cookies Lumaris maintiennent votre session et sécurisent la connexion. Le site n’utilise pas de cookie publicitaire ou de suivi d’audience. Le composant anti-robot de Cloudflare peut traiter des données techniques lors de la connexion. Vos préférences d’affichage sont aussi gardées dans le navigateur.</p></section>
+
+  <section id="security-practices" class="security-practices wrap">
+    <h2>Comment nous <em>les protégeons.</em></h2>
+    <p class="security-intro">Aucun service n’est infaillible. Voici les protections en place.</p>
+    <div class="security-grid">
+      <article><h3>Connexion chiffrée</h3><p>Les échanges avec Lumaris utilisent HTTPS. Les cookies de session sont inaccessibles au JavaScript de la page.</p></article>
+      <article><h3>Sessions vérifiées</h3><p>Les sessions ont une durée limitée et peuvent être révoquées. Chaque requête de compte vérifie la session et le rôle.</p></article>
+      <article><h3>Frein aux abus</h3><p>La connexion web vérifie un défi anti-robot et limite les tentatives. Les erreurs n’indiquent pas quel identifiant est incorrect.</p></article>
+      <article><h3>Accès séparés</h3><p>Les données sont organisées par compte. Les accès parent et invité sont limités aux actions prévues pour leur rôle.</p></article>
+      <article><h3>Annuaire protégé</h3><p>L’adresse e-mail et le nom d’utilisateur sont chiffrés dans l’annuaire commun des comptes.</p></article>
+      <article><h3>Défense du navigateur</h3><p>Des en-têtes de sécurité limitent l’intégration non autorisée du site et certaines fuites de navigation.</p></article>
+    </div>
+  </section>
+
+  <section id="controls" class="band wrap">
+    <h2>Les bons réflexes <em>de votre côté.</em></h2>
+    <div class="tiles">
+      <article><h3>Votre mot de passe</h3><p>Il est personnel. Ni l’équipe Lumaris, ni un organisateur de quiz ne doit vous le demander.</p></article>
+      <article><h3>Appareil partagé</h3><p>Déconnectez-vous avant de partir et n’activez pas « Rester connecté ». En cas de doute, fermez toutes les sessions dans les réglages du site.</p></article>
+      <article id="report"><h3>Un problème ?</h3><p>Signalez-le depuis la <a href="/help">page d’aide</a>. Masquez les informations personnelles sur vos captures.</p></article>
+    </div>
+  </section>
+</main>
 <footer class="wrap"><a class="brand" href="/"><img src="/assets/logo/lumaris.png" alt="" width="34" height="34">Lumaris</a>
   <nav aria-label="Pied de page"><a href="/demo">Démo</a><a href="/how-it-works">Guide</a><a href="/lumaquiz">LumaQuiz</a><a href="/security">Sécurité</a><a href="/security#rgpd">Confidentialité · RGPD</a><a href="/about-us">À propos</a><a href="/help">Aide</a><a href="/sign-up">Accès</a></nav>
 </footer>

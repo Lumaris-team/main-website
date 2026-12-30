@@ -1,6 +1,35 @@
 .security .page-hero { position:relative; }
 .security main { overflow-x:clip; }
 .security .page-hero::after { content:""; position:absolute; z-index:-1; right:-8%; top:4%; width:min(48vw,560px); aspect-ratio:1; border-radius:50%; background:radial-gradient(circle,#4167b53c,transparent 65%); filter:blur(18px); pointer-events:none; }
+/* Privacy policy */
+.privacy-nav { display:flex; flex-wrap:wrap; gap:8px; margin-top:28px; }
+.privacy-nav a { padding:9px 15px; border:var(--border); border-radius:99px; background:var(--panel); color:#d5dcf1; font-size:13px; font-weight:600; text-decoration:none; }
+.privacy-nav a:hover { color:var(--cyan); border-color:currentColor; }
+.privacy-date { margin-top:14px; font-size:13px; }
+.security .band > h2 + p { margin-top:18px; max-width:68ch; }
+.privacy-short { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px; margin:34px 0 0; padding:0; list-style:none; }
+.privacy-short li { padding:20px; border:var(--border); border-radius:18px; background:linear-gradient(145deg,#141a2f,#0e1222); font-size:14px; line-height:1.55; }
+.privacy-short strong { display:block; margin-bottom:6px; color:#fff; font-size:17px; line-height:1.3; }
+.privacy-table { width:100%; margin-top:34px; border-collapse:collapse; text-align:left; font-size:14px; line-height:1.6; }
+.privacy-table th,.privacy-table td { padding:18px 24px 18px 0; border-top:var(--border); vertical-align:top; }
+.privacy-table thead th { padding-block:0 12px; border:0; color:var(--cyan); font-size:13px; font-weight:600; }
+.privacy-table tbody th { width:24%; color:#fff; font-size:16px; font-weight:650; line-height:1.35; }
+.privacy-table td { color:#c4cce1; }
+.privacy-table a { color:var(--cyan); text-decoration:underline; text-underline-offset:3px; }
+.privacy-note { margin-top:26px; padding:20px 22px; border:var(--border); border-radius:18px; background:#12182c; font-size:14px; }
+.privacy-note strong { color:#fff; }
+@media (max-width:960px) { .privacy-short { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:760px) {
+  .privacy-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .privacy-table,.privacy-table tbody,.privacy-table tr,.privacy-table th,.privacy-table td { display:block; }
+  .privacy-table tr { padding:18px 0; border-top:var(--border); }
+  .privacy-table tbody th { width:auto; }
+  .privacy-table tbody th,.privacy-table td { padding:0; border:0; }
+  .privacy-table td { margin-top:9px; }
+  .privacy-table td::before { content:attr(data-label); display:block; color:var(--cyan); font-size:12px; font-weight:600; }
+}
+@media (max-width:520px) { .privacy-short { grid-template-columns:1fr; } }
+
 .security-practices { padding-block:40px 72px; }
 .security-practices h2 { margin-bottom:10px; }
 .security-intro { margin:0; max-width:60ch; }
