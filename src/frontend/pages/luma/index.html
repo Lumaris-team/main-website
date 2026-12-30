@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="/pages/style.css?v=public-luma1">
   <link rel="stylesheet" href="/pages/luma/luma.css?v=1">
   <script type="module" blocking="render" src="/navbar.js"></script>
+  <script type="module" src="/pages/luma/showcase.js"></script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","@id":"https://lumaris.fr.eu.org/luma#webpage","url":"https://lumaris.fr.eu.org/luma","name":"Luma — l’assistante vocale de Lumaris","description":"Présentation de Luma, l’assistante vocale de Lumaris, de son fonctionnement et de ses commandes.","inLanguage":"fr","isPartOf":{"@id":"https://lumaris.fr.eu.org/#website"},"about":{"@type":"SoftwareApplication","name":"Luma","applicationCategory":"EducationalApplication","operatingSystem":"Web, iOS, iPadOS"}}</script>
 </head>
 <body class="luma-public-page">
@@ -55,16 +56,21 @@
       </div>
       <div class="luma-public-signals" aria-label="Commandes vocales de Luma"><span>Écoute</span><i></i><span>Comprend</span><i></i><span>Répond</span></div>
     </div>
-    <figure class="luma-public-visual">
-      <img src="/assets/app/luma-hero.svg" width="760" height="940" alt="Aperçu de Luma sur iPhone, avec son ruban de Möbius en particules et son interface vocale.">
-      <figcaption><span class="luma-visual-status" aria-hidden="true"></span><span>Luma est prête à t’écouter</span></figcaption>
+    <figure class="luma-public-visual" aria-label="Le ruban de Möbius galactique de Luma">
+      <div class="luma-galaxy-stage">
+        <span class="luma-stage-orbit luma-stage-orbit-one" aria-hidden="true"></span>
+        <span class="luma-stage-orbit luma-stage-orbit-two" aria-hidden="true"></span>
+        <canvas class="luma-galaxy-canvas" data-luma-galaxy aria-hidden="true"></canvas>
+        <div class="luma-stage-caption"><span class="luma-stage-live" aria-hidden="true"></span><span><strong>Luma</strong><small>La voix de ton Workspace</small></span><span class="luma-stage-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
+      </div>
+      <figcaption>Une galaxie en mouvement, au centre de la conversation.</figcaption>
     </figure>
   </section>
 
   <section class="luma-public-flow wrap" aria-labelledby="luma-flow-title">
     <div class="luma-public-heading"><div class="kicker">Une conversation naturelle</div><h2 id="luma-flow-title">Tu parles. <em>Luma s’occupe du fil.</em></h2><p>Un échange court, adapté à la voix, avec des repères simples sur ce que Luma fait.</p></div>
     <div class="luma-flow-grid">
-      <article><span class="luma-flow-number">01</span><h3>Tu poses ta question</h3><p>Parle normalement. Après trois secondes sans parole, Luma envoie ta demande et commence à la traiter.</p></article>
+      <article><span class="luma-flow-number">01</span><h3>Tu poses ta question</h3><p>Parle normalement. Luma s’appuie sur la fin de phrase détectée par la reconnaissance vocale. Si tu ne reparles pas, le micro se met en pause après 20 secondes.</p></article>
       <article><span class="luma-flow-number">02</span><h3>Elle consulte l’espace utile</h3><p>Luma peut retrouver tâches, matières, chapitres, devoirs et planning, dont les informations synchronisées depuis ÉcoleDirecte, ainsi que notes et fichiers.</p></article>
       <article><span class="luma-flow-number">03</span><h3>Elle répond à voix haute</h3><p>La galaxie réagit à ta voix et change de rythme pendant l’analyse. Luma attend d’avoir fini sa réponse avant d’écouter de nouveau.</p></article>
     </div>

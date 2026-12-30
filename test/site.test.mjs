@@ -38,7 +38,7 @@ test('public pages are readable without JavaScript or an account', async () => {
       assert.match(html, /rel="canonical" href="https:\/\/lumaris\.fr\.eu\.org\/help"/);
     }
     if (path === '/luma') {
-      for (const term of ['Luma', 'galaxie', 'trois secondes', 'ÉcoleDirecte']) assert.ok(html.toLowerCase().includes(term.toLowerCase()));
+      for (const term of ['Luma', 'galaxie', '20 secondes', 'ÉcoleDirecte']) assert.ok(html.toLowerCase().includes(term.toLowerCase()));
       assert.match(html, /rel="canonical" href="https:\/\/lumaris\.fr\.eu\.org\/luma"/);
       assert.match(html, /application\/ld\+json/);
     }

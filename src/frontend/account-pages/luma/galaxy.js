@@ -36,7 +36,7 @@ function normalized(vector) {
 
 export function createLumaGalaxy(canvas) {
   const context = canvas.getContext("2d", { alpha: true });
-  let palette = "aurora", phase = "ready", frame = 0, width = 0, height = 0, ratio = 1, voiceLevel = 0;
+  let palette = "aurora", phase = "ready", frame = 0, width = 0, height = 0, ratio = 1, voiceLevel = 0, smoothedVoice = 0;
   let motionTime = 0, lastStamp = 0, thinkingBlend = 0, facingBlend = 0, rotationAngle = 0;
   let dragYaw = 0, dragPitch = 0, dragging = false;
   const particles = [];
@@ -121,13 +121,16 @@ export function createLumaGalaxy(canvas) {
     const delta = lastStamp ? Math.min(0.1, Math.max(0, stamp - lastStamp) * 0.001) : 0;
     context.setTransform(ratio, 0, 0, ratio, 0, 0); context.clearRect(0, 0, width, height);
     context.globalCompositeOperation = "source-over";
-    const activeVoice = clamp(voiceLevel, 0, 1);
-    const speed = phase === "thinking" ? 1.3 : phase === "speaking" ? 0.38 : 0.32 + activeVoice * 2.15;
+    const targetVoice = clamp(voiceLevel, 0, 1);
+    const smoothing = 1 - Math.exp(-delta * (targetVoice > smoothedVoice ? 3.8 : 2.2));
+    smoothedVoice += (targetVoice - smoothedVoice) * smoothing;
+    const activeVoice = smoothedVoice;
+    const speed = phase === "thinking" ? 1.3 : phase === "speaking" ? 0.38 : 0.32 + activeVoice * 0.32;
     motionTime += delta * speed;
     thinkingBlend += ((phase === "thinking" ? 1 : 0) - thinkingBlend) * Math.min(1, delta * 2.7);
     facingBlend += ((phase === "speaking" ? 1 : 0) - facingBlend) * Math.min(1, delta * 4.2);
     if (phase === "speaking") rotationAngle *= Math.exp(-delta * 4.4);
-    else if (!dragging) rotationAngle = (rotationAngle + delta * (phase === "thinking" ? 0.62 : 0.10 + activeVoice * 0.44)) % (Math.PI * 2);
+    else if (!dragging) rotationAngle = (rotationAngle + delta * (phase === "thinking" ? 0.62 : 0.10 + activeVoice * 0.09)) % (Math.PI * 2);
     // Relâchement : les offsets du drag retombent doucement à zéro — le
     // modèle se remet droit, face, et la rotation lente reprend.
     if (!dragging) {
@@ -137,12 +140,12 @@ export function createLumaGalaxy(canvas) {
     lastStamp = stamp;
     const t = motionTime;
     const exploratory = 1 - facingBlend;
-    const yaw = (rotationAngle + Math.sin(t * 0.21) * 0.045 + smoothNoise(t * 0.78, 4.1) * 0.48 * thinkingBlend + activeVoice * 0.12) * exploratory + dragYaw;
-    const pitch = (Math.sin(t * 0.17) * 0.032 + smoothNoise(t * 1.07, 8.7) * 0.28 * thinkingBlend + activeVoice * 0.10) * exploratory + dragPitch;
+    const yaw = (rotationAngle + Math.sin(t * 0.21) * 0.045 + smoothNoise(t * 0.78, 4.1) * 0.48 * thinkingBlend + activeVoice * 0.025) * exploratory + dragYaw;
+    const pitch = (Math.sin(t * 0.17) * 0.032 + smoothNoise(t * 1.07, 8.7) * 0.28 * thinkingBlend + activeVoice * 0.018) * exploratory + dragPitch;
     const roll = (Math.sin(t * 0.13) * 0.025 + smoothNoise(t * 0.56, 13.2) * 0.22 * thinkingBlend) * exploratory;
     const driftX = smoothNoise(t * 1.18, 19.4) * 0.028 * thinkingBlend * exploratory;
     const driftY = smoothNoise(t * 0.91, 23.8) * 0.020 * thinkingBlend * exploratory;
-    const pulse = 1 + activeVoice * 0.07 + Math.sin(t * 1.6) * 0.012;
+    const pulse = 1 + activeVoice * 0.015 + Math.sin(t * 1.6) * 0.012;
     // ~7 % plus petit qu'avant : le bas de la galaxie ne doit jamais
     // approcher la zone du bouton vocal, même quand l'orbite est haute.
     const scale = Math.min(width / 4.0, height / 2.66) * pulse;
@@ -169,7 +172,7 @@ export function createLumaGalaxy(canvas) {
       const colorIndex = Math.max(0, Math.min(63, Math.round(((particle.u / (Math.PI * 2) + (particle.v + 0.56) * 0.14 + t * 0.025) % 1) * 63)));
       // Une seule texture pour toute la galaxie : la formule des bords
       // (points plus grands, plus doux) s'applique aussi à la surface.
-      const dotSize = (0.95 + particle.brightness * 1.25 + activeVoice * 0.8) * (0.82 + depth * 0.2);
+      const dotSize = (0.95 + particle.brightness * 1.25 + activeVoice * 0.12) * (0.82 + depth * 0.2);
       context.globalAlpha = Math.min(0.98, (0.29 + particle.brightness * 0.65) * (0.72 + Math.max(0, rotatedZ) * 0.22) * alphaScale);
       context.fillStyle = colorCache[colorIndex];
       // fillRect plutôt qu'arc() : à ~23k particules, le coût par point

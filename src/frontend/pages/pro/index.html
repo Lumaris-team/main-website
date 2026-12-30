@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="/pages/style.css?v=public-pro1">
   <link rel="stylesheet" href="/pages/pro/pro.css?v=1">
   <script type="module" blocking="render" src="/navbar.js"></script>
+  <script type="module" src="/pages/luma/showcase.js"></script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://lumaris.fr.eu.org/pro#application","name":"Lumaris Pro","applicationCategory":"EducationalApplication","operatingSystem":"Web, iOS, iPadOS, macOS, Android, Windows","url":"https://lumaris.fr.eu.org/pro","description":"Formule Lumaris avec Luma à la voix, les outils IA des chapitres, la synthèse globale et l’intégration ÉcoleDirecte. 99 € par an, renouvellement manuel, avec quatorze jours offerts à la création d’un compte Lumaris.","featureList":["Assistant vocal Luma","Toutes les fonctionnalités IA des chapitres","Synthèse globale","Intégration ÉcoleDirecte"],"offers":{"@type":"Offer","url":"https://lumaris.fr.eu.org/pro","price":"99.00","priceCurrency":"EUR","availability":"https://schema.org/InStock","priceSpecification":{"@type":"UnitPriceSpecification","price":"99.00","priceCurrency":"EUR","billingDuration":"P1Y"}}}</script>
 </head>
 <body class="pro-page">
@@ -55,9 +56,13 @@
       </div>
       <p class="pro-trial"><span aria-hidden="true">✦</span> 14 jours de Lumaris Pro offerts à la création de chaque compte.</p>
     </div>
-    <figure class="pro-visual">
-      <img src="/assets/app/luma-hero.svg" width="760" height="940" alt="Aperçu de Luma sur iPhone, avec son ruban de Möbius en particules et son interface vocale.">
-      <figcaption><span class="pro-live-dot" aria-hidden="true"></span> Luma · ton assistante vocale Lumaris</figcaption>
+    <figure class="pro-visual" aria-label="Luma, assistante vocale de Lumaris Pro">
+      <div class="luma-galaxy-stage">
+        <span class="luma-stage-orbit luma-stage-orbit-one" aria-hidden="true"></span>
+        <span class="luma-stage-orbit luma-stage-orbit-two" aria-hidden="true"></span>
+        <canvas class="luma-galaxy-canvas" data-luma-galaxy aria-hidden="true"></canvas>
+        <div class="luma-stage-caption"><span class="luma-stage-live" aria-hidden="true"></span><span><strong>Luma</strong><small>Incluse dans Lumaris Pro</small></span><span class="luma-stage-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
+      </div>
     </figure>
   </section>
 
