@@ -9,11 +9,12 @@ async function loadLumaIcons(selector) {
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#luma-app"), canvas = $("#luma-galaxy"), messages = $("#luma-messages");
+const parentMode = app?.dataset.accountRole === "parent";
 const galaxy = createLumaGalaxy(canvas);
 const paletteKeys = ["aurora", "ocean", "rose", "solar", "nebula"];
 const paletteLabels = { aurora: "Aurore", ocean: "Océan", rose: "Rose", solar: "Solaire", nebula: "Nébuleuse" };
 const state = {
-  palette: "aurora", mode: "voice", writePolicy: "confirm_written", initiative: "balanced", recognition: null, recorder: null, stream: null, chunks: [],
+  palette: "aurora", mode: "voice", writePolicy: parentMode ? "read_only" : "confirm_written", initiative: "balanced", recognition: null, recorder: null, stream: null, chunks: [],
   ignoreEnd: false, pending: null, busy: false, historyLoaded: false, voiceSession: false,
   voiceDraft: "", voiceSubmitted: false, voiceTranscribing: false, silenceTimer: 0, meterFrame: 0, audioContext: null,
   analyser: null, lastVoiceAt: 0, lastSilenceArm: 0, speechDetected: false, silenceExpired: false, listenOnly: false, lockedDraft: "",
@@ -490,7 +491,7 @@ async function beginVoiceCapture({ preserveSilenceDeadline = false, keepReply = 
   if (epoch === state.captureEpoch) state.captureStarting = false;
 }
 async function resumeListening({ keepReply = false } = {}) {
-  if (!state.historyLoaded || state.mode !== "voice" || state.micPaused || document.hidden) return;
+  if (!state.historyLoaded || state.mode !== "voice" || state.micPaused || document.hidden || (parentMode && location.hash !== "#luma")) return;
   try { await beginVoiceCapture({ keepReply }); }
   catch (error) { showError(error); }
 }
@@ -692,6 +693,11 @@ async function loadConversations({ autoOpen = false } = {}) {
   }
 }
 async function loadHistory() {
+  if (parentMode) {
+    state.historyLoaded = true;
+    $("#chat-input").disabled = false;
+    return;
+  }
   try {
     await loadConversations({ autoOpen: true });
   } catch (gatewayError) {
@@ -711,10 +717,12 @@ async function loadHistory() {
 async function savePalette(key) {
   state.palette = key; galaxy.setPalette(key); document.documentElement.style.setProperty("--luma-glow", paletteColors(key)[0]);
   document.querySelectorAll(".palette-option").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.palette === key)));
+  if (parentMode) return;
   try { await api("/api/settings/workspace", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ setting: "luma.appearance", value: key }) }); }
   catch (error) { showError(error); }
 }
 async function saveLumaPreference(setting, value) {
+  if (parentMode) return;
   try {
     await api("/api/settings/workspace", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ setting, value }) });
   } catch (error) { showError(error); }
@@ -729,7 +737,10 @@ function buildPalettes() {
   }
 }
 async function loadSettings() {
-  try {
+  if (parentMode) {
+    state.writePolicy = "read_only";
+    state.muted = localStorage.getItem("lumaris_luma_voice_muted") === "true";
+  } else try {
     const data = await api("/api/settings/workspace", { method: "GET" });
     const value = data?.prefs?.["luma.appearance"]?.value;
     if (paletteKeys.includes(value)) state.palette = value;
@@ -745,6 +756,7 @@ async function loadSettings() {
   } catch {}
   galaxy.setPalette(state.palette); document.documentElement.style.setProperty("--luma-glow", paletteColors(state.palette)[0]);
   $("#luma-write-policy").value = state.writePolicy;
+  $("#luma-write-policy").disabled = parentMode;
   $("#luma-initiative").value = state.initiative;
   renderVoiceControls(); buildPalettes();
 }
@@ -755,6 +767,7 @@ $("#lock-toggle").addEventListener("click", toggleListenOnly);
 $("#mute-toggle").addEventListener("click", toggleMute);
 $("#write-policy-toggle").addEventListener("click", () => $("#luma-settings").showModal());
 $("#luma-write-policy").addEventListener("change", event => {
+  if (parentMode) { event.target.value = "read_only"; state.writePolicy = "read_only"; return; }
   state.writePolicy = event.target.value; renderVoiceControls(); saveLumaPreference("luma.write.policy", state.writePolicy);
 });
 $("#luma-initiative").addEventListener("change", event => {
@@ -801,13 +814,14 @@ $("#chat-form").addEventListener("submit", event => {
   send(text);
 });
 $("#settings-open").addEventListener("click", () => $("#luma-settings").showModal());
-$("#conversations-open").addEventListener("click", async () => {
+$("#conversations-open")?.addEventListener("click", async () => {
   try { await loadConversations(); $("#luma-conversations").showModal(); }
   catch (error) { showError(error); }
 });
 $("#last-message").addEventListener("click", async () => {
   try {
     let visible = [...messages.querySelectorAll(".luma-message.assistant")].map(node => node.textContent || "").filter(Boolean);
+    if (parentMode && !visible.length) { showReply("Aucun message de Luma n’est encore disponible."); return; }
     if (!visible.length && state.conversationId) {
       const data = await api(`/api/luma/conversations/${encodeURIComponent(state.conversationId)}`, { method: "GET" });
       visible = (data.messages || []).filter(message => message.role === "assistant" && message.show !== false).map(message => message.text || "").filter(Boolean);
@@ -826,7 +840,7 @@ $("#last-message").addEventListener("click", async () => {
     if (state.mode === "voice" && !state.muted) speak(last);
   } catch (error) { showError(error); }
 });
-$("#new-conversation").addEventListener("click", () => {
+$("#new-conversation")?.addEventListener("click", () => {
   state.conversationId = null; state.conversationName = "Luma"; state.pending = null;
   messages.replaceChildren(); displayPending(null); fadeReply(); $("#luma-conversations")?.close();
   setPhase("ready", "NOUVELLE DISCUSSION");
@@ -836,6 +850,7 @@ $("#reset-chat").addEventListener("click", async () => {
   state.listenOnly = false; state.lockedDraft = ""; state.responseActive = false;
   state.controller?.abort(); state.controller = null;
   stopVoice(false); cancelSpeech(false); renderVoiceControls(); displayPending(null);
+  if (parentMode) { messages.replaceChildren(); state.conversationId = null; state.conversationName = "Luma"; fadeReply(); return; }
   try { await api("/api/luma/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conversation_id: state.conversationId }) }); messages.replaceChildren(); state.conversationId = null; state.conversationName = "Luma"; fadeReply(); await loadConversations(); }
   catch (error) { showError(error); }
 });
@@ -889,6 +904,10 @@ document.addEventListener("visibilitychange", () => {
     state.controller?.abort(); state.controller = null;
     stopVoice(false); cancelSpeech(false); renderVoiceControls();
   } else resumeListening({ keepReply: true });
+});
+if (parentMode) window.addEventListener("hashchange", () => {
+  if (location.hash === "#luma") resumeListening({ keepReply: true });
+  else { stopVoice(false); cancelSpeech(false); }
 });
 loadLumaIcons("#mode-toggle [data-icon]");
 setMode("voice");
