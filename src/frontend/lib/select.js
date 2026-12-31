@@ -6,6 +6,8 @@
 const CSS = `
 .lum-select-native { display: none !important; }
 .lum-select { position: relative; display: inline-block; min-width: 0; max-width: 100%; }
+.lum-select[hidden] { display: none !important; }
+.lum-select-trigger:disabled { opacity: .55; cursor: not-allowed; }
 /* Mirror of the .ws-field select width rule — the wrapper replaces the
    select in the layout, so it must fill the field like the native did. */
 .ws-field .lum-select { display: block; width: 100%; }
@@ -74,7 +76,7 @@ const escMap = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => escMap[c]);
 
 export function enhanceSelect(select) {
-  if (!select || select.dataset.lumSelect || select.multiple || select.size > 1 || select.disabled) return;
+  if (!select || select.dataset.lumSelect || select.multiple || select.size > 1) return;
   select.dataset.lumSelect = "1";
   select.classList.add("lum-select-native");
   select.setAttribute("aria-hidden", "true");
@@ -168,8 +170,21 @@ export function enhanceSelect(select) {
     options[next].focus();
   });
 
-  // Options injected or toggled after enhancement → refresh the list.
-  new MutationObserver(() => { buildOptions(); syncLabel(); nameTrigger(); })
+  // The visible control follows the hidden native one.
+  const syncState = () => {
+    wrap.hidden = select.hidden;
+    trigger.disabled = select.disabled;
+    if ((select.hidden || select.disabled) && openState.el === wrap) closeAll();
+  };
+
+  // Options injected or toggled after enhancement → refresh the list. It is
+  // only built when open: some catalogs hold hundreds of entries.
+  new MutationObserver(() => {
+    syncState();
+    if (openState.el === wrap) buildOptions();
+    syncLabel();
+    nameTrigger();
+  })
     .observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "disabled"] });
   select.addEventListener("change", () => { syncLabel(); nameTrigger(); });
 
@@ -203,7 +218,7 @@ export function enhanceSelect(select) {
     listEl.querySelector(".is-selected")?.scrollIntoView({ block: "nearest" });
   });
 
-  buildOptions();
+  syncState();
   syncLabel();
   nameTrigger();
 }

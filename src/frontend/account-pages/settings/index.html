@@ -22,7 +22,7 @@
     <script type="module" src="/lib/settings.js"></script>
     <link rel="stylesheet" href="/styles/sidebar.css">
     <link rel="stylesheet" href="/styles/block.css">
-    <link rel="stylesheet" href="/pages/settings/style.css">
+    <link rel="stylesheet" href="/pages/settings/style.css?v=20261231a">
     <script type="module" blocking="render" src="/navbar.js"></script>
   </head>
   <body>
@@ -454,13 +454,8 @@
             </div>
             <h3 class="ws-subhead settings-subpart" id="ai-catalog">Modèles et quotas</h3>
             <div class="set-row set-row-col">
-              <span class="set-label">Modèles et quotas</span>
-              <div class="ai-catalog">
-                <label>Fournisseur<select class="field-input" id="catalogProvider" disabled><option>Chargement…</option></select></label>
-                <label>Rechercher<input class="field-input" type="search" id="catalogSearch" placeholder="Nom ou identifiant" disabled></label>
-                <label>Modèle<select class="field-input" id="catalogModel" disabled></select></label>
-                <div id="catalogQuota" class="model-quota" role="status"></div>
-              </div>
+              <p class="settings-theme-desc">Parcourez les modèles de chaque fournisseur. Choisissez-en un pour voir ses limites et ses quotas.</p>
+              <div class="aip-catalog" id="aiCatalogRoot"><p class="state-msg">Chargement des modèles…</p></div>
             </div>
             <h3 class="ws-subhead settings-subpart" id="ai-providers">Fournisseurs et endpoints IA</h3>
             <p class="settings-theme-desc">Le catalogue, les formats d’appel, les capacités et les quotas sont lus depuis la D1 des paramètres IA. Les paramètres personnalisés sont avancés et déconseillés sans documentation officielle. Les routes Cloudflare AI Gateway restent gérées par Lumaris.</p>
@@ -631,7 +626,7 @@
           <article class="settings-panel bento-block" id="translationPrefs"><p class="state-msg">Chargement des réglages du traducteur…</p></article>
 
           <h3 class="ws-subhead settings-subpart" id="workspace-ai">Priorités des IA</h3>
-          <p class="settings-theme-desc">Pour chaque type de tâche IA, ordonnez les fournisseurs configurés, choisissez le modèle, et ajustez AI Search et le blocage sur échec. Laisser un contexte sans configuration utilise la chaîne par défaut.</p>
+          <p class="settings-theme-desc">Choisissez les modèles utilisés pour chaque usage et leur ordre. Un usage que vous ne modifiez pas garde les réglages par défaut.</p>
           <div id="aiPrefsRoot"><p class="state-msg">Chargement des modèles…</p></div>
 
           <h3 class="ws-subhead settings-subpart" id="workspace-exam-template">Templates d’évaluation</h3>
@@ -791,6 +786,6 @@
       </main>
     </div>
 
-    <script type="module" src="/pages/settings/script.js"></script>
+    <script type="module" src="/pages/settings/script.js?v=20261231a"></script>
   </body>
 </html>

@@ -9,7 +9,7 @@ const DEFAULT_FORMAT = {
 };
 
 let root, providers = [], reviewerModels = [];
-const state = { draft: null, targetId: "", models: [], selectedTestModel: "", reviewerKey: "", diagnostic: "", suggestion: null, busy: false, status: "" };
+const state = { token: "", draft: null, targetId: "", models: [], selectedTestModel: "", reviewerKey: "", diagnostic: "", suggestion: null, busy: false, status: "" };
 
 function node(tag, className = "", text = "") {
   const element = document.createElement(tag);
@@ -141,7 +141,7 @@ function renderForm() {
     label.append(input, node("span", "", text)); checkboxes.append(label);
   }
   const format = field("Format de requête API (JSON)", "request_format", draft.request_format || DEFAULT_FORMAT, "textarea");
-  const keyInput = field("Clé API (vide = conserver la clé existante)", "token", "", "password", state.targetId ? "Clé enregistrée, saisir seulement pour la remplacer" : "Clé du fournisseur");
+  const keyInput = field("Clé API (vide = conserver la clé existante)", "token", state.token, "password", state.targetId ? "Clé enregistrée, saisir seulement pour la remplacer" : "Clé du fournisseur");
   keyInput.querySelector("input").autocomplete = "new-password";
   const review = node("label", "aip-admin-field"); review.append(node("span", "", "Modèle IA qui complète et vérifie cette configuration"));
   const select = document.createElement("select"); select.className = "field-input"; select.dataset.reviewer = "";
@@ -189,17 +189,38 @@ async function openForm(id = "") {
     public_models: provider.public_models, enabled: provider.enabled, request_format: provider.request_format,
   } : { name: "", provider_url: "", models_url: "", quota_url: "", supports_reasoning: false, supports_web_search: false, public_models: false, enabled: true, request_format: DEFAULT_FORMAT };
   state.models = provider?.models || [];
-  state.suggestion = null; state.status = ""; state.reviewerKey = ""; state.selectedTestModel = "";
-  await ensureReviewerModels();
+  state.suggestion = null; state.status = ""; state.reviewerKey = ""; state.selectedTestModel = ""; state.token = "";
+  // Show the form at once: reading every catalog can take several seconds.
   renderForm();
   root.querySelector("[data-provider-form]")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  await ensureReviewerModels();
+  const select = root.querySelector("[data-reviewer]");
+  if (select?.options.length === 1) {
+    select.append(...reviewerModels.map((item) => new Option(`${item.brand} · ${item.name}`, `${item.provider}:${item.nativeId}`)));
+  }
+}
+
+// Keep what was typed: the form is rebuilt after each test.
+function keepDraft(draft) {
+  const { token = "", ...fields } = draft;
+  state.draft = fields;
+  state.token = token;
+}
+
+function closeForm() {
+  state.draft = null; state.targetId = ""; state.status = ""; state.token = "";
+}
+
+// The priorities screen uses the same providers.
+function refreshPriorities() {
+  import("./ai-prefs.js").then((module) => module.refreshCatalogs()).catch(() => undefined);
 }
 
 async function handleAction(button) {
   const action = button.dataset.providerAction, id = button.dataset.providerId || "";
   if (action === "add") return openForm();
   if (action === "edit") return openForm(id);
-  if (action === "cancel") { state.draft = null; state.targetId = ""; state.status = ""; return renderForm(); }
+  if (action === "cancel") { closeForm(); return renderForm(); }
   if (action === "reset") {
     button.disabled = true;
     try { await request(`/api/settings/ai-providers/reset/${encodeURIComponent(id)}`, "POST", {}); await loadProviders(); }
@@ -208,20 +229,23 @@ async function handleAction(button) {
   }
   if (action === "delete") {
     if (!confirm("Supprimer ce fournisseur et sa clé chiffrée ? Les priorités qui l’utilisent devront être modifiées.")) return;
-    try { await request(`/api/settings/ai-providers/delete/${encodeURIComponent(id)}`, "POST", {}); await loadProviders(); }
+    try { await request(`/api/settings/ai-providers/delete/${encodeURIComponent(id)}`, "POST", {}); await loadProviders(); refreshPriorities(); }
     catch (error) { alert(error.message); }
     return;
   }
   if (action === "apply-suggestion") {
     if (!state.suggestion) return;
-    state.draft = { ...currentDraft(), ...state.suggestion };
+    try { keepDraft({ ...currentDraft(), ...state.suggestion }); }
+    catch (error) { return status(error.message, true); }
     state.suggestion = null; state.status = "Suggestion appliquée. Vérifiez les champs avant le test."; renderForm();
     return;
   }
   let draft;
   try { draft = currentDraft(); }
   catch (error) { return status(error.message, true); }
-  const token = root.querySelector('[data-provider-field="token"]')?.value || "";
+  keepDraft(draft);
+  draft = state.draft;
+  const { token } = state;
   const reviewer = getReviewer();
   state.busy = true;
   for (const item of root.querySelectorAll("button")) item.disabled = true;
@@ -245,8 +269,9 @@ async function handleAction(button) {
       const result = await request(`/api/settings/ai-providers/save${state.targetId ? "/" + encodeURIComponent(state.targetId) : ""}`, "POST", {
         draft, token, model: root.querySelector("[data-test-model]")?.value || state.selectedTestModel, reviewer,
       });
-      state.draft = null; state.targetId = ""; state.status = "";
+      closeForm();
       await loadProviders();
+      refreshPriorities();
       status(result.active === false ? "Fournisseur désactivé." : "Fournisseur enregistré et test exact validé.");
     }
   } catch (error) {
@@ -254,8 +279,11 @@ async function handleAction(button) {
     status(error.message || String(error), true);
   } finally {
     state.busy = false;
-    if (state.draft) renderForm();
-    else renderList();
+    // Every button was disabled during the request, including "Ajouter".
+    renderList();
+    renderForm();
+    const add = root.querySelector('[data-provider-action="add"]');
+    if (add) add.disabled = false;
   }
 }
 

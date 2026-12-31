@@ -5,20 +5,29 @@ export const providerNames = {
   openrouter:"OpenRouter", openai:"OpenAI · GPT", anthropic:"Anthropic · Claude",
 };
 
+// Machine codes such as "service_unavailable" are not meant for people.
+function readable(message, fallback) {
+  return message && !/^[a-z0-9_]+$/.test(message) ? message : fallback;
+}
+
 export async function loadProviderDirectory() {
   const response = await authedFetch("/api/settings/ai-providers");
-  const payload = await response.json();
+  const payload = await response.json().catch(() => null);
   const data = payload?.resp ?? payload;
-  if (!response.ok || !Array.isArray(data?.providers)) throw new Error(data?.error || "Fournisseurs IA indisponibles");
+  if (!response.ok || !Array.isArray(data?.providers)) throw new Error(readable(data?.error, "Fournisseurs IA indisponibles"));
   return data.providers;
 }
 
 export async function loadCatalog(provider) {
   const response = await authedFetch("/api/settings/ai-models?"+new URLSearchParams({provider}));
-  const payload = await response.json();
+  const payload = await response.json().catch(() => null);
   const data = payload?.resp ?? payload;
-  if (!response.ok || data?.error || !Array.isArray(data?.models)) throw new Error(data?.error || "Catalogue indisponible");
-  return data.models;
+  const models = Array.isArray(data?.models) ? data.models : [];
+  // A saved list can come with a warning: it is still usable.
+  if (!response.ok || !data || (!models.length && (data.error || data.ok === false))) {
+    throw new Error(readable(data?.error, "Catalogue indisponible pour le moment"));
+  }
+  return models;
 }
 
 // Requests are shared across repeated choices in the four preferences cards.
