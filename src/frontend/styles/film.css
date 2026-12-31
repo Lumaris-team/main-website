@@ -1,0 +1,86 @@
+/* Aperçu animé (lib/film.js) : le texte à gauche, l'image à droite, sans cadre. */
+.film-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: center;
+  gap: clamp(24px, 3vw, 52px);
+  width: auto;
+  /* Plus large que la colonne de la page, quelle que soit celle-ci. */
+  margin-inline: calc(50% - min(1440px, 100vw - 48px) / 2);
+}
+.film-hero h1 { font-size: clamp(34px, 3.9vw, 60px); }
+
+.film { position: relative; aspect-ratio: 16 / 9; min-width: 0; }
+/* Un halo aux couleurs du film déborde autour de lui : aucun bord visible. */
+.film::before {
+  content: "";
+  position: absolute;
+  inset: -16% -9%;
+  background: radial-gradient(ellipse closest-side, rgba(35, 45, 125, .34), rgba(20, 50, 105, .15) 58%, transparent);
+  pointer-events: none;
+}
+.film canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .8s ease;
+  /* Le fond sombre du film disparaît dans celui de la page. */
+  mix-blend-mode: screen;
+  -webkit-mask: linear-gradient(90deg, transparent, #0008 2%, #000 4.8% 95.2%, #0008 98%, transparent), linear-gradient(transparent, #0008 3%, #000 8% 91%, #0008 96%, transparent);
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(90deg, transparent, #0008 2%, #000 4.8% 95.2%, #0008 98%, transparent), linear-gradient(transparent, #0008 3%, #000 8% 91%, #0008 96%, transparent);
+  mask-composite: intersect;
+}
+.film.ready canvas { opacity: 1; }
+
+/* Le curseur n'apparaît qu'au survol, au clavier ou au toucher. */
+.film-bar {
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity .22s ease;
+}
+.film:is(:hover, .show, .idle) .film-bar, .film-bar:has(:focus-visible) { opacity: 1; }
+.film-bar button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #dce4f7;
+  cursor: pointer;
+}
+.film-bar button:hover { color: #a3e0f0; }
+.film-bar button:focus-visible { outline: 2px solid #a3e0f0; outline-offset: -4px; }
+.film-bar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.film-bar input[type="range"] { flex: 1; width: 100%; min-width: 0; height: 44px; margin: 0; --fill: linear-gradient(90deg, #a3e0f0 var(--p, 0%), #ffffff2e var(--p, 0%)); }
+.film-bar input[type="range"]::-webkit-slider-runnable-track { height: 3px; background: var(--fill); }
+.film-bar input[type="range"]::-moz-range-track { height: 3px; background: var(--fill); }
+.film-bar input[type="range"]::-moz-range-progress { background: transparent; }
+.film-bar input[type="range"]::-webkit-slider-thumb { width: 13px; height: 13px; margin-top: -5px; box-shadow: none; }
+.film-bar input[type="range"]::-moz-range-thumb { width: 13px; height: 13px; box-shadow: none; }
+
+.film-error { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; color: #b4bbcf; font-size: .9rem; text-align: center; }
+
+@media (max-width: 860px) {
+  .film-hero { grid-template-columns: minmax(0, 1fr); gap: 22px; margin-inline: 0; }
+  .film-hero.wrap { margin-inline: auto; width: min(1220px, 89%); }
+  .film { margin-inline: -10px; }
+  .film::before { inset: -10% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .film canvas, .film-bar { transition: none; }
+}

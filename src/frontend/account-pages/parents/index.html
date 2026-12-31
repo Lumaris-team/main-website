@@ -14,7 +14,8 @@
     <style>html[data-auth-pending] body { visibility: hidden; }</style>
     <script type="module" blocking="render" src="/account-pages/init-auth.js"></script>
     <script type="module" src="/lib/settings.js"></script>
-    <link rel="stylesheet" href="/pages/parents/style.css?v=20261231b">
+    <link rel="stylesheet" href="/pages/parents/style.css?v=20261231c">
+    <link rel="stylesheet" href="/styles/film.css?v=1">
     <script type="module" blocking="render" src="/navbar.js"></script>
   </head>
   <body>
@@ -99,32 +100,24 @@
       </section>
 
       <section id="tab-possibilites" class="p-panel child-panel" role="tabpanel" aria-labelledby="childTitle" hidden>
-        <header class="child-head">
-          <h1 id="childTitle">Ce que votre enfant <em>peut faire</em></h1>
-          <p>Son espace Lumaris, du cours noté en classe à la dernière révision.</p>
-        </header>
-        <div id="childFilmFrame" class="child-film" role="img" aria-label="Aperçu animé des écrans de Lumaris. L’essentiel est repris dans le texte qui suit.">
-          <video id="childFilm" muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true" width="1920" height="1080" data-poster="https://shared-assets.lumaris.fr.eu.org/presentation/affiche.jpg">
-            <source media="(max-width: 760px)" src="https://shared-assets.lumaris.fr.eu.org/presentation/lumaris-mobile.mp4" type="video/mp4">
-            <source src="https://shared-assets.lumaris.fr.eu.org/presentation/lumaris.mp4" type="video/mp4">
-          </video>
-        </div>
-        <p id="childFilmError" class="p-empty child-error" role="status" hidden>L’aperçu animé est indisponible pour le moment.</p>
-        <div id="childFilmActions" class="child-actions">
-          <button type="button" id="childFilmToggle">Pause</button>
-          <button type="button" id="childFilmSound" aria-pressed="false">Activer le son</button>
-        </div>
-        <div class="child-list">
-          <article><h2>S’organiser</h2><p>Cours, devoirs et contrôles dans un même planning.</p></article>
-          <article><h2>Reprendre ses cours</h2><p>Une photo ou un PDF devient une fiche claire.</p></article>
-          <article><h2>Réviser</h2><p>Flashcards, quiz et méthodes adaptées à chaque objectif.</p></article>
-          <article><h2>Se faire aider</h2><p>L’assistant IA et Luma réexpliquent une notion difficile.</p></article>
+        <div class="film-hero">
+          <div class="child-copy">
+            <h1 id="childTitle">Ce que votre enfant <em>peut faire</em></h1>
+            <p>Son espace Lumaris, du cours noté en classe à la dernière révision.</p>
+            <div class="child-list">
+              <article><h2>S’organiser</h2><p>Cours, devoirs et contrôles dans un même planning.</p></article>
+              <article><h2>Reprendre ses cours</h2><p>Une photo ou un PDF devient une fiche claire.</p></article>
+              <article><h2>Réviser</h2><p>Flashcards, quiz et méthodes adaptées à chaque objectif.</p></article>
+              <article><h2>Se faire aider</h2><p>L’assistant IA et Luma réexpliquent une notion difficile.</p></article>
+            </div>
+          </div>
+          <div class="film" data-film role="group" aria-label="Aperçu animé des écrans de Lumaris"></div>
         </div>
       </section>
     </main>
     <div id="tip" class="p-tip" hidden></div>
     <script type="module" src="/pages/parents/script.js?v=20261231b"></script>
-    <script type="module" src="/pages/parents/possibilites.js"></script>
+    <script type="module" src="/lib/film.js?v=1"></script>
     <script type="module" src="/pages/parents/luma.js"></script>
   </body>
 </html>
