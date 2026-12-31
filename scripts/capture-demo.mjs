@@ -119,15 +119,18 @@ const examples = {
   '/api/ed/homeworks':{data:{'2026-10-15':['Annoter le schéma de la feuille','Lire les pages 32 à 45','Exercices 8 et 9'].map((titre,i)=>({titre,id:100+i,matiere:{libelle:subjects[2-i].subject_name}}))}},
   '/api/ed/timetable':{semaineA,semaineB:semaineA}
 };
+// The pages call the account API through the site: /account/<user>/api/…
+const ACCOUNT_API = /^\/account\/[A-Za-z0-9_-]+(?=\/api\/)/;
 async function serve(route) {
   const url = new URL(route.request().url());
   const headers = {'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'*'};
   if(url.hostname==='shared-assets.lumaris.fr.eu.org'){
     return route.fulfill({contentType:mime[extname(url.pathname)],headers,body:await readFile(shared+url.pathname)});
   }
-  if(url.hostname.endsWith('.workers.dev')){
+  // Answer with the sample data before the Worker tries to reach a real account.
+  if(url.hostname.endsWith('.workers.dev') || (url.origin===origin && ACCOUNT_API.test(url.pathname))){
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
-    return route.fulfill({headers,json:{resp:examples[url.pathname]||{}}});
+    return route.fulfill({headers,json:{resp:examples[url.pathname.replace(ACCOUNT_API,'')]||{}}});
   }
   if(url.origin!==origin)return route.abort();
   if(url.pathname==='/auth/session')return route.fulfill({json:{valid:false}});
@@ -268,6 +271,9 @@ async function capture(browser, mobile) {
     if(tool==='mindmap'||tool==='diagram'){
       // Fit the whole drawing in the capture instead of cropping a scrollable canvas.
       await page.waitForTimeout(1500);
+      // Never publish a drawing whose blocks only show their title.
+      const texts=await page.locator('.cv-modal :is(.cv-mm-text,.cv-diag-body)').allTextContents();
+      if(texts.length<5||texts.some(text=>!text.trim()))throw new Error(tool+': empty blocks');
       await page.locator('.cv-modal .cv-scroll').evaluate(box=>{
         const drawing=box.firstElementChild;
         box.style.overflow='hidden';

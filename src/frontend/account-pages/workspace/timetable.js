@@ -724,6 +724,7 @@ function openSlotEditor({ date, preset = null }) {
   const WD_ORDER = [["L", 1], ["M", 2], ["M", 3], ["J", 4], ["V", 5], ["S", 6], ["D", 0]];
 
   const root = document.createElement("div");
+  root.className = "ws-modal-root"; // passe devant le menu et sa bulle
   root.innerHTML = `
     <div class="ws-modal-backdrop">
       <div class="ws-modal ws-modal-slot" role="dialog" aria-modal="true">

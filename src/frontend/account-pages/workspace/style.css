@@ -2407,7 +2407,8 @@ button.ws-chapter-metric:hover { border-color: rgba(163, 224, 240, .4); backgrou
 .ws-tt-excl input { accent-color: #8cecff; }
 .ws-modal-slot { width: min(560px, 100%); }
 .ws-modal-slot .ws-modal-body { display: flex; flex-direction: column; gap: 14px; }
-.ws-modal-slot .ws-segmented { flex-wrap: wrap; }
+.ws-modal-slot .ws-segmented { flex-wrap: wrap; border-radius: 16px; }
+.ws-modal-slot .ws-seg { border-radius: 12px; }
 .ws-modal-slot input[type="time"], .ws-modal-slot input[type="number"] {
   padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line);
   background: rgba(255,255,255,.03); color: var(--text); font: inherit; font-size: .85rem;
