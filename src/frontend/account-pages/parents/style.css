@@ -179,3 +179,41 @@ body {
   .kpi { padding: 14px; gap: 8px; }
   .period-head { flex-wrap: wrap; gap: 8px; }
 }
+
+/* ---------- Ce qu'ils peuvent faire ---------- */
+.p-hero[hidden], .child-panel [hidden] { display: none; }
+.child-head { text-align: center; }
+.child-head h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.8rem); font-weight: 650; line-height: 1.1; letter-spacing: -.04em; }
+.child-head h1 em { font-style: normal; color: var(--acc); }
+.child-head p { margin: 8px 0 0; color: var(--mut); }
+/* Plus large que la page, et les bords fondus : l'image se mêle au fond. */
+.child-film {
+  position: relative; left: 50%; transform: translateX(-50%);
+  width: min(1440px, 100vw - 24px, (100dvh - 290px) * 16 / 9);
+  min-width: min(100%, 560px); aspect-ratio: 16 / 9; margin-top: 10px;
+}
+.child-film video {
+  display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none;
+  opacity: 0; transition: opacity .7s ease;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 4% 96%, transparent), linear-gradient(transparent, #000 6% 94%, transparent);
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(90deg, transparent, #000 4% 96%, transparent), linear-gradient(transparent, #000 6% 94%, transparent);
+  mask-composite: intersect;
+}
+.child-film video.ready { opacity: 1; }
+.child-film video::-webkit-media-controls { display: none !important; }
+.child-error { padding: 40px 0; text-align: center; }
+.child-actions { display: flex; justify-content: center; gap: 8px; }
+.child-actions button {
+  min-height: 44px; padding: 0 16px; border: 1px solid transparent; border-radius: 12px;
+  background: transparent; color: var(--mut); font: inherit; font-size: .84rem; cursor: pointer;
+}
+.child-actions button:hover { color: var(--txt); background: var(--panel); border-color: var(--line); }
+.child-actions button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.child-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; margin-top: 26px; }
+.child-list article { padding-top: 14px; border-top: 1px solid var(--line); }
+.child-list h2 { margin: 0; font-size: 1rem; font-weight: 650; }
+.child-list p { margin: 5px 0 0; color: var(--mut); font-size: .88rem; line-height: 1.5; }
+@media (max-width: 800px) { .child-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 460px) { .child-list { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
+@media (prefers-reduced-motion: reduce) { .child-film video { transition: none; } }
