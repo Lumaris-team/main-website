@@ -2,6 +2,45 @@
 // Keeping synthesis in the browser avoids sending every reply to a TTS API.
 
 let currentUtterance = null;
+let micContext = null;
+let lastMicState = null;
+
+function unlockMicAudio() {
+  const AudioContextType = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextType) return;
+  try {
+    micContext ||= new AudioContextType();
+    if (micContext.state === "suspended") micContext.resume().catch(() => {});
+  } catch { /* The voice indicator is optional on browsers without Web Audio. */ }
+}
+for (const name of ["pointerdown", "keydown", "touchstart"]) {
+  document.addEventListener(name, unlockMicAudio, { capture: true, passive: true });
+}
+
+/** A quiet, local two-note cue when Luma starts or pauses microphone capture. */
+export function micChime(active) {
+  if (lastMicState === active) return;
+  lastMicState = active;
+  unlockMicAudio();
+  if (!micContext || micContext.state !== "running") return;
+  const now = micContext.currentTime;
+  const notes = active ? [740, 988] : [659, 494];
+  for (let index = 0; index < notes.length; index++) {
+    const oscillator = micContext.createOscillator();
+    const envelope = micContext.createGain();
+    const start = now + index * 0.065;
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(notes[index], start);
+    envelope.gain.setValueAtTime(0.0001, start);
+    envelope.gain.exponentialRampToValueAtTime(0.025, start + 0.012);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, start + 0.13);
+    oscillator.connect(envelope);
+    envelope.connect(micContext.destination);
+    oscillator.start(start);
+    oscillator.stop(start + 0.14);
+    oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); };
+  }
+}
 
 function localFrenchVoices() {
   try {

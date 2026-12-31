@@ -1,6 +1,6 @@
 import { authedFetch } from "/lib/auth.js";
 import { createLumaGalaxy, paletteColors } from "./galaxy.js";
-import { speakWithBrowser } from "/lib/luma-voice.js?v=20261231c";
+import { micChime, speakWithBrowser } from "/lib/luma-voice.js?v=20261231e";
 import "/lib/select.js"; // Lumaris dropdowns for native <select>
 
 async function loadLumaIcons(selector) {
@@ -163,11 +163,13 @@ function clearSilenceTimer() {
   state.silenceTimer = 0;
 }
 function stopVoiceMeter() {
+  const wasListening = !!state.analyser || !!state.stream;
   if (state.meterFrame) cancelAnimationFrame(state.meterFrame);
   state.meterFrame = 0; state.analyser = null;
   if (state.audioContext && state.audioContext.state !== "closed") state.audioContext.close().catch(() => {});
   state.audioContext = null;
   state.stream?.getTracks().forEach(track => track.stop()); state.stream = null;
+  if (wasListening) micChime(false);
   setVoiceLevel(0);
 }
 function startVoiceMeter(stream, recorder = null) {
@@ -178,6 +180,8 @@ function startVoiceMeter(stream, recorder = null) {
   const analyser = audioContext.createAnalyser(); analyser.fftSize = 512;
   audioContext.createMediaStreamSource(stream).connect(analyser);
   state.audioContext = audioContext; state.analyser = analyser; state.voicedFrames = 0;
+  micChime(true);
+  const ignoreChimeUntil = performance.now() + 220;
   const samples = new Uint8Array(analyser.fftSize);
   const meter = () => {
     if (state.analyser !== analyser) return;
@@ -187,7 +191,7 @@ function startVoiceMeter(stream, recorder = null) {
     const rms = Math.sqrt(sum / samples.length);
     setVoiceLevel(Math.min(1, rms * 11));
     const now = performance.now();
-    if (rms > 0.018) {
+    if (now >= ignoreChimeUntil && rms > 0.018) {
       state.lastVoiceAt = now;
       // Un bruit bref ne compte pas comme une phrase.
       if (++state.voicedFrames >= 12) state.speechDetected = true;
@@ -213,6 +217,14 @@ function noSpeechNotice() {
     if (state.voiceSession) setTimeout(() => beginVoiceCapture().catch(showError), 0);
     return;
   }
+  if (parentMode && state.voiceSession) {
+    stopVoice(false);
+    state.voiceSession = true;
+    state.voiceSubmitted = false;
+    setPhase("listening", "JE T’ÉCOUTE · DÉTECTION DE FIN DE PHRASE");
+    setTimeout(() => { if (state.voiceSession) beginVoiceCapture({ keepReply: true }).catch(showError); }, 220);
+    return;
+  }
   stopVoice(false); state.voiceSubmitted = true;
   setPhase("ready", "MICRO EN PAUSE · TOUCHE LA GALAXIE");
   showReply("Je n’ai rien entendu. Touche la galaxie pour réessayer.");
@@ -223,13 +235,17 @@ function expireVoiceSilence() {
   clearSilenceTimer();
   if (state.recorder?.state === "recording") {
     if (!state.speechDetected) {
+      if (parentMode) {
+        state.recorder.stop();
+        return;
+      }
       stopVoice(false);
       updateVoiceButton("Micro en pause", "Réactiver le micro");
       renderVoiceControls();
       setPhase("ready", "MICRO EN PAUSE · TOUCHE LA GALAXIE");
       return;
     }
-    state.voiceSession = false;
+    if (!parentMode) state.voiceSession = false;
     updateVoiceButton("Transcription…", "Transcription avant la mise en pause du micro");
     state.recorder.stop();
     return;
@@ -333,6 +349,7 @@ function requestVoiceConfirmation() {
 }
 function armSilenceTimer(delay = 20000) {
   clearSilenceTimer();
+  if (parentMode && !state.recorder) return;
   state.silenceTimer = setTimeout(() => { state.silenceTimer = 0; expireVoiceSilence(); }, delay);
 }
 function recognitionConstructor() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
@@ -556,7 +573,7 @@ function toggleMute() {
       beginVoiceCapture().catch(showError);
     }
   }
-  api("/api/settings/workspace", {
+  if (!parentMode) api("/api/settings/workspace", {
     method: "PUT", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ setting: "luma.voice.muted", value: muted }),
   }).catch(() => {});

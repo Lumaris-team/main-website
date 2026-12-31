@@ -24,6 +24,11 @@ body.parents-shell.parent-luma-view {
   margin: 0;
 }
 
+/* Let the shared Luma canvas use the same viewport box as its main-page host. */
+#tab-luma.p-panel:not([hidden]) {
+  animation: none;
+}
+
 @media (max-width: 680px) {
   body.parents-shell:not(.parent-luma-view) { padding: 76px 12px 40px; }
 }
