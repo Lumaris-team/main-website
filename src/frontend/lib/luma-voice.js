@@ -1,33 +1,34 @@
-// Voix de Luma, partagée par l'espace élève et l'espace parents.
-// La voix hébergée est essayée une fois ; si elle est indisponible, la voix
-// française du navigateur prend le relais jusqu'au rechargement de la page.
+// Luma speaks with a French voice already installed on the user's device.
+// Keeping synthesis in the browser avoids sending every reply to a TTS API.
 
-let hostedVoice = true;
-let currentUtterance = null; // Safari et Chrome perdent onend si l'objet est libéré.
+let currentUtterance = null;
 
-/** Audio en base64, ou "" quand il faut utiliser la voix du navigateur. */
-export async function hostedSpeech(request, text) {
-  if (!hostedVoice) return "";
+function localFrenchVoices() {
   try {
-    const result = await request({ text, fallback: true });
-    if (result?.audio) return result.audio;
-  } catch { /* La voix du navigateur prend le relais. */ }
-  hostedVoice = false;
-  return "";
+    return (window.speechSynthesis?.getVoices?.() || []).filter(voice =>
+      /^fr(?:[-_]|$)/i.test(voice.lang) && voice.localService !== false,
+    );
+  } catch {
+    return [];
+  }
 }
 
-const PREFERRED = /audrey|am[ée]lie|aur[ée]lie|marie|virginie|denise|hortense|julie|google fran/i;
-function frenchVoice() {
-  const voices = (window.speechSynthesis?.getVoices?.() || []).filter(voice => /^fr/i.test(voice.lang));
-  return voices.find(voice => PREFERRED.test(voice.name)) || voices.find(voice => /^fr[-_]FR/i.test(voice.lang)) || voices[0] || null;
+function frenchFemaleVoice() {
+  const voices = localFrenchVoices();
+  const score = (voice) => {
+    const name = voice.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    let value = /^fr[-_]fr$/i.test(voice.lang) ? 30 : 0;
+    if (/amelie|audrey|aurelie|hortense|julie|marie|virginie|denise/.test(name)) value += 100;
+    if (/premium|enhanced|natural|siri/.test(name)) value += 25;
+    if (/thomas|henri|paul|male/.test(name)) value -= 100;
+    return value;
+  };
+  return voices.sort((a, b) => score(b) - score(a))[0] || null;
 }
-// Certains navigateurs ne chargent leurs voix qu'après un premier appel.
-try { window.speechSynthesis?.getVoices?.(); } catch { /* Facultatif. */ }
 
-// Les longues phrases d'un seul bloc sont coupées par certains navigateurs.
 function chunks(text) {
   const result = [];
-  for (const sentence of text.match(/[^.!?…]+[.!?…]*\s*/g) || [text]) {
+  for (const sentence of String(text).match(/[^.!?…]+[.!?…]*\s*/g) || [String(text)]) {
     const last = result.at(-1);
     if (last && last.length + sentence.length <= 180) result[result.length - 1] = last + sentence;
     else result.push(sentence);
@@ -38,15 +39,20 @@ function chunks(text) {
 function utter(text, setStop) {
   const synth = window.speechSynthesis;
   return new Promise(resolve => {
-    const utterance = new window.SpeechSynthesisUtterance(text);
-    const voice = frenchVoice();
+    const utterance = new SpeechSynthesisUtterance(text);
+    const voice = frenchFemaleVoice();
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || "fr-FR";
+    utterance.rate = 0.96;
+    utterance.pitch = 1.06;
     let timer = 0;
-    const finish = () => { clearTimeout(timer); if (currentUtterance === utterance) currentUtterance = null; resolve(); };
+    const finish = () => {
+      clearTimeout(timer);
+      if (currentUtterance === utterance) currentUtterance = null;
+      resolve();
+    };
     utterance.onend = finish;
     utterance.onerror = finish;
-    // Sans ce délai, un navigateur qui bloque la voix sans prévenir figerait Luma.
     timer = setTimeout(() => { synth.cancel(); finish(); }, 5000 + text.length * 120);
     setStop(() => { synth.cancel(); finish(); });
     currentUtterance = utterance;
@@ -54,38 +60,13 @@ function utter(text, setStop) {
   });
 }
 
-/** Lit le texte avec la voix du navigateur. onStop reçoit la fonction d'arrêt. */
 export async function speakWithBrowser(text, onStop = () => {}) {
-  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return; // La réponse reste affichée.
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  // Prime the device's voice list; some browsers populate it asynchronously.
+  try { window.speechSynthesis.getVoices(); } catch { /* Optional browser API. */ }
   let stopped = false;
   for (const part of chunks(text)) {
     if (stopped) return;
     await utter(part, stop => onStop(() => { stopped = true; stop(); }));
   }
-}
-
-/** Délai au-delà duquel une demande est considérée comme longue. */
-export const ANNOUNCE_DELAY = 2500;
-export const LONG_REQUEST_LINE = "Je vais analyser ça, un instant.";
-
-const TOPICS = [
-  [/\b(notes?|moyennes?|bulletins?|resultats?)\b/, "notes"],
-  [/\b(devoirs?|taches?|controles?|evaluations?|interros?)\b/, "devoirs"],
-  [/\b(planning|emploi du temps|agenda|horaires?)\b/, "planning"],
-  [/\b(cours|chapitres?|fiches?|lecons?|matieres?)\b/, "cours"],
-];
-const LABELS = {
-  student: { notes: "tes notes", devoirs: "tes devoirs", planning: "ton planning", cours: "tes cours" },
-  parent: { notes: "les notes", devoirs: "les devoirs", planning: "le planning", cours: "les cours" },
-};
-const HEAVY = /\b(analyse[rsz]?|resume[rsz]?|compare[rsz]?|bilan|fai[st] le point|organise[rsz]?|prepare[rsz]?|cherche[rsz]?|retrouve[rsz]?|verifie[rsz]?|calcule[rsz]?|liste[rsz]?)\b/;
-const PERSONAL = /\b(mes|mon|ma|ses|son|sa|ai-je|j'ai|a-t-il|a-t-elle|aujourd'hui|demain|hier|semaine|mois|trimestre|prochaine?s?|derniere?s?)\b/;
-
-/** Phrase à dire avant une demande qui s'annonce longue, sinon "". */
-export function announcementFor(text, audience = "student") {
-  const clean = String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘]/g, "'").toLowerCase();
-  const heavy = HEAVY.test(clean);
-  const topic = TOPICS.find(([pattern]) => pattern.test(clean))?.[1];
-  if (topic && (heavy || PERSONAL.test(clean))) return `Je vais analyser ${LABELS[audience][topic]}, un instant.`;
-  return heavy || clean.length > 180 ? LONG_REQUEST_LINE : "";
 }

@@ -1,15 +1,15 @@
 import { authedFetch } from "/lib/auth.js";
 // /pages/luma/ désigne la page publique : le module de l'espace est ici.
 import { createLumaGalaxy } from "/account-pages/luma/galaxy.js";
-import { hostedSpeech, speakWithBrowser, announcementFor, ANNOUNCE_DELAY, LONG_REQUEST_LINE } from "/lib/luma-voice.js";
+import { speakWithBrowser } from "/lib/luma-voice.js?v=20261231c";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("parentLumaGalaxy");
 const galaxy = createLumaGalaxy(canvas);
 const state = {
   busy: false, muted: false, voiceSession: false, starting: false, recording: false, recorder: null,
-  stream: null, chunks: [], audioContext: null, playbackContext: null, analyser: null, meterFrame: 0,
-  startedAt: 0, lastVoiceAt: 0, heardVoice: false, audio: null, speechStop: null,
+  stream: null, chunks: [], audioContext: null, analyser: null, meterFrame: 0,
+  startedAt: 0, lastVoiceAt: 0, heardVoice: false, speechStop: null,
   speechQueue: Promise.resolve(), generation: 0,
 };
 
@@ -44,17 +44,7 @@ function stopSpeech() {
   state.generation++;
   state.speechQueue = Promise.resolve();
   state.speechStop?.(); state.speechStop = null;
-  if (state.audio) { try { state.audio.stop(); } catch {} try { state.audio.disconnect(); } catch {} state.audio = null; }
 }
-function unlockPlayback() {
-  const AudioContextType = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextType) return;
-  try {
-    state.playbackContext ||= new AudioContextType();
-    if (state.playbackContext.state === "suspended") state.playbackContext.resume().catch(() => {});
-  } catch { /* The voice route will report playback errors if the browser blocks audio. */ }
-}
-for (const name of ["pointerdown", "keydown", "touchend"]) document.addEventListener(name, unlockPlayback, { capture: true, passive: true });
 function speak(text, phase = "speaking", label = "JE TE RÉPONDS") {
   const phrase = String(text || "").trim();
   // Rien n'est lu à voix haute depuis un autre onglet de l'espace parents.
@@ -63,35 +53,8 @@ function speak(text, phase = "speaking", label = "JE TE RÉPONDS") {
   state.speechQueue = state.speechQueue.then(async () => {
     if (generation !== state.generation || state.muted) return;
     setPhase(phase, label);
-    const encoded = await hostedSpeech((body) => post("/api/luma/speak", body), phrase);
-    if (generation !== state.generation || state.muted) return;
-    if (!encoded) {
-      await speakWithBrowser(phrase, (stop) => { state.speechStop = stop; });
-      if (generation === state.generation) state.speechStop = null;
-      return;
-    }
-    const binary = atob(encoded);
-    const bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-    unlockPlayback();
-    if (!state.playbackContext) throw new Error("La lecture vocale n’est pas disponible dans ce navigateur.");
-    if (state.playbackContext.state === "suspended") await state.playbackContext.resume();
-    const audioData = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    const buffer = await state.playbackContext.decodeAudioData(audioData);
-    if (generation !== state.generation || state.muted) return;
-    const source = state.playbackContext.createBufferSource();
-    source.buffer = buffer;
-    source.connect(state.playbackContext.destination);
-    state.audio = source;
-    await new Promise((resolve, reject) => {
-      state.speechStop = resolve;
-      source.onended = resolve;
-      try { source.start(0); } catch (error) { reject(error); }
-    }).finally(() => {
-      state.speechStop = null;
-      try { source.disconnect(); } catch {}
-      state.audio = null;
-    });
+    await speakWithBrowser(phrase, (stop) => { state.speechStop = stop; });
+    if (generation === state.generation) state.speechStop = null;
   }).catch((error) => {
     $("parentLumaStatus").textContent = error?.message || "La voix de Luma est indisponible.";
   });
@@ -109,15 +72,13 @@ async function send(raw, fromVoice = false) {
   appendMessage("user", text);
   setReply("");
   setPhase("thinking", "LUMA RÉFLÉCHIT");
-  // Luma prévient seulement quand la demande s'annonce longue, ou dure déjà.
-  const announce = (line) => { speak(line, "thinking", "J’ANALYSE"); };
-  const announcement = announcementFor(text, "parent");
-  let slowTimer = 0;
-  if (announcement) announce(announcement);
-  else slowTimer = setTimeout(() => announce(LONG_REQUEST_LINE), ANNOUNCE_DELAY);
   try {
-    const result = await post("/api/luma/turn", { text });
-    clearTimeout(slowTimer);
+    let result = await post("/api/luma/turn", { text });
+    if (result.type === "research") {
+      $("parentLumaStatus").textContent = "Luma vérifie les informations scolaires en lecture seule…";
+      if (result.intro) await speak(result.intro, "thinking", "JE REGARDE LES DONNÉES");
+      result = await post("/api/luma/turn", { text, execute_plan: result.plan });
+    }
     const reply = String(result.text || "Je n’ai pas pu répondre pour le moment.");
     if (result.show !== false) {
       appendMessage("assistant", reply);
@@ -131,11 +92,10 @@ async function send(raw, fromVoice = false) {
     setReply(message);
     $("parentLumaStatus").textContent = message;
   } finally {
-    clearTimeout(slowTimer);
     state.busy = false;
     $("parentLumaInput").disabled = false;
     if (!state.recording) setPhase("ready", "TOUCHE LA GALAXIE POUR PARLER");
-    if (state.voiceSession) startRecording();
+    if (state.voiceSession) setTimeout(() => { if (state.voiceSession && !state.busy && !state.recording) startRecording(); }, 220);
   }
   if (!fromVoice) $("parentLumaInput").focus();
 }

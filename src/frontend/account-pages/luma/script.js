@@ -1,6 +1,6 @@
 import { authedFetch } from "/lib/auth.js";
 import { createLumaGalaxy, paletteColors } from "./galaxy.js";
-import { hostedSpeech, speakWithBrowser, announcementFor, ANNOUNCE_DELAY, LONG_REQUEST_LINE } from "/lib/luma-voice.js";
+import { speakWithBrowser } from "/lib/luma-voice.js?v=20261231c";
 import "/lib/select.js"; // Lumaris dropdowns for native <select>
 
 async function loadLumaIcons(selector) {
@@ -19,7 +19,7 @@ const state = {
   analyser: null, lastVoiceAt: 0, lastSilenceArm: 0, speechDetected: false, silenceExpired: false, listenOnly: false, lockedDraft: "",
   muted: localStorage.getItem("lumaris_luma_voice_muted") === "true", controller: null,
   responseActive: false, responseSpeechDone: false, speechEpoch: 0, captureStarting: false, captureEpoch: 0, confirmationListening: false,
-  speechQueue: Promise.resolve(), speechPending: 0, audio: null, audioUrl: null, speechStop: null, playbackContext: null,
+  speechQueue: Promise.resolve(), speechPending: 0, speechStop: null,
   autoConfirm: false, micPaused: false, recognitionBlocked: false, voicedFrames: 0,
   conversationId: null, conversationName: "Luma", conversations: [],
 };
@@ -65,7 +65,9 @@ function finishVoiceResponse() {
     requestVoiceConfirmation();
     return;
   }
-  if (state.mode === "voice" && state.voiceSession) beginVoiceCapture().catch(showError);
+  if (state.mode === "voice" && state.voiceSession) setTimeout(() => {
+    if (state.mode === "voice" && state.voiceSession && !state.busy && !speechIsActive()) beginVoiceCapture().catch(showError);
+  }, 220);
   else setPhase("ready", state.mode === "voice" ? "TOUCHE LA GALAXIE POUR PARLER" : "PRÊTE QUAND TU VEUX");
 }
 function cancelSpeech(finishResponse = true) {
@@ -73,21 +75,9 @@ function cancelSpeech(finishResponse = true) {
   state.speechPending = 0;
   state.speechQueue = Promise.resolve();
   state.speechStop?.(); state.speechStop = null;
-  if (state.audio) { try { state.audio.stop(); } catch {} try { state.audio.disconnect(); } catch {} state.audio = null; }
-  if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
-  state.audioUrl = null;
   if (finishResponse && state.responseActive) finishVoiceResponse();
 }
-function speechIsActive() { return state.speechPending > 0 || !!state.audio; }
-function unlockPlayback() {
-  const AudioContextType = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextType) return;
-  try {
-    state.playbackContext ||= new AudioContextType();
-    if (state.playbackContext.state === "suspended") state.playbackContext.resume().catch(() => {});
-  } catch { /* The voice route will report playback errors if the browser blocks audio. */ }
-}
-for (const name of ["pointerdown", "keydown", "touchend"]) document.addEventListener(name, unlockPlayback, { capture: true, passive: true });
+function speechIsActive() { return state.speechPending > 0; }
 function speak(text, enabled = state.mode === "voice", { final = false } = {}) {
   if (!enabled || !text || state.muted || state.listenOnly) {
     if (final) finishVoiceResponse();
@@ -99,36 +89,9 @@ function speak(text, enabled = state.mode === "voice", { final = false } = {}) {
   state.speechPending++;
   state.speechQueue = state.speechQueue.then(async () => {
     if (epoch !== state.speechEpoch || state.muted) return;
-    const encoded = await hostedSpeech(body => api("/api/luma/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), phrase);
-    if (epoch !== state.speechEpoch || state.muted) return;
-    if (!encoded) {
-      if (final) setPhase("speaking", "JE TE RÉPONDS");
-      await speakWithBrowser(phrase, stop => { state.speechStop = stop; });
-      if (epoch === state.speechEpoch) state.speechStop = null;
-      return;
-    }
-    const binary = atob(encoded), bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-    unlockPlayback();
-    if (!state.playbackContext) throw new Error("La lecture vocale n’est pas disponible dans ce navigateur.");
-    if (state.playbackContext.state === "suspended") await state.playbackContext.resume();
-    const audioData = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    const buffer = await state.playbackContext.decodeAudioData(audioData);
-    if (epoch !== state.speechEpoch || state.muted) return;
-    const source = state.playbackContext.createBufferSource();
-    source.buffer = buffer;
-    source.connect(state.playbackContext.destination);
-    state.audio = source;
     if (final) setPhase("speaking", "JE TE RÉPONDS");
-    await new Promise((resolve, reject) => {
-      state.speechStop = resolve;
-      source.onended = resolve;
-      try { source.start(0); } catch (error) { reject(error); }
-    }).finally(() => {
-      state.speechStop = null;
-      try { source.disconnect(); } catch {}
-      state.audio = null;
-    });
+    await speakWithBrowser(phrase, stop => { state.speechStop = stop; });
+    if (epoch === state.speechEpoch) state.speechStop = null;
   }).catch((error) => {
     if (epoch === state.speechEpoch && error?.name !== "AbortError") showError(error);
   }).finally(() => {
@@ -604,19 +567,21 @@ async function send(raw, fromVoice = false) {
   state.responseActive = state.mode === "voice"; state.responseSpeechDone = !state.responseActive;
   const controller = new AbortController(); state.controller = controller;
   setPhase("thinking", "LUMA RÉFLÉCHIT");
-  // Luma prévient seulement quand la demande s'annonce longue, ou dure déjà.
-  const announce = line => {
-    if (controller.signal.aborted || state.controller !== controller || state.listenOnly) return;
-    setPhase("thinking", "J’ANALYSE");
-    speak(line);
-  };
-  const announcement = announcementFor(text);
-  let slowTimer = 0;
-  if (announcement) announce(announcement);
-  else slowTimer = setTimeout(() => announce(LONG_REQUEST_LINE), ANNOUNCE_DELAY);
   try {
-    const result = await api("/api/luma/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, write_policy: state.writePolicy, initiative: state.initiative, conversation_id: state.conversationId, conversation_name: state.conversationName }), signal: controller.signal });
-    clearTimeout(slowTimer);
+    let result = await api("/api/luma/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, write_policy: state.writePolicy, initiative: state.initiative, conversation_id: state.conversationId, conversation_name: state.conversationName }), signal: controller.signal });
+    if (result.type === "research") {
+      if (result.intro && state.mode === "voice" && !state.listenOnly) {
+        setPhase("thinking", "JE REGARDE TES DONNÉES");
+        speak(result.intro, true);
+        await state.speechQueue;
+      }
+      if (controller.signal.aborted || state.controller !== controller || state.listenOnly) return;
+      result = await api("/api/luma/turn", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, write_policy: state.writePolicy, initiative: state.initiative, execute_turn_id: result.turn_id, databases: result.databases }),
+        signal: controller.signal,
+      });
+    }
     state.conversationId = result.conversation_id || state.conversationId;
     state.conversationName = result.conversation_name || state.conversationName;
     if (state.listenOnly) return;
@@ -644,7 +609,6 @@ async function send(raw, fromVoice = false) {
     else state.responseSpeechDone = true;
   }
   finally {
-    clearTimeout(slowTimer);
     if (state.controller === controller) state.controller = null;
     state.busy = false;
     if (state.autoConfirm && state.mode === "chat") { state.autoConfirm = false; confirmPending(true); }
