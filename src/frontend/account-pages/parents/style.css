@@ -155,7 +155,8 @@ body {
 .parent-luma-head p:last-child { max-width:640px; margin:7px 0 0; color:var(--mut); line-height:1.55; }
 .parent-luma-privacy { display:inline-flex; align-items:center; gap:8px; flex:none; padding:9px 13px; border:1px solid rgba(140,236,255,.22); border-radius:999px; background:rgba(140,236,255,.07); color:var(--acc); font-size:.8rem; }
 .parent-luma-orbit { position:relative; display:grid; place-items:center; min-height:290px; margin:20px 0 14px; overflow:hidden; border:1px solid var(--line); border-radius:24px; background:radial-gradient(ellipse at 50% 46%,rgba(75,90,181,.18),rgba(8,9,18,.3) 56%,rgba(8,9,18,.65)); }
-#parentLumaGalaxy { width:min(270px,76vw); height:min(270px,76vw); display:block; }
+#parentLumaGalaxy { width:min(270px,76vw); height:min(270px,76vw); display:block; cursor:pointer; border-radius:24px; }
+#parentLumaGalaxy:focus-visible { outline:2px solid var(--acc); outline-offset:4px; }
 #parentLumaPhase { position:absolute; bottom:21px; color:var(--mut); font-size:.75rem; letter-spacing:.12em; text-transform:uppercase; text-align:center; }
 .parent-luma-reply { position:absolute; top:20px; left:50%; transform:translateX(-50%); width:min(680px,calc(100% - 32px)); padding:12px 16px; border:1px solid rgba(196,207,255,.17); border-radius:16px; background:rgba(14,18,37,.62); backdrop-filter:blur(16px); color:var(--txt); line-height:1.45; text-align:center; }
 .parent-luma-messages { display:flex; flex-direction:column; gap:8px; padding:2px 2px 10px; }
@@ -164,15 +165,12 @@ body {
 .parent-luma-form { display:flex; align-items:flex-end; gap:9px; padding:8px; border:1px solid var(--line); border-radius:19px; background:rgba(255,255,255,.035); }
 .parent-luma-form textarea { flex:1; min-width:0; max-height:180px; resize:vertical; border:0; outline:0; padding:10px 8px; background:transparent; color:var(--txt); font:inherit; line-height:1.45; }
 .parent-luma-form textarea::placeholder { color:var(--mut); }
-.parent-luma-mic,.parent-luma-mute,.parent-luma-send { flex:0 0 42px; width:42px; height:42px; display:grid; place-items:center; border:1px solid var(--line); border-radius:14px; background:rgba(255,255,255,.045); color:var(--txt); cursor:pointer; font-size:1.2rem; }
+.parent-luma-mute,.parent-luma-send { flex:0 0 42px; width:42px; height:42px; display:grid; place-items:center; border:1px solid var(--line); border-radius:14px; background:rgba(255,255,255,.045); color:var(--txt); cursor:pointer; font-size:1.2rem; }
 .parent-luma-mute[aria-pressed="true"] { color:var(--mut); opacity:.72; }
 .parent-luma-send { background:var(--acc); color:#07101a; border-color:transparent; font-weight:800; }
-.parent-luma-mic[aria-pressed="true"] { color:#fff; border-color:rgba(255,143,143,.55); background:rgba(255,143,143,.12); animation:parent-luma-pulse 1.5s ease-in-out infinite; }
-.parent-luma-mic:disabled,.parent-luma-send:disabled { opacity:.48; cursor:wait; }
+.parent-luma-send:disabled { opacity:.48; cursor:wait; }
 .parent-luma-status { margin:9px 5px 0; color:var(--mut); font-size:.78rem; }
-@keyframes parent-luma-pulse { 50% { box-shadow:0 0 0 7px rgba(255,143,143,.08); } }
 @media (max-width:640px) { .parent-luma-head { flex-direction:column; gap:12px; } .parent-luma-orbit { min-height:245px; } .parent-luma-reply { top:12px; font-size:.9rem; } .parent-luma-message { max-width:92%; } }
-@media (prefers-reduced-motion:reduce) { .parent-luma-mic[aria-pressed="true"] { animation:none; } }
 @media (max-width: 520px) {
   body { padding-inline: 14px; }
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

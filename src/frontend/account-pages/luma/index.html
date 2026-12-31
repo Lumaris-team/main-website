@@ -41,7 +41,7 @@
       </div>
     </header>
     <section class="luma-stage" aria-label="Assistant Luma">
-      <div class="luma-orbit" id="luma-orbit" role="button" tabindex="0" aria-label="Galaxie animée de Luma">
+      <div class="luma-orbit" id="luma-orbit" role="button" tabindex="0" aria-label="Parler à Luma" title="Toucher pour mettre le micro en pause ou reprendre">
         <canvas id="luma-galaxy" aria-hidden="true"></canvas>
       </div>
       <div class="luma-phase" id="luma-phase" role="status" aria-live="polite">Prête quand tu veux</div>
@@ -53,17 +53,12 @@
       <div class="luma-messages" id="luma-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
     </section>
     <section class="luma-controls" aria-label="Commande vocale">
-      <button class="luma-talk" type="button" id="talk-button">
-        <span class="luma-mic-ring"><svg id="mic-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="9" y="3" width="6" height="12" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-4 0h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-        <span id="talk-label">Parler à Luma</span>
-        <span class="luma-talk-hint" id="talk-hint">Luma détecte la fin de ta phrase · pause micro après 20 s</span>
-      </button>
       <form class="luma-chat-form" id="chat-form" hidden>
         <label class="sr-only" for="chat-input">Message à Luma</label>
         <textarea id="chat-input" rows="1" placeholder="Écris à Luma…"></textarea>
         <button type="submit" aria-label="Envoyer le message">↑</button>
       </form>
-      <p class="luma-privacy">Le cadenas active l’écoute seule. Le bouton son coupe la voix de Luma. Le micro s’arrête pendant toute réponse; Lumaris ne conserve pas l’audio brut. <a href="/security#donnees">Confidentialité</a>. Toute modification demande une vérification et ton accord.</p>
+      <p class="luma-privacy">En mode voix, Luma écoute dès l’ouverture; touche la galaxie pour mettre le micro en pause. Le cadenas active l’écoute seule. Le bouton son coupe la voix de Luma. Le micro s’arrête pendant toute réponse; Lumaris ne conserve pas l’audio brut. <a href="/security#donnees">Confidentialité</a>. Toute modification demande une vérification et ton accord.</p>
     </section>
     <section class="luma-pending" id="luma-pending" hidden aria-live="polite">
       <div class="pending-icon">✓</div><div><span class="luma-eyebrow">Validation nécessaire</span><strong id="pending-summary"></strong><small>Une seconde IA a contrôlé cette demande.</small><dl class="pending-diff" id="pending-diff"></dl></div>

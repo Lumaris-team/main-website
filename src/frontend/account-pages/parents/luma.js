@@ -1,11 +1,13 @@
 import { authedFetch } from "/lib/auth.js";
-import { createLumaGalaxy } from "/pages/luma/galaxy.js";
+// /pages/luma/ désigne la page publique : le module de l'espace est ici.
+import { createLumaGalaxy } from "/account-pages/luma/galaxy.js";
+import { hostedSpeech, speakWithBrowser, announcementFor, ANNOUNCE_DELAY, LONG_REQUEST_LINE } from "/lib/luma-voice.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("parentLumaGalaxy");
 const galaxy = createLumaGalaxy(canvas);
 const state = {
-  busy: false, muted: false, voiceSession: false, recording: false, recorder: null,
+  busy: false, muted: false, voiceSession: false, starting: false, recording: false, recorder: null,
   stream: null, chunks: [], audioContext: null, playbackContext: null, analyser: null, meterFrame: 0,
   startedAt: 0, lastVoiceAt: 0, heardVoice: false, audio: null, speechStop: null,
   speechQueue: Promise.resolve(), generation: 0,
@@ -24,11 +26,9 @@ function setReply(text) {
   reply.textContent = text;
   reply.hidden = !text;
 }
+// La galaxie sert de commande vocale : la toucher coupe ou reprend l'écoute.
 function updateMic(active) {
-  const button = $("parentLumaMic");
-  button.setAttribute("aria-pressed", String(active));
-  button.setAttribute("aria-label", active ? "Arrêter l’écoute de Luma" : "Parler à Luma");
-  button.title = active ? "Arrêter l’écoute" : "Parler à Luma";
+  canvas.setAttribute("aria-label", active ? "Mettre le micro en pause" : "Parler à Luma");
 }
 async function post(path, body) {
   const response = await authedFetch(path, {
@@ -55,16 +55,22 @@ function unlockPlayback() {
   } catch { /* The voice route will report playback errors if the browser blocks audio. */ }
 }
 for (const name of ["pointerdown", "keydown", "touchend"]) document.addEventListener(name, unlockPlayback, { capture: true, passive: true });
-function speak(text) {
+function speak(text, phase = "speaking", label = "JE TE RÉPONDS") {
   const phrase = String(text || "").trim();
-  if (!phrase || state.muted) return state.speechQueue;
+  // Rien n'est lu à voix haute depuis un autre onglet de l'espace parents.
+  if (!phrase || state.muted || document.hidden || location.hash !== "#luma") return state.speechQueue;
   const generation = state.generation;
   state.speechQueue = state.speechQueue.then(async () => {
     if (generation !== state.generation || state.muted) return;
-    setPhase("speaking", "JE TE RÉPONDS");
-    const result = await post("/api/luma/speak", { text: phrase });
+    setPhase(phase, label);
+    const encoded = await hostedSpeech((body) => post("/api/luma/speak", body), phrase);
     if (generation !== state.generation || state.muted) return;
-    const binary = atob(result.audio || "");
+    if (!encoded) {
+      await speakWithBrowser(phrase, (stop) => { state.speechStop = stop; });
+      if (generation === state.generation) state.speechStop = null;
+      return;
+    }
+    const binary = atob(encoded);
     const bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
     unlockPlayback();
@@ -97,24 +103,26 @@ async function send(raw, fromVoice = false) {
   if (!text || state.busy) return;
   state.busy = true;
   $("parentLumaInput").disabled = true;
-  $("parentLumaMic").disabled = true;
+  // Une question écrite pendant l'écoute remplace l'enregistrement en cours.
+  discardRecording();
   $("parentLumaStatus").textContent = "Luma consulte les données autorisées en lecture seule…";
   appendMessage("user", text);
   setReply("");
   setPhase("thinking", "LUMA RÉFLÉCHIT");
+  // Luma prévient seulement quand la demande s'annonce longue, ou dure déjà.
+  const announce = (line) => { speak(line, "thinking", "J’ANALYSE"); };
+  const announcement = announcementFor(text, "parent");
+  let slowTimer = 0;
+  if (announcement) announce(announcement);
+  else slowTimer = setTimeout(() => announce(LONG_REQUEST_LINE), ANNOUNCE_DELAY);
   try {
-    await speak("Je regarde les informations utiles.");
     const result = await post("/api/luma/turn", { text });
-    for (const event of result.events || []) {
-      setPhase(event.phase === "lecture" ? "thinking" : "thinking", event.phase === "lecture" ? "JE CONSULTE" : "J’ANALYSE");
-      if (event.text) await speak(event.text);
-    }
+    clearTimeout(slowTimer);
     const reply = String(result.text || "Je n’ai pas pu répondre pour le moment.");
     if (result.show !== false) {
       appendMessage("assistant", reply);
       setReply(reply);
     }
-    setPhase("speaking", "JE TE RÉPONDS");
     if (result.show !== false) await speak(reply);
     await state.speechQueue;
   } catch (error) {
@@ -123,10 +131,10 @@ async function send(raw, fromVoice = false) {
     setReply(message);
     $("parentLumaStatus").textContent = message;
   } finally {
+    clearTimeout(slowTimer);
     state.busy = false;
     $("parentLumaInput").disabled = false;
-    $("parentLumaMic").disabled = false;
-    if (!state.recording) setPhase("ready", "PRÊTE QUAND TU VEUX");
+    if (!state.recording) setPhase("ready", "TOUCHE LA GALAXIE POUR PARLER");
     if (state.voiceSession) startRecording();
   }
   if (!fromVoice) $("parentLumaInput").focus();
@@ -146,22 +154,31 @@ function closeRecorder() {
   state.recording = false;
   updateMic(false);
 }
+function discardRecording() {
+  if (state.recorder?.state === "recording") { state.recording = false; state.recorder.stop(); }
+  if (state.stream) closeRecorder();
+}
 async function startRecording() {
-  if (state.busy || state.recording || !state.voiceSession) return;
+  if (state.busy || state.recording || state.starting || !state.voiceSession) return;
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
     state.voiceSession = false;
     updateMic(false);
     $("parentLumaStatus").textContent = "La capture vocale n’est pas disponible dans ce navigateur. Tu peux écrire ta question.";
     return;
   }
+  state.starting = true;
   try {
-    state.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    // L'onglet a pu être quitté pendant la demande d'autorisation.
+    if (!state.voiceSession || state.busy) { for (const track of stream.getTracks()) track.stop(); return; }
+    state.stream = stream;
     state.chunks = [];
     const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((item) => MediaRecorder.isTypeSupported?.(item));
     state.recorder = mime ? new MediaRecorder(state.stream, { mimeType: mime }) : new MediaRecorder(state.stream);
     state.recorder.addEventListener("dataavailable", (event) => { if (event.data?.size) state.chunks.push(event.data); });
     state.recorder.start(250);
     state.audioContext = new AudioContext();
+    if (state.audioContext.state === "suspended") state.audioContext.resume().catch(() => {});
     const source = state.audioContext.createMediaStreamSource(state.stream);
     state.analyser = state.audioContext.createAnalyser();
     state.analyser.fftSize = 512;
@@ -186,7 +203,7 @@ async function startRecording() {
         state.voiceSession = false;
         closeRecorder();
         setPhase("ready", "MICRO EN PAUSE");
-        $("parentLumaStatus").textContent = "Micro en pause après 20 secondes sans parole.";
+        $("parentLumaStatus").textContent = "Micro en pause après 20 secondes sans parole. Touchez la galaxie pour reprendre.";
         return;
       }
       state.meterFrame = requestAnimationFrame(meter);
@@ -195,7 +212,10 @@ async function startRecording() {
   } catch (error) {
     state.voiceSession = false;
     closeRecorder();
-    $("parentLumaStatus").textContent = error?.message || "Autorise le microphone pour parler à Luma.";
+    setPhase("ready", "MICRO EN PAUSE");
+    $("parentLumaStatus").textContent = "Autorisez le micro pour ce site, puis touchez la galaxie. Vous pouvez aussi écrire votre question.";
+  } finally {
+    state.starting = false;
   }
 }
 function stopAndTranscribe() {
@@ -215,11 +235,15 @@ function stopAndTranscribe() {
       const result = await post("/api/luma/transcribe", { audio: btoa(binary), mime: blob.type || "audio/webm", lang: "fr" });
       const text = String(result.text || result.transcription || "").trim();
       if (text) await send(text, true);
-      else { $("parentLumaStatus").textContent = "Je n’ai pas entendu de phrase. Tu peux réessayer ou écrire ta question."; setPhase("ready", "PRÊTE QUAND TU VEUX"); }
+      else {
+        state.voiceSession = false;
+        $("parentLumaStatus").textContent = "Je n’ai pas entendu de phrase. Touchez la galaxie pour réessayer, ou écrivez votre question.";
+        setPhase("ready", "MICRO EN PAUSE");
+      }
     } catch (error) {
       state.voiceSession = false;
       $("parentLumaStatus").textContent = error?.message || "La transcription est indisponible.";
-      setPhase("ready", "PRÊTE QUAND TU VEUX");
+      setPhase("ready", "TOUCHE LA GALAXIE POUR PARLER");
     }
   }, { once: true });
   recorder.stop();
@@ -233,19 +257,37 @@ $("parentLumaForm").addEventListener("submit", (event) => {
   input.value = "";
   send(text).catch(() => {});
 });
-$("parentLumaMic").addEventListener("click", () => {
-  if (state.voiceSession) {
-    state.voiceSession = false;
-    if (state.recorder?.state === "recording") { state.recording = false; state.recorder.stop(); }
-    closeRecorder();
-    stopSpeech();
-    setPhase("ready", "PRÊTE QUAND TU VEUX");
-    $("parentLumaStatus").textContent = "Écoute arrêtée.";
+function stopListening() {
+  state.voiceSession = false;
+  discardRecording();
+}
+function toggleListening() {
+  if (state.busy) { stopSpeech(); return; } // Toucher pendant une réponse l'interrompt.
+  if (state.recording) {
+    stopListening();
+    setPhase("ready", "MICRO EN PAUSE");
+    $("parentLumaStatus").textContent = "Micro en pause. Touchez la galaxie pour reprendre.";
     return;
   }
   state.voiceSession = true;
   startRecording();
+}
+canvas.addEventListener("click", toggleListening);
+canvas.addEventListener("keydown", (event) => {
+  if ((event.key !== "Enter" && event.key !== " ") || event.repeat) return;
+  event.preventDefault();
+  toggleListening();
 });
+// Luma écoute dès l'ouverture de son onglet, et s'arrête quand on le quitte.
+function syncListening() {
+  if (location.hash === "#luma" && !document.hidden) {
+    state.voiceSession = true;
+    startRecording();
+  } else {
+    stopListening();
+    stopSpeech();
+  }
+}
 $("parentLumaMute").addEventListener("click", () => {
   state.muted = !state.muted;
   const button = $("parentLumaMute");
@@ -255,10 +297,6 @@ $("parentLumaMute").addEventListener("click", () => {
   if (state.muted) stopSpeech();
   $("parentLumaStatus").textContent = state.muted ? "Voix coupée. Luma continue de répondre dans cette page." : "Voix de Luma rétablie.";
 });
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) return;
-  state.voiceSession = false;
-  if (state.recorder?.state === "recording") { state.recording = false; state.recorder.stop(); }
-  closeRecorder();
-  stopSpeech();
-});
+document.addEventListener("visibilitychange", syncListening);
+window.addEventListener("hashchange", syncListening);
+syncListening();
