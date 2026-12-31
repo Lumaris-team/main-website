@@ -67,6 +67,15 @@ test('dashboard routes preserve the account prefix, including workspace alias', 
   }
 });
 
+test('an unexpected failure never exposes its cause', async t => {
+  t.mock.method(console, 'error', () => {});
+  const broken = {ASSETS: {fetch: async () => { throw new Error('secret detail at /private/path'); }}};
+  const response = await site.fetch(request('/'), broken);
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.doesNotMatch(await response.text(), /secret|private/);
+});
+
 test('invalid cookie encoding does not break session bootstrap', async () => {
   const response = await site.fetch(request('/auth/session', '%xx'), {});
   assert.deepEqual(await response.json(), {valid:false});

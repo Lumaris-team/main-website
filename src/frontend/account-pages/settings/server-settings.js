@@ -39,12 +39,19 @@ const el = (tag, className, text) => {
   return node;
 };
 
+// Never show a technical code or a raw server answer.
+function readable(error, fallback) {
+  const message = String(error?.message || "");
+  return !message || /^[a-z0-9_]+$/.test(message) || /failed to fetch|networkerror|load failed/i.test(message)
+    ? fallback : message;
+}
+
 async function request(path, init = {}) {
   const response = await authedFetch(path, init);
   const json = await response.json().catch(() => ({}));
   const data = json?.resp ?? json;
   if (!response.ok || data?.error) {
-    throw new Error(data?.error || findActionError(data?.result) || `Réponse serveur (${response.status})`);
+    throw new Error(data?.error || findActionError(data?.result) || "");
   }
   return data;
 }
@@ -177,7 +184,7 @@ function workerStatus(report, names) {
   const found = names.map((name) => report.find((worker) => worker.name === name || worker.worker === name));
   if (found.every(Boolean)) {
     const error = found.find((worker) => worker.error);
-    if (error) return { state: "warning", label: `À vérifier · ${error.error}` };
+    if (error) return { state: "warning", label: "À vérifier" };
     const absent = found.filter((worker) => worker.exists !== true).length;
     if (absent) return { state: "warning", label: `${absent} service(s) à déployer` };
     return { state: "ok", label: found.length > 1 ? `${found.length} services déployés` : "Déployé" };
@@ -266,7 +273,7 @@ async function runDiagnostics() {
     renderDiagnostics(data);
     finishProgress(true, "Diagnostic terminé");
   } catch (error) {
-    setDiagnosticStatus(error?.message || "Diagnostic indisponible.", "error");
+    setDiagnosticStatus(readable(error, "Diagnostic indisponible. Réessayez dans un instant."), "error");
     finishProgress(false, "Diagnostic interrompu");
   } finally {
     updateButtons(false);
@@ -308,7 +315,7 @@ async function runUpdate(serviceId) {
     setCardStatus(serviceId, "ok", summary);
     setDiagnosticStatus(`${title} · ${summary}`, "success");
   } catch (error) {
-    const message = error?.message || "La mise à jour a échoué.";
+    const message = readable(error, "La mise à jour n’a pas abouti. Réessayez dans un instant.");
     finishProgress(false, "Mise à jour interrompue");
     setCardStatus(serviceId, "error", `Échec · ${message}`);
     setDiagnosticStatus(`${title} · Mise à jour interrompue · ${message}`, "error");
@@ -344,7 +351,7 @@ async function runUpdateWorkers() {
         await deployWorkerAction(action);
         progressStep(index, ALL_WORKER_ACTIONS.length, label, true);
       } catch (error) {
-        const message = error?.message || "La mise à jour a échoué.";
+        const message = readable(error, "la mise à jour n’a pas abouti");
         failures.push(`${label} — ${message}`);
         progressStep(index, ALL_WORKER_ACTIONS.length, `${label} — échec`, true);
       }

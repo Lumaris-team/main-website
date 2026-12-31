@@ -564,7 +564,9 @@ export default {
       response = await site.fetch(request,env,ctx);
     } catch (e) {
       logError("site.request.failed", { path: url.pathname, method: request.method, error: errMsg(e) });
-      throw e;
+      response = new Response("Service momentanément indisponible. Réessayez dans un instant.", {
+        status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+      });
     }
     const headers = new Headers(response.headers);
     headers.set("Referrer-Policy","no-referrer");
