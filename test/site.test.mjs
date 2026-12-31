@@ -127,6 +127,45 @@ test('a live game code stays with the creator, can expire and never returns a se
   assert.equal((await register('other')).status,200);
 });
 
+test('a quiz code is listed only when its own account confirms it, without a shared key', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const proof = '3f0c1f5e-6a55-4c53-9c0e-0d4c8a1b2c3d';
+  let stored;
+  const env = {QUIZ_DIRECTORY: {idFromName: code=>code, get:()=>({fetch:async (_,init)=>{
+    stored = JSON.parse(init.body);
+    return Response.json({ok:true});
+  }})}};
+  const calls = [];
+  t.mock.method(globalThis,'fetch',async (url,init)=>{
+    // Same rule as Cloudflare Workers.
+    if (init.redirect === 'error') throw new TypeError('Invalid redirect value');
+    calls.push(String(url));
+    const body = JSON.parse(init.body);
+    return Response.json({confirmed: String(url).includes('//main-client-worker.creator-') && body.proof === proof});
+  });
+  const register = body => site.fetch(new Request('https://lumaris.test/api/lumaquiz/register', {
+    method:'POST', body:JSON.stringify({code:'123456',...body})
+  }),env);
+  assert.equal((await register({username:'creator'})).status,403);
+  assert.equal((await register({username:'evil.test/',proof})).status,403);
+  assert.equal(calls.length,0);
+  assert.equal((await register({username:'other',proof})).status,403);
+  assert.equal(stored,undefined);
+  assert.equal((await register({username:'creator',proof})).status,200);
+  assert.equal(stored.username,'creator');
+  assert.equal(calls.at(-1),'https://main-client-worker.creator-cloudflare-account.workers.dev/api/quiz/confirm');
+});
+
+test('session calls never use a redirect mode refused by Workers', async t => {
+  t.mock.method(globalThis,'fetch',async (_,init)=>{
+    if (init.redirect === 'error') throw new TypeError('Invalid redirect value');
+    return Response.json({valid:true,username:'test',jwt:'demo',oneTimeToken:'ott',role:'student'});
+  });
+  const response = await site.fetch(request('/auth/session','test%3Aid'), {});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).valid,true);
+});
+
 test('home keeps the 3D story and the separate demo serves all responsive captures', async () => {
   const home = await (await site.fetch(request('/'), { ASSETS })).text();
   const tracks = home.split('<section data-track').slice(1);

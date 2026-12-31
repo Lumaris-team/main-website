@@ -130,10 +130,11 @@ export function enhanceSelect(select) {
   };
 
   // The native element is hidden: carry its accessible name to the button.
-  const fieldLabel = select.closest("label");
+  const fieldLabel = select.closest("label") || select.labels?.[0];
   const name = select.getAttribute("aria-label") || select.title;
   const nameTrigger = () => {
-    const label = name || fieldLabel?.querySelector(":scope > span")?.textContent.trim();
+    const label = name || fieldLabel?.querySelector(":scope > span")?.textContent.trim()
+      || (fieldLabel && !fieldLabel.contains(select) ? fieldLabel.textContent.trim() : "");
     if (label) trigger.setAttribute("aria-label", `${label} : ${valueEl.textContent}`);
   };
 
@@ -156,6 +157,7 @@ export function enhanceSelect(select) {
     else if (e.key === "Tab") { closeAll(); return; }
     else if (e.key === "Escape") {
       // Close the list only, not the dialog behind it.
+      e.preventDefault();
       e.stopPropagation();
       closeAll();
       trigger.focus({ preventScroll: true });
@@ -188,12 +190,25 @@ export function enhanceSelect(select) {
     .observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "disabled"] });
   select.addEventListener("change", () => { syncLabel(); nameTrigger(); });
 
+  // Code that writes `select.value` fires no event: follow it as well, or the
+  // button would keep showing the previous choice.
+  for (const key of ["value", "selectedIndex"]) {
+    const native = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, key);
+    if (!native?.set) continue;
+    Object.defineProperty(select, key, {
+      configurable: true,
+      get() { return native.get.call(this); },
+      set(next) { native.set.call(this, next); syncLabel(); nameTrigger(); },
+    });
+  }
+
   // Fields wrap the select in a <label> — clicking the label text should open
   // the dropdown like it would focus the native select.
-  const label = select.closest("label");
-  label?.addEventListener("click", (e) => {
-    if (e.target.closest(".lum-select") || e.target === trigger) return;
-    trigger.click();
+  fieldLabel?.addEventListener("click", (e) => {
+    if (e.target.closest(".lum-select") || e.target === select) return;
+    e.preventDefault();
+    // Once this click is over, or the page would close the list right away.
+    setTimeout(() => trigger.click());
   });
 
   trigger.addEventListener("click", (e) => {

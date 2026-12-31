@@ -422,6 +422,28 @@ a {
   background: rgba(255, 255, 255, 0.06);
 }
 
+/* Le champ natif, invisible, couvre toute la zone : clic, clavier et dépôt
+   d'un fichier restent gérés par le navigateur. */
+.drop-zone {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 26px 18px;
+  border: 1.5px dashed rgba(163, 224, 240, .38);
+  border-radius: 16px;
+  background: rgba(163, 224, 240, .05);
+  text-align: center;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+.drop-zone svg { margin-bottom: 4px; color: var(--accent); }
+.drop-zone strong { max-width: 100%; font-weight: 650; overflow-wrap: anywhere; }
+.drop-zone span { color: var(--muted); font-size: .86rem; }
+.drop-zone input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.drop-zone:is(:hover, :focus-within, .is-over) { border-color: var(--accent); background: rgba(163, 224, 240, .1); }
+.drop-zone:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+.drop-zone.is-filled { border-style: solid; }
+
 /* ===================== MODAL ACTIONS ===================== */
 .modal-actions {
   display: flex;

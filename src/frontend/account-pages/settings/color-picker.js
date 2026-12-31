@@ -3,6 +3,45 @@
 // writes hex into it and dispatches `input`/`change` so existing handlers
 // (swatch preview, theme apply, remote save) keep working untouched.
 
+// The style travels with the picker, so any page can use it.
+const CSS = `
+.lum-color-native { display: none !important; }
+.lum-color-pop {
+  position: fixed; z-index: 100000; display: none; flex-direction: column; gap: 10px;
+  box-sizing: border-box; width: 216px; padding: 12px; border-radius: 14px;
+  border: 1px solid rgba(255,255,255,.12); background: #1a2036; box-shadow: 0 16px 40px rgba(0,0,0,.4);
+}
+.lum-color-pop.is-open { display: flex; }
+.lum-color-sv {
+  position: relative; width: 100%; height: 140px; border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.12); cursor: crosshair; touch-action: none;
+}
+.lum-color-sv-thumb, .lum-color-hue-thumb {
+  position: absolute; box-sizing: border-box; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.6);
+  transform: translate(-50%, -50%); pointer-events: none;
+}
+.lum-color-hue {
+  position: relative; width: 100%; height: 14px; border-radius: 99px; cursor: pointer; touch-action: none;
+  background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+.lum-color-hue-thumb { top: 50%; width: 18px; height: 18px; }
+.lum-color-foot { display: flex; align-items: center; gap: 10px; }
+.lum-color-preview { width: 30px; height: 30px; flex: none; border-radius: 9px; border: 1px solid rgba(255,255,255,.16); }
+.lum-color-hex {
+  flex: 1; min-width: 0; padding: 7px 10px; border-radius: 9px;
+  border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: #f2f0eb;
+  font-family: "DM Mono", monospace; font-size: .82rem; outline: none;
+}
+.lum-color-hex:focus { border-color: rgba(163,224,240,.6); }
+`;
+if (typeof document !== "undefined" && !document.getElementById("lum-color-css")) {
+  const style = document.createElement("style");
+  style.id = "lum-color-css";
+  style.textContent = CSS;
+  document.head.append(style);
+}
+
 const state = { pop: null, input: null, h: 0, s: 0, v: 0, dragging: null };
 
 const hexToHsv = (hex) => {

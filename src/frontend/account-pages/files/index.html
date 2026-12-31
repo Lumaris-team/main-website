@@ -69,8 +69,12 @@
         <form id="upload-form">
           <p class="upload-notice" id="upload-notice" hidden></p>
           <div class="form-group">
-            <label for="file-input">Choisir un fichier</label>
-            <input type="file" id="file-input" name="file" required>
+            <div class="drop-zone" id="drop-zone">
+              <input type="file" id="file-input" name="file" aria-label="Choisir un fichier">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
+              <strong id="drop-name">Choisis un fichier</strong>
+              <span id="drop-hint">ou dépose-le ici</span>
+            </div>
           </div>
           <div class="modal-actions">
             <button type="button" class="btn-secondary" id="cancel-upload-btn">Annuler</button>

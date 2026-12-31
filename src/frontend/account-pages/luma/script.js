@@ -1,5 +1,6 @@
 import { authedFetch } from "/lib/auth.js";
 import { createLumaGalaxy, paletteColors } from "./galaxy.js";
+import "/lib/select.js"; // Lumaris dropdowns for native <select>
 
 async function loadLumaIcons(selector) {
   try { const module = await import("/lib/icons.js"); await module.loadIcons(selector); } catch { /* The voice surface remains usable if shared icons are offline. */ }

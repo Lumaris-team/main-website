@@ -3,6 +3,7 @@ import { authedFetch } from "/lib/auth.js";
 import { lumarisConfirm } from "/lib/dialog.js";
 import { logError, errMsg } from "/lib/log.js";
 import { loadIcons } from "/lib/icons.js";
+import "/lib/select.js"; // Lumaris dropdowns for native <select>
 import { bindAiCopyControls, copyAiText, renderAiMarkup } from "../workspace/ai-markup.js";
 import { initAiMath } from "../workspace/ai-math.js";
 

@@ -83,10 +83,21 @@ Object.assign(chapters.find(c=>c.lesson_id===31),{
   definitions:JSON.stringify(definitions),
   key_concepts:JSON.stringify({notions:[{term:'Échanges gazeux',note:'La plante absorbe du CO₂ et libère du dioxygène pendant la photosynthèse.'}]}),
   flashcards:JSON.stringify({cards:definitions.map(d=>({front:'Quel terme correspond à cette définition ?\n\n'+d.definition,back:d.term}))}),
-  mind_card:JSON.stringify({title:'Photosynthèse',children:['Lumière','Eau','Dioxyde de carbone','Glucose','Dioxygène'].map(title=>({title}))}),
-  diagram:JSON.stringify({nodes:['Eau + CO₂','Lumière','Chloroplaste','Glucose','Dioxygène'].map((title,i)=>({
-    id:String(i),title,x:[.04,.04,.38,.72,.72][i],y:[.18,.62,.40,.18,.62][i],w:.24,h:.20,color:['#80deff','#ffdb83','#8ef2a2','#f6a0d4','#80deff'][i]
-  })),edges:[['0','2'],['1','2'],['2','3'],['2','4']].map(([from,to])=>({from,to}))})
+  mind_card:JSON.stringify({type:'root',title:'Photosynthèse',text:'Fabriquer de la matière organique grâce à la lumière.',children:[
+    ['Lumière','Captée par la **chlorophylle**, elle apporte l’énergie.','#ffdb83'],
+    ['Eau','Absorbée par les racines, elle monte jusqu’aux feuilles.','#80deff'],
+    ['Dioxyde de carbone','Le CO₂ de l’air entre par les **stomates**.','#b9a6ff'],
+    ['Glucose','Sucre produit par la plante, stocké sous forme d’amidon.','#f6a0d4'],
+    ['Dioxygène','Libéré dans l’air, il sert à la respiration.','#8ef2a2']
+  ].map(([title,text,color])=>({title,text,color}))}),
+  // A small frame keeps the text readable once the drawing fills the window.
+  diagram:JSON.stringify({width:720,height:460,nodes:[
+    ['Eau + CO₂','L’eau vient des racines, le CO₂ entre par les feuilles.','flask','#80deff',.02,.08],
+    ['Lumière','La chlorophylle capte l’énergie du Soleil.','bolt','#ffdb83',.02,.6],
+    ['Chloroplaste','La réaction a lieu ici, dans les cellules vertes.','microscope','#8ef2a2',.38,.34],
+    ['Glucose','Un sucre qui nourrit la plante et la fait grandir.','atom','#f6a0d4',.74,.08],
+    ['Dioxygène','Libéré dans l’air par les stomates.','atom','#80deff',.74,.6]
+  ].map(([title,text,icon,color,x,y],i)=>({id:String(i),title,text,icon,color,x,y,w:.24,h:.32})),edges:[['0','2'],['1','2'],['2','3'],['2','4']].map(([from,to])=>({from,to}))})
 });
 const semaineA = Object.fromEntries(['lundi','mardi','mercredi','jeudi','vendredi'].map((day,d)=>[
   day,[8,9,10,11,14,15].slice(0,d===2?4:6).map((h,i)=>({
@@ -259,9 +270,18 @@ async function capture(browser, mobile) {
       await page.waitForTimeout(1500);
       await page.locator('.cv-modal .cv-scroll').evaluate(box=>{
         const drawing=box.firstElementChild;
-        const scale=Math.min(1,(box.clientWidth-48)/drawing.offsetWidth,(box.clientHeight-48)/drawing.offsetHeight);
+        box.style.overflow='hidden';
+        box.scrollTo(0,0);
+        // Frame the blocks themselves: the canvas keeps a wide empty margin around them.
+        const blocks=[...drawing.querySelectorAll('.cv-mm-node,.cv-diag-shape')].map(b=>b.getBoundingClientRect());
+        const left=Math.min(...blocks.map(b=>b.left)),top=Math.min(...blocks.map(b=>b.top));
+        const width=Math.max(...blocks.map(b=>b.right))-left,height=Math.max(...blocks.map(b=>b.bottom))-top;
+        const frame=box.getBoundingClientRect(),start=drawing.getBoundingClientRect();
+        const scale=Math.min(1.4,(box.clientWidth-48)/width,(box.clientHeight-48)/height);
+        const x=frame.left+(box.clientWidth-width*scale)/2-start.left-(left-start.left)*scale;
+        const y=frame.top+(box.clientHeight-height*scale)/2-start.top-(top-start.top)*scale;
         drawing.style.transformOrigin='top left';
-        drawing.style.transform='translateX('+Math.max(0,(box.clientWidth-44-drawing.offsetWidth*scale)/2)+'px) scale('+scale+')';
+        drawing.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
       });
     }
     await snap(tool);

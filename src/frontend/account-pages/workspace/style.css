@@ -2416,6 +2416,13 @@ button.ws-chapter-metric:hover { border-color: rgba(163, 224, 240, .4); backgrou
 
 /* ================= Lumaris date picker ================= */
 .lp-field { display: flex; width: 100%; }
+.lp-field[hidden] { display: none; }
+.cd-add .lp-field, .ws-tt-slot-times .lp-field, .ws-remseg + .lp-field { width: auto; min-width: 150px; }
+.ws-remseg + .lp-field { margin-top: 8px; }
+.lp-pop.is-time { width: 250px; }
+.lp-pop.is-time .lp-time { margin-top: 0; }
+.lp-pop.is-time .lp-foot { justify-content: flex-end; }
+.lp-day:disabled { opacity: .28; cursor: not-allowed; }
 .lp-btn {
   display: flex;
   align-items: center;
@@ -4176,7 +4183,8 @@ span.ws-subject-icon-lg {
 .gg-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:0 10px 11px }
 .gg-field { min-width:0; display:grid; align-content:start; gap:5px; color:var(--muted); font-size:12.5px; font-weight:600; line-height:1.35 }
 .gg-field input,.gg-field select,.gg-saved select,.gg-add-series select { width:100%; min-width:0; height:40px; padding:6px 10px; border:1px solid #c1d0ff20; border-radius:10px; background:#0c142b; color:#e8f0ff; font:14px/1.3 Manrope,system-ui,sans-serif }
-.gg-field input[type=color] { padding:3px; cursor:pointer }
+.gg-color { width:100%; height:40px; border:4px solid #0c142b; border-radius:10px; outline:1px solid #c1d0ff20; background:var(--series); cursor:pointer }
+.gg-color:focus-visible { outline:2px solid #81e5ff; outline-offset:1px }
 .gg-field textarea { width:100%; min-width:0; min-height:70px; resize:vertical; padding:8px; border:1px solid #c1d0ff20; border-radius:9px; background:#0c142b; color:#e8f0ff; font:14px/1.5 ui-monospace,monospace; overflow-wrap:anywhere }
 .gg-field input:focus-visible,.gg-field select:focus-visible,.gg-field textarea:focus-visible,.gg-controls select:focus-visible { outline:2px solid #81e5ff; outline-offset:1px }
 .gg-wide { grid-column:1/-1 }

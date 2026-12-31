@@ -8,7 +8,8 @@
   "compatibility_flags": ["nodejs_compat"],
 
   "vars": {
-    // LUMAQUIZ_DIRECTORY_KEY est un secret Wrangler partagé avec les comptes.
+    // LumaQuiz : aucune clé à installer, le site vérifie chaque code auprès du
+    // compte. LUMAQUIZ_DIRECTORY_KEY ne sert qu’aux comptes pas encore à jour.
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGBRuixsOkHxqB2N",
     // Identifiant numérique App Store Connect (« Apple ID »). Fiche commune
     // iOS et macOS : mettre le même numéro dans les deux variables.

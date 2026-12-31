@@ -65,3 +65,134 @@ html[data-lumaris-density="compact"] .bento-block {
   padding-block: max(10px, calc(var(--bento-padding-y, 20px) * .78));
 }
 html[data-lumaris-density="compact"] :is(.settings-main, .ws-app) { gap: 12px; }
+
+/* ---------- Contrôles Lumaris ----------
+   Le navigateur ne dessine plus aucune case, curseur ou champ de fichier.
+   Les cases déjà remplacées par un élément visuel voisin restent masquées. */
+input:is([type="checkbox"], [type="radio"]):not(.ws-check *, .ce-option *, .remember-row *, .help-chips *, .ed-break-master > *, .sr-only) {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  border: 1.5px solid rgba(178, 190, 224, .5);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .05);
+  vertical-align: -4px;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+input[type="radio"]:not(.ws-check *, .ce-option *, .remember-row *, .help-chips *, .sr-only) { border-radius: 50% }
+input:is([type="checkbox"], [type="radio"]):not(.ws-check *, .ce-option *, .remember-row *, .help-chips *, .ed-break-master > *, .sr-only)::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  background: #071123;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 7 10 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 7 10 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+  transform: scale(0);
+  transition: transform .18s cubic-bezier(.3, 1.5, .5, 1);
+}
+input[type="radio"]:not(.ws-check *, .ce-option *, .remember-row *, .help-chips *, .sr-only)::after {
+  inset: 3px;
+  border-radius: 50%;
+  -webkit-mask: none;
+  mask: none;
+}
+input:is([type="checkbox"], [type="radio"]):not(.ws-check *, .ce-option *, .remember-row *, .help-chips *, .ed-break-master > *, .sr-only):is(:checked, :indeterminate) {
+  border-color: var(--accent, #a3e0f0);
+  background: var(--accent, #a3e0f0);
+}
+input:is([type="checkbox"], [type="radio"]):not(.ws-check *, .ce-option *, .remember-row *, .help-chips *, .ed-break-master > *, .sr-only):checked::after { transform: scale(1) }
+input[type="checkbox"]:indeterminate::after {
+  inset: 6px 3px !important;
+  border-radius: 2px;
+  -webkit-mask: none !important;
+  mask: none !important;
+  transform: scale(1) !important;
+}
+/* Un groupe de boutons radio sans choix est « indéterminé » : il reste vide. */
+input[type="radio"]:indeterminate:not(.ws-check *, .ce-option *, .remember-row *, .help-chips *, .ed-break-master > *, .sr-only) {
+  border-color: rgba(178, 190, 224, .5);
+  background: rgba(255, 255, 255, .05);
+}
+input:is([type="checkbox"], [type="radio"]):hover:not(:disabled) { border-color: var(--accent, #a3e0f0) }
+input:is([type="checkbox"], [type="radio"], [type="range"], [type="file"]):focus-visible {
+  outline: 2px solid var(--accent, #a3e0f0);
+  outline-offset: 3px;
+}
+input:is([type="checkbox"], [type="radio"]):disabled:not(.ws-ai-task, .ws-check *, .ce-option *, .remember-row *, .help-chips *, .ed-break-master > *, .sr-only) {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: rgba(255, 255, 255, .17) }
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 6px; background: rgba(255, 255, 255, .17) }
+input[type="range"]::-moz-range-progress { height: 6px; border-radius: 6px; background: var(--accent, #a3e0f0) }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent, #a3e0f0);
+  box-shadow: 0 0 0 4px rgba(163, 224, 240, .2), 0 2px 8px #0006;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent, #a3e0f0);
+  box-shadow: 0 0 0 4px rgba(163, 224, 240, .2), 0 2px 8px #0006;
+}
+
+/* Les flèches du clavier continuent de changer la valeur. */
+input[type="number"] { -moz-appearance: textfield; appearance: textfield }
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0 }
+
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  background: var(--muted, #b0b6c8);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / contain no-repeat;
+  cursor: pointer;
+}
+
+input[type="color"]::-webkit-color-swatch-wrapper { padding: 0 }
+input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px }
+input[type="color"]::-moz-color-swatch { border: 0; border-radius: 7px }
+
+input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent, #a3e0f0);
+  color: #071123;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  input:is([type="checkbox"], [type="radio"]):checked::after { background: CanvasText }
+}

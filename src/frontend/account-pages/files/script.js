@@ -609,8 +609,22 @@ const UPLOAD_NOTICES = {
   ed: "Ces fichiers sont envoyés sur le Cloud Élève d'ÉcoleDirecte, hébergé par l'Éducation nationale — pas par Lumaris. N'y déposez pas de données sensibles : pièces d'identité, mots de passe, documents médicaux ou tout contenu privé.",
 };
 
+const dropZone = document.getElementById('drop-zone');
+function showPickedFile() {
+  const file = fileInput.files[0];
+  dropZone.classList.toggle('is-filled', !!file);
+  document.getElementById('drop-name').textContent = file ? file.name : 'Choisis un fichier';
+  document.getElementById('drop-hint').textContent = file
+    ? `${formatFileSize(file.size)} · clique pour en choisir un autre`
+    : 'ou dépose-le ici';
+}
+fileInput.addEventListener('change', showPickedFile);
+dropZone.addEventListener('dragenter', () => dropZone.classList.add('is-over'));
+['dragleave', 'drop'].forEach((name) => dropZone.addEventListener(name, () => dropZone.classList.remove('is-over')));
+
 function openUploadModal() {
   fileInput.value = '';
+  showPickedFile();
   if (uploadNotice) {
     uploadNotice.textContent = UPLOAD_NOTICES[source] || UPLOAD_NOTICES.mega;
     uploadNotice.hidden = false;

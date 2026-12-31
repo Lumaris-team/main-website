@@ -1266,86 +1266,7 @@ body {
   text-align: right;
 }
 
-/* ===== Lumaris color picker ===== */
-.lum-color-native { display: none !important; }
-.lum-color-pop {
-  position: fixed;
-  z-index: 4000;
-  display: none;
-  flex-direction: column;
-  gap: 10px;
-  width: 216px;
-  padding: 12px;
-  border-radius: 14px;
-  border: 1px solid var(--settings-input-border);
-  background: #1a2036;
-  box-shadow: 0 16px 40px rgba(0,0,0,.4);
-}
-.lum-color-pop.is-open { display: flex; }
-.lum-color-sv {
-  position: relative;
-  width: 100%;
-  height: 140px;
-  border-radius: 10px;
-  border: 1px solid rgba(255,255,255,.12);
-  cursor: crosshair;
-  touch-action: none;
-}
-.lum-color-sv-thumb {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 2px solid #fff;
-  box-shadow: 0 1px 5px rgba(0,0,0,.6);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-.lum-color-hue {
-  position: relative;
-  width: 100%;
-  height: 14px;
-  border-radius: 99px;
-  background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
-  cursor: pointer;
-  touch-action: none;
-}
-.lum-color-hue-thumb {
-  position: absolute;
-  top: 50%;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 2px solid #fff;
-  box-shadow: 0 1px 5px rgba(0,0,0,.6);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-.lum-color-foot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.lum-color-preview {
-  width: 30px;
-  height: 30px;
-  flex: none;
-  border-radius: 9px;
-  border: 1px solid rgba(255,255,255,.16);
-}
-.lum-color-hex {
-  flex: 1;
-  min-width: 0;
-  padding: 7px 10px;
-  border-radius: 9px;
-  border: 1px solid var(--settings-input-border);
-  background: var(--settings-input);
-  color: var(--settings-text);
-  font-family: "DM Mono", monospace;
-  font-size: .82rem;
-  outline: none;
-}
-.lum-color-hex:focus { border-color: rgba(140,236,255,.5); }
+/* Le sélecteur de couleur porte son propre style : voir color-picker.js. */
 
 /* ===== Workspace admin : swatch + dialogs ===== */
 .wsadmin-field-color { flex-direction: row; align-items: center; gap: 10px; }
@@ -1796,7 +1717,31 @@ body {
   .settings-nav-list { grid-template-columns: minmax(0, 1fr); }
 }
 .pref-toggle { display: inline-flex; align-items: flex-start; gap: 9px; font-size: .88rem; font-weight: 650; color: var(--settings-text); }
-.pref-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.pref-toggle:has(> input) { align-items: center; gap: 12px; cursor: pointer; }
+.set-label:has(> input) { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; }
+.task-field-preferences { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px 20px; padding: 6px 4px; }
+/* Un réglage oui/non est un interrupteur ; un choix dans une liste reste une case. */
+.settings-main :is(.pref-toggle, .sec-alert, .set-label) > input[type="checkbox"] {
+  width: 42px;
+  height: 25px;
+  margin: 0;
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 999px;
+  background: rgba(135, 145, 165, .2);
+}
+.settings-main :is(.pref-toggle, .sec-alert, .set-label) > input[type="checkbox"]::after {
+  inset: 3px auto auto 3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--settings-muted);
+  -webkit-mask: none;
+  mask: none;
+  transform: none;
+  transition: transform .18s ease, background .18s ease;
+}
+.settings-main :is(.pref-toggle, .sec-alert, .set-label) > input[type="checkbox"]:checked { border-color: var(--accent); background: var(--accent); }
+.settings-main :is(.pref-toggle, .sec-alert, .set-label) > input[type="checkbox"]:checked::after { background: #071123; transform: translateX(17px); }
 .pref-save-status { min-height: 1.4em; margin: 6px 0 0; color: var(--settings-muted); font-size: .82rem; }
 .settings-main select.field-input { max-width: min(100%, 300px); min-width: 0; }
 .navbar-settings-card { padding: clamp(14px, 2vw, 22px); }

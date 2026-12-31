@@ -214,7 +214,8 @@ async function callAccountAuth(username: string, path: string, payload: any): Pr
   const res = await fetch(`${accountWorkerBase(username)}/api/auth/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    redirect:"error",
+    // Workers refuses redirect:"error". A redirect is not ok, so it fails below.
+    redirect: "manual",
     body: JSON.stringify(payload || {}),
   });
   if (!res.ok) throw new Error("account_worker_unavailable");
@@ -227,6 +228,27 @@ async function revokeCookieSession(request: Request) {
   try {
     await callAccountAuth(parsed.username, "session-revoke", { sessionId: parsed.sessionId });
   } catch { /* best-effort */ }
+}
+
+// Ask the account itself whether it just created this quiz code. The address
+// comes from the username, so nobody can publish a code for someone else.
+async function accountConfirmsQuiz(username: string, code: string, proof: unknown) {
+  if (typeof proof !== "string" || !/^[a-f0-9-]{36}$/i.test(proof)) return false;
+  try {
+    const res = await fetch(`${accountWorkerBase(username)}/api/quiz/confirm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      redirect: "manual",
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ code, proof }),
+    });
+    const result: any = res.ok ? await res.json() : null;
+    if (result?.confirmed === true) return true;
+    logWarn("lumaquiz.confirm.refused", { status: res.status });
+  } catch (e) {
+    logWarn("lumaquiz.confirm.failed", { error: errMsg(e) });
+  }
+  return false;
 }
 
 // Compare digests so the duration does not depend on the matching prefix.
@@ -411,9 +433,11 @@ const site = {
         const username = String(payload?.username || "");
         const ttl = Math.min(Math.max(Number(payload?.ttl) || 21600, 60), 86400);
         const expectedKey = (env as any).LUMAQUIZ_DIRECTORY_KEY;
-        if (typeof expectedKey !== "string" || !expectedKey.trim() || typeof key !== "string" ||
-            !(await sameSecret(key, expectedKey)) || !/^\d{6}$/.test(code) ||
-            !/^[A-Za-z0-9_-]{1,64}$/.test(username)) {
+        const wellFormed = /^\d{6}$/.test(code) && /^[A-Za-z0-9_-]{1,64}$/.test(username);
+        // Accounts not updated yet may still send the former shared key.
+        const knownKey = typeof expectedKey === "string" && !!expectedKey.trim() && typeof key === "string" &&
+          await sameSecret(key, expectedKey);
+        if (!wellFormed || (!knownKey && !(await accountConfirmsQuiz(username, code, payload?.proof)))) {
           return Response.json({ ok: false }, { status: 403, headers: { "Cache-Control": "no-store" } });
         }
         const record = { username, expires_at: Date.now() + ttl * 1000 };

@@ -206,6 +206,9 @@ body.ai-page [tabindex="0"]:focus-visible { outline: 2px solid rgba(140, 236, 25
   border: 1px solid rgba(224,231,255,.1); border-radius: 9px;
   color: #e6eaf4; background: #0c0f16; font: inherit; font-size: .88rem;
 }
+:is(.selector-item, .ai-preference-field) .lum-select { display: block; width: 100%; }
+:is(.selector-item, .ai-preference-field) .lum-select-trigger { min-height: 38px; padding: 0 11px; border-color: rgba(224,231,255,.1); color: #e6eaf4; background: #0c0f16; font-size: .88rem; font-weight: 500; }
+:is(.selector-item, .ai-preference-field) .lum-select-option { font-weight: 500; }
 .selector-item select:hover:not(:disabled), .ai-preference-field select:hover, .ai-preference-field textarea:hover { border-color: rgba(140,236,255,.28); }
 .selector-item select:disabled { color: #6d768a; opacity: .8; }
 .ai-preferences-panel { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; padding: 11px; border: 1px solid rgba(224,231,255,.075); border-radius: 11px; background: rgba(6,8,13,.22); }
@@ -441,6 +444,7 @@ body.ai-page .msg-edit-save { color: #071123; background: var(--ai-accent); }
   .selector-item { gap: 3px; }
   .selector-item:last-child { grid-column: 1 / -1; }
   .selector-label { font-size: .76rem; }
+  .selector-item .lum-select-trigger { min-height: 40px; font-size: .84rem; }
   .selector-item select { min-height: 40px; padding-inline: 9px 20px; font-size: .84rem; }
   .ai-preferences-panel { max-height: min(43dvh, 360px); overflow: auto; gap: 7px; padding: 9px; }
   .ai-chat-container { gap: 19px; padding: 17px 12px 21px; }

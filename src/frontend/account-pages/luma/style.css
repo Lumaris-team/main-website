@@ -49,6 +49,9 @@ body {
 .luma-setting-field { display: grid; gap: 7px; margin: 15px 0; }
 .luma-setting-field label { color: #eef0ff; font-size: .94rem; font-weight: 640; }
 .luma-setting-field select { width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--luma-line); border-radius: 13px; background: #0e1328; color: var(--luma-text); font: inherit; }
+.luma-setting-field .lum-select { display: block; width: 100%; }
+.luma-setting-field .lum-select-trigger { min-height: 42px; padding: 0 12px; border-color: var(--luma-line); border-radius: 13px; background: #0e1328; font-size: .94rem; }
+.luma-setting-field .lum-select-option { white-space: normal; }
 .luma-setting-field small { color: var(--luma-muted); font-size: .84rem; line-height: 1.45; }
 .mode-icon { display: none; width: 18px; height: 18px; }
 .mode-icon svg { width: 100%; height: 100%; display: block; }
