@@ -11,33 +11,34 @@
 .film-hero h1 { font-size: clamp(34px, 3.9vw, 60px); }
 
 .film { position: relative; aspect-ratio: 16 / 9; min-width: 0; }
-/* Un halo aux couleurs du film déborde autour de lui : aucun bord visible. */
-.film::before {
-  content: "";
-  position: absolute;
-  inset: -16% -9%;
-  background: radial-gradient(ellipse closest-side, rgba(35, 45, 125, .34), rgba(20, 50, 105, .15) 58%, transparent);
-  pointer-events: none;
-}
-.film canvas {
+/* Le film en HTML n'a pas de fond : celui de la page se voit au travers. */
+.film iframe {
   position: absolute;
   inset: 0;
   display: block;
   width: 100%;
   height: 100%;
+  border: 0;
+  background: transparent;
+  /* Même réglage que dans le cadre, sinon le navigateur lui ajoute un fond opaque. */
+  color-scheme: dark;
   opacity: 0;
   pointer-events: none;
   transition: opacity .8s ease;
-  /* Le fond sombre du film disparaît dans celui de la page. */
-  mix-blend-mode: screen;
+  /* Les ombres des fenêtres s'effacent avant le bord. */
   -webkit-mask: linear-gradient(90deg, transparent, #0008 2%, #000 4.8% 95.2%, #0008 98%, transparent), linear-gradient(transparent, #0008 3%, #000 8% 91%, #0008 96%, transparent);
   -webkit-mask-composite: source-in;
   mask: linear-gradient(90deg, transparent, #0008 2%, #000 4.8% 95.2%, #0008 98%, transparent), linear-gradient(transparent, #0008 3%, #000 8% 91%, #0008 96%, transparent);
   mask-composite: intersect;
 }
-.film.ready canvas { opacity: 1; }
+.film.ready iframe { opacity: 1; }
 
-/* Le curseur n'apparaît qu'au survol, au clavier ou au toucher. */
+/* La vidéo ne se montre qu'en plein écran. */
+.film video { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; background: #070913; }
+.film video:fullscreen { opacity: 1; pointer-events: auto; }
+.film video:-webkit-full-screen { opacity: 1; pointer-events: auto; }
+
+/* Le curseur n'apparaît qu'au survol, au clavier ou au toucher. Le plein écran reste visible. */
 .film-bar {
   position: absolute;
   left: 5%;
@@ -47,9 +48,11 @@
   align-items: center;
   gap: 4px;
   opacity: 0;
-  transition: opacity .22s ease;
+  transition: opacity .8s ease;
 }
-.film:is(:hover, .show, .idle) .film-bar, .film-bar:has(:focus-visible) { opacity: 1; }
+.film.ready .film-bar { opacity: 1; }
+.film-bar > :not(.film-full) { opacity: 0; transition: opacity .22s ease; }
+.film:is(:hover, .show, .idle) .film-bar > *, .film-bar:has(:focus-visible) > * { opacity: 1; }
 .film-bar button {
   display: grid;
   place-items: center;
@@ -63,6 +66,7 @@
   color: #dce4f7;
   cursor: pointer;
 }
+.film-bar button[hidden] { display: none; }
 .film-bar button:hover { color: #a3e0f0; }
 .film-bar button:focus-visible { outline: 2px solid #a3e0f0; outline-offset: -4px; }
 .film-bar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -79,8 +83,7 @@
   .film-hero { grid-template-columns: minmax(0, 1fr); gap: 22px; margin-inline: 0; }
   .film-hero.wrap { margin-inline: auto; width: min(1220px, 89%); }
   .film { margin-inline: -10px; }
-  .film::before { inset: -10% 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .film canvas, .film-bar { transition: none; }
+  .film iframe, .film-bar, .film-bar > * { transition: none; }
 }

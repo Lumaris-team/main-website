@@ -1,0 +1,24 @@
+name: Présentation
+
+# Prévient shared-assets, qui refait les captures et le film avec cette version du site.
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  prevenir:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lancer la fabrication du film
+        env:
+          # Jeton limité au dépôt shared-assets, droit « Contents : Read and write ».
+          GH_TOKEN: ${{ secrets.PRESENTATION_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Le secret PRESENTATION_TOKEN manque dans ce dépôt : le film n'a pas été refait."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY_OWNER/shared-assets/dispatches" -f event_type=main-website

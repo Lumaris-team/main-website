@@ -200,6 +200,17 @@ test('home keeps the 3D story and the separate demo serves all responsive captur
   }
 });
 
+test('the animated preview can load its isolated HTML page, and nothing else from that host', async () => {
+  for (const path of ['/demo', '/account/demo/pages/parents']) {
+    const response = await site.fetch(request(path), { ASSETS });
+    assert.match(await response.text(), /data-film/);
+    const policy = response.headers.get('content-security-policy');
+    const directive = name => policy.split('; ').find(d => d.startsWith(name + ' '));
+    assert.match(directive('frame-src'), /shared-assets\.lumaris\.fr\.eu\.org\/presentation\/film\/$/);
+    assert.doesNotMatch(directive('script-src'), /shared-assets/);
+  }
+});
+
 test('each tour link resolves to a public page and an existing section', async () => {
   const home = await (await site.fetch(request('/'), { ASSETS })).text();
   for (const [, path, id] of home.matchAll(/href="(\/[^"#]*)#([^"]+)"/g)) {

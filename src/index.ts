@@ -610,7 +610,7 @@ export default {
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
         "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
         "img-src 'self' data: blob: https:", "media-src 'self' blob: data: https:",
-        "worker-src 'self' blob:", "frame-src 'self' https://challenges.cloudflare.com",
+        "worker-src 'self' blob:", "frame-src 'self' https://challenges.cloudflare.com https://shared-assets.lumaris.fr.eu.org/presentation/film/",
         "connect-src 'self' "+api+" https://authentication-client-worker."+(account || "invalid")+"-cloudflare-account.workers.dev https://api.ecoledirecte.com https://challenges.cloudflare.com https://shared-assets.lumaris.fr.eu.org https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://tessdata.projectnaptha.com blob: data:"
       ].join("; "));
     }

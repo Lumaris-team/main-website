@@ -124,6 +124,11 @@ const ACCOUNT_API = /^\/account\/[A-Za-z0-9_-]+(?=\/api\/)/;
 async function serve(route) {
   const url = new URL(route.request().url());
   const headers = {'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'*'};
+  // Same typeface as the live site, on every computer: no system fallback.
+  if(url.hostname==='fonts.googleapis.com'){
+    return route.fulfill({contentType:'text/css',headers,
+      body:'@font-face{font-family:Manrope;font-weight:200 800;src:url('+origin+'/assets/orbit/manrope.woff2) format("woff2")}'});
+  }
   if(url.hostname==='shared-assets.lumaris.fr.eu.org'){
     return route.fulfill({contentType:mime[extname(url.pathname)],headers,body:await readFile(shared+url.pathname)});
   }
@@ -145,7 +150,8 @@ async function capture(browser, mobile) {
     deviceScaleFactor:mobile?3:2,reducedMotion:'reduce',locale:'fr-FR',timezoneId:'Europe/Paris'
   });
   const errors=[];
-  page.setDefaultTimeout(5000);
+  // GitHub's machines are slower than a laptop.
+  page.setDefaultTimeout(process.env.CI?20000:5000);
   page.on('pageerror',err=>errors.push(err));
   await page.route('**/*',serve);
   await page.clock.setFixedTime(new Date('2026-10-13T16:30:00+02:00'));

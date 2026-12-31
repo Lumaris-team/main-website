@@ -1,43 +1,45 @@
 // Aperçu animé de Lumaris, pour chaque élément [data-film].
-// Les images sont dessinées dans un canvas : le navigateur n'ajoute donc ni
-// lecteur, ni bouton. La lecture suit la présence à l'écran.
+// Dans la page, c'est du HTML sans fond (presentation/film/, dans un cadre isolé) :
+// ce fichier lui envoie l'instant à dessiner. En plein écran, la vidéo MP4 prend
+// le relais au même instant, puis rend la main au HTML à la fermeture.
 const BASE = "https://shared-assets.lumaris.fr.eu.org/presentation/";
+const STILL = 2.2; // Image du titre, montrée tant que rien n'est lancé.
 const ICONS = {
   pause: '<path d="M8 5v14M16 5v14"/>',
   play: '<path d="M7 4.5v15l12-7.5z"/>',
   sound: '<path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/>',
   muted: '<path d="M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5"/>',
+  full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
 };
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches ||
   document.documentElement.dataset.lumarisReduceMotion === "true";
 
 function mount(box) {
-  box.innerHTML = `<canvas aria-hidden="true"></canvas>
+  box.innerHTML = `<iframe title="Aperçu animé de Lumaris" tabindex="-1" aria-hidden="true" sandbox="allow-scripts"></iframe>
+    <video tabindex="-1" aria-hidden="true" preload="none" playsinline loop></video>
     <div class="film-bar">
       <button type="button"></button>
       <input type="range" min="0" max="1" step="0.05" value="0" aria-label="Position dans l’aperçu">
       <button type="button"></button>
+      <button type="button" class="film-full"></button>
     </div>`;
-  const canvas = box.querySelector("canvas");
-  const context = canvas.getContext("2d");
+  const page = box.querySelector("iframe");
+  const video = box.querySelector("video");
   const cursor = box.querySelector("input");
-  const [toggle, sound] = box.querySelectorAll("button");
+  const [toggle, sound, expand] = box.querySelectorAll("button");
+  const audio = new Audio();
 
-  const film = document.createElement("video");
-  film.muted = true;
-  film.loop = true;
-  film.playsInline = true;
-  film.disableRemotePlayback = true;
-
-  const sources = ["lumaris.mp4", "lumaris-mobile.mp4"];
-  if (matchMedia("(max-width: 760px)").matches) sources.reverse();
+  let time = 0;
+  let duration = 0;      // Connue quand la version HTML est prête.
   let wanted = !calm();  // Lecture souhaitée : seul le bouton Pause la retire.
+  let muted = true;
   let visible = false;
   let held = false;      // Le curseur est tenu.
-  let target = null;     // Dernière position demandée pendant un déplacement.
-  let frame = 0;
-  let drawnAt = -1;
+  let full = false;      // La vidéo occupe tout l'écran.
+  let placed = false;    // La vidéo est bien calée sur l'instant demandé.
   let failed = false;
+  let frame = 0;
+  let before = 0;
 
   function icon(button, name, label) {
     button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -45,99 +47,155 @@ function mount(box) {
   }
   function buttons() {
     icon(toggle, wanted ? "pause" : "play", wanted ? "Mettre en pause" : "Lancer");
-    icon(sound, film.muted ? "muted" : "sound", film.muted ? "Activer le son" : "Couper le son");
+    icon(sound, muted ? "muted" : "sound", muted ? "Activer le son" : "Couper le son");
     box.classList.toggle("idle", !wanted);
   }
 
-  function paint(image, width, height) {
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    }
-    context.drawImage(image, 0, 0, width, height);
-    box.classList.add("ready");
-  }
-  function showCursor(time) {
-    if (!film.duration) return;
-    cursor.style.setProperty("--p", `${time / film.duration * 100}%`);
+  function show() {
+    if (!duration) return;
+    page.contentWindow.postMessage({ film: !wanted && !time ? STILL : time }, "*");
+    if (!held) cursor.value = time;
+    cursor.style.setProperty("--p", `${time / duration * 100}%`);
     const seconds = Math.floor(time);
     cursor.setAttribute("aria-valuetext", `${Math.floor(seconds / 60)} min ${seconds % 60} s`);
   }
-  function draw() {
-    if (film.readyState < 2 || film.currentTime === drawnAt) return;
-    // La première image est presque noire : à l'arrêt, l'image fixe la remplace.
-    if (!wanted && film.currentTime === 0) return;
-    drawnAt = film.currentTime;
-    paint(film, film.videoWidth, film.videoHeight);
-    if (!held && !film.seeking) {
-      cursor.value = drawnAt;
-      showCursor(drawnAt);
+
+  // ---------- Lecture dans la page ----------
+  const running = () => duration > 0 && wanted && visible && !held && !full && !document.hidden;
+
+  function loop(now) {
+    if (!running()) { frame = 0; return; }
+    let step = Math.min(0.1, Math.max(0, (now - before) / 1000));
+    before = now;
+    if (!muted && !audio.paused && !audio.ended) {
+      const gap = audio.currentTime - time;
+      // Le son charge : l'image l'attend. Sinon elle le suit, sans à-coups.
+      if (audio.seeking || audio.readyState < 3) step = 0;
+      else if (Math.abs(gap) > 0.3) audio.currentTime = time;
+      else step = Math.max(0, step + gap * 0.1);
     }
-  }
-  function loop() {
-    draw();
-    frame = film.paused ? 0 : requestAnimationFrame(loop);
+    time += step;
+    if (time >= duration) {
+      time = 0;
+      playSound();
+    }
+    show();
+    frame = requestAnimationFrame(loop);
   }
 
-  function load() {
-    if (film.src || failed) return;
-    film.preload = "auto";
-    film.src = BASE + sources[0];
+  function playSound() {
+    if (muted) return audio.pause();
+    if (!audio.src) audio.src = `${BASE}lumaris.m4a`;
+    if (Math.abs(audio.currentTime - time) > 0.3) audio.currentTime = time;
+    audio.play().catch((error) => {
+      if (error?.name === "NotAllowedError") { muted = true; buttons(); }
+    });
   }
-  async function sync() {
+
+  function sync() {
     if (failed) return;
-    if (!wanted || !visible || held || document.hidden) return film.pause();
-    load();
-    try { await film.play(); }
-    catch (error) {
-      // Refus du navigateur (économie d'énergie) : le bouton prend le relais.
-      if (error?.name === "NotAllowedError") { wanted = false; still(); buttons(); }
-    }
-  }
-  function still() {
-    const image = new Image();
-    image.onload = () => {
-      if (drawnAt <= 0) paint(image, image.naturalWidth, image.naturalHeight);
-    };
-    image.src = BASE + "affiche.jpg";
-  }
-  function seek(time) {
-    target = time;
-    load();
-    if (film.readyState && !film.seeking) {
-      film.currentTime = target;
-      target = null;
-    }
+    if (visible) load();
+    if (!running()) return audio.pause();
+    playSound();
+    if (frame) return;
+    before = performance.now();
+    frame = requestAnimationFrame(loop);
   }
 
-  film.addEventListener("loadedmetadata", () => {
-    cursor.max = film.duration;
-    if (target !== null) seek(Math.min(target, film.duration));
-  });
-  film.addEventListener("loadeddata", draw);
-  film.addEventListener("play", () => { if (!frame) frame = requestAnimationFrame(loop); });
-  film.addEventListener("seeked", () => {
-    if (target !== null) seek(target);
-    else draw();
-  });
-  film.addEventListener("error", () => {
-    sources.shift();
-    if (sources.length) {
-      film.src = BASE + sources[0];
-      sync();
-      return;
-    }
+  function fail() {
     failed = true;
+    audio.pause();
     box.classList.remove("ready");
     box.innerHTML = '<p class="film-error" role="status">L’aperçu animé est indisponible pour le moment.</p>';
+  }
+  function load() {
+    if (page.src) return;
+    page.addEventListener("load", () => setTimeout(() => { if (!duration) fail(); }, 15000), { once: true });
+    page.src = `${BASE}film/`;
+  }
+  addEventListener("message", (event) => {
+    if (failed || duration || event.source !== page.contentWindow || !(event.data?.duration > 0)) return;
+    duration = event.data.duration;
+    cursor.max = duration;
+    box.classList.add("ready");
+    loadVideo();
+    show();
+    sync();
   });
 
-  toggle.addEventListener("click", () => { wanted = !wanted; buttons(); sync(); });
-  sound.addEventListener("click", () => { film.muted = !film.muted; buttons(); });
+  // ---------- Plein écran ----------
+  const sources = ["lumaris.mp4", "lumaris-mobile.mp4"];
+  if (matchMedia("(max-width: 760px)").matches) sources.reverse();
+  const askFull = video.requestFullscreen || video.webkitRequestFullscreen;
+
+  // Seules la durée et les dimensions sont chargées avant le premier plein écran.
+  function loadVideo() {
+    video.preload = "metadata";
+    video.poster = `${BASE}affiche.jpg`;
+    video.src = BASE + sources[0];
+  }
+  function place() {
+    if (!full || !video.readyState) return;
+    video.currentTime = Math.min(time, video.duration - 0.05);
+    placed = true;
+  }
+  async function openFull() {
+    if (full || !duration) return;
+    full = true;
+    placed = false;
+    sync();
+    video.controls = true;
+    video.muted = muted;
+    place();
+    // La lecture et le plein écran doivent être demandés pendant le clic.
+    if (wanted) video.play().catch(() => {});
+    try {
+      if (askFull) await askFull.call(video);
+      else video.webkitEnterFullscreen(); // iPhone
+    } catch { closeFull(); }
+  }
+  function closeFull() {
+    if (!full) return;
+    if (placed) time = Math.min(video.currentTime, duration - 0.05);
+    // L'iPhone met toujours en pause à la fermeture : ce n'est pas un choix du visiteur.
+    if (askFull && placed) wanted = !video.paused;
+    muted = video.muted;
+    full = false;
+    video.pause();
+    video.controls = false;
+    buttons();
+    show();
+    sync();
+  }
+  function fullChanged() {
+    if ((document.fullscreenElement || document.webkitFullscreenElement) !== video) closeFull();
+  }
+  video.addEventListener("loadedmetadata", place);
+  video.addEventListener("error", () => {
+    sources.shift();
+    if (sources.length) {
+      video.src = BASE + sources[0];
+      if (full && wanted) video.play().catch(() => {});
+      return;
+    }
+    // Sans vidéo, l'aperçu HTML continue simplement sans plein écran.
+    expand.hidden = true;
+    if (document.fullscreenElement === video) document.exitFullscreen();
+    closeFull();
+  });
+  document.addEventListener("fullscreenchange", fullChanged);
+  document.addEventListener("webkitfullscreenchange", fullChanged);
+  video.addEventListener("webkitendfullscreen", closeFull);
+
+  // ---------- Commandes ----------
+  toggle.addEventListener("click", () => { wanted = !wanted; buttons(); show(); sync(); });
+  sound.addEventListener("click", () => { muted = !muted; buttons(); sync(); });
+  audio.addEventListener("error", () => { muted = true; buttons(); });
+  expand.addEventListener("click", openFull);
   cursor.addEventListener("pointerdown", () => { held = true; sync(); });
   cursor.addEventListener("input", () => {
-    showCursor(Number(cursor.value));
-    seek(Number(cursor.value));
+    time = Math.min(Number(cursor.value), Math.max(0, duration - 0.05));
+    show();
   });
   const release = () => { if (held) { held = false; sync(); } };
   for (const name of ["pointerup", "pointercancel", "change", "blur"]) cursor.addEventListener(name, release);
@@ -155,9 +213,9 @@ function mount(box) {
   // Un onglet masqué compte aussi comme « hors de l'écran ».
   new IntersectionObserver((entries) => {
     visible = entries.at(-1).intersectionRatio >= 0.3;
-    if (visible && !wanted && !film.src) { load(); still(); }
     sync();
   }, { threshold: [0, 0.3] }).observe(box);
+  icon(expand, "full", "Plein écran");
   buttons();
 }
 
