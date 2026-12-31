@@ -8,6 +8,7 @@
   <symbol id="settings" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
   <symbol id="phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4"/></symbol>
   <symbol id="luma" viewBox="0 0 24 24"><path d="M3.2 9.3c2.7-4.3 6.6-4.2 8.8 2.7 2.2 6.9 6.1 7 8.8 2.7M3.2 14.7c2.7 4.3 6.6 4.2 8.8-2.7 2.2-6.9 6.1-7 8.8-2.7m-11.5-2.5 2.8 1.1m2.6 8.5 2.8 1.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="pro" viewBox="0 0 24 24"><path d="M12 2.8 21 8l-2.4 11H5.4L3 8l9-5.2Z"/><path d="M3 8h18M8 8l4 11 4-11"/></symbol>
   <symbol id="quiz" viewBox="0 0 24 24"><path d="M7 3h10v6q0 6-5 6T7 9zM7 6H2q0 6 6 6m9-6h5q0 6-6 6m-4 3v6m-4 0h8"/></symbol>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
   <symbol id="play" viewBox="0 0 24 24"><path d="M7 4l13 8L7 20z" fill="currentColor"/></symbol>

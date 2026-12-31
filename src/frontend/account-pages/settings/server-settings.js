@@ -31,6 +31,18 @@ const ACTION_LABELS = {
   all: "Mise à jour complète de Lumaris",
 };
 
+const SAFE_ERROR_MESSAGES = {
+  cloudflare_token_missing: "Le gestionnaire de déploiement n’a pas de jeton Cloudflare configuré.",
+  cloudflare_account_missing: "Le gestionnaire de déploiement n’a pas d’identifiant de compte Cloudflare configuré.",
+  cloudflare_access_denied: "Cloudflare a refusé l’action : vérifiez les droits du jeton de déploiement.",
+  updater_route_unavailable: "La route interne du gestionnaire de déploiement est indisponible.",
+  worker_not_configured: "Ce service n’est pas déclaré dans le catalogue de déploiement.",
+  worker_source_unavailable: "Le dépôt source d’un service est indisponible.",
+  updater_unavailable: "Le gestionnaire de déploiement n’est pas relié à ce serveur.",
+  updater_unreachable: "Le gestionnaire de déploiement n’a pas répondu.",
+  step_failed: "Une étape a échoué. Relancez le diagnostic pour voir l’état des services.",
+};
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -42,6 +54,7 @@ const el = (tag, className, text) => {
 // Never show a technical code or a raw server answer.
 function readable(error, fallback) {
   const message = String(error?.message || "");
+  if (SAFE_ERROR_MESSAGES[message]) return SAFE_ERROR_MESSAGES[message];
   return !message || /^[a-z0-9_]+$/.test(message) || /failed to fetch|networkerror|load failed/i.test(message)
     ? fallback : message;
 }
@@ -215,11 +228,20 @@ function renderDiagnostics(data) {
   const stores = entries(resources.secrets_store);
   const secrets = stores.reduce((sum, store) => sum + (Array.isArray(store?.secrets) ? store.secrets.length : 0), 0);
   const issues = storageIssueCount(data.storage);
+  const manager = data.manager;
+  const managerStatus = manager == null
+    ? "Non vérifié"
+    : !manager.token_configured
+      ? "Jeton Cloudflare manquant"
+      : !manager.account_configured
+        ? "Compte Cloudflare manquant"
+        : "Prêt";
   const healthItems = [
     ["Déploiements", `${workers.filter((worker) => worker.exists).length} / ${workers.length || "—"}`],
     ["Bases de données", issues === null ? "Non vérifiées" : issues ? `${issues} point(s) à corriger` : "Schéma conforme"],
     ["Passerelles IA", gatewayCount ? `${gatewayCount} détectée(s)` : "Aucune détectée"],
     ["Index Vectorize", vectorizeCount ? `${vectorizeCount} détecté(s)` : "Aucun détecté"],
+    ["Gestionnaire", managerStatus],
   ];
   grid.replaceChildren();
   for (const [label, value] of healthItems) {
@@ -256,8 +278,9 @@ function renderDiagnostics(data) {
   const when = checkedAt && !Number.isNaN(checkedAt.getTime())
     ? ` · ${checkedAt.toLocaleString("fr-FR")}` : "";
   const missing = workers.filter((worker) => !worker.exists || worker.error).length;
+  const managerUnavailable = manager != null && (!manager.token_configured || !manager.account_configured);
   const unavailable = Boolean(data.fleet_error || data.resources?.error || !workers.length || issues === null);
-  const state = missing || (issues || 0) || unavailable ? "warning" : "success";
+  const state = missing || (issues || 0) || unavailable || managerUnavailable ? "warning" : "success";
   setDiagnosticStatus(
     `${unavailable ? "Diagnostic partiel" : missing || (issues || 0) ? `${missing + (issues || 0)} point(s) à examiner` : "Vérifications terminées"}${when}`,
     state,
