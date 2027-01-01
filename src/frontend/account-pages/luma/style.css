@@ -213,9 +213,9 @@ body {
   .luma-page[data-mode="voice"] .luma-heading-actions #mode-label { display: inline; }
   .luma-page[data-mode="voice"] .luma-quiet { min-height: 36px; }
 }
-@media (max-width: 390px) {
-  .luma-heading-actions #mode-label { display: none; }
-  .luma-quiet { width: 38px; padding: 0; }
+@media (max-width: 430px) {
+  .luma-heading-actions { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+  .luma-quiet.icon-only { width: 36px; min-height: 36px; padding: 0; }
   .luma-heading { gap: 6px; }
   .luma-heading p { font-size: .82rem; }
 }

@@ -123,6 +123,63 @@ $("#parentsPasswordForm").addEventListener("submit", async (e) => {
   }
 });
 
+// ---------- Luma pour les parents ----------
+async function request(path, options) {
+  const res = await authedFetch(path, options);
+  const payload = await res.json().catch(() => ({}));
+  const data = payload?.resp ?? payload;
+  if (!res.ok || data?.error) throw new Error("service indisponible");
+  return data;
+}
+
+function showParentLimits() {
+  const unlimited = $("#parentLumaUnlimited").checked;
+  $("#parentLumaLimits").hidden = unlimited;
+  $("#parentLumaLimit").required = !unlimited;
+  $("#parentLumaLimit").disabled = unlimited;
+}
+
+function renderParentQuota({ limit, period, used }) {
+  $("#parentLumaUnlimited").checked = limit === null;
+  if (limit !== null) $("#parentLumaLimit").value = String(limit);
+  $("#parentLumaPeriod").value = period;
+  showParentLimits();
+  const when = period === "week" ? "cette semaine" : "aujourd’hui";
+  const count = `${used} question${used > 1 ? "s" : ""} posée${used > 1 ? "s" : ""} ${when}`;
+  $("#parentLumaUsage").textContent = limit === 0 ? "Luma est désactivée pour les parents."
+    : limit === null ? `${count}.` : `${count} sur ${limit}.`;
+  $("#parentLumaSave").disabled = false;
+}
+
+const loadParentQuota = async () => renderParentQuota(await request("/api/luma/parent-quota", { method: "GET" }));
+
+$("#parentLumaUnlimited").addEventListener("change", showParentLimits);
+$("#parentLumaForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("#parentLumaSave");
+  const status = $("#parentLumaStatus");
+  btn.disabled = true;
+  try {
+    await request("/api/settings/workspace", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        setting: "luma.parent.quota",
+        value: {
+          limit: $("#parentLumaUnlimited").checked ? null : Number($("#parentLumaLimit").value),
+          period: $("#parentLumaPeriod").value,
+        },
+      }),
+    });
+    await loadParentQuota();
+    setStatus(status, "Réglage enregistré.");
+  } catch (err) {
+    setStatus(status, `Enregistrement échoué : ${err.message}`, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 // ---------- Notifications ----------
 function renderNotifications(notifications, unread) {
   const list = $("#notifList");
@@ -291,6 +348,7 @@ loadIcons("[data-icon]").catch(() => undefined);
 
 // ---------- Chargement ----------
 async function load() {
+  loadParentQuota().catch(() => setStatus($("#parentLumaStatus"), "Réglage indisponible pour le moment.", true));
   const username = getSessionInfo().username || "Compte Lumaris";
   $("#accountIdentity").textContent = username;
   $("#accountAvatar").textContent = username.trim().charAt(0).toLocaleUpperCase("fr-FR") || "L";

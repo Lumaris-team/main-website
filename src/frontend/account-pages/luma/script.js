@@ -1,6 +1,6 @@
 import { authedFetch } from "/lib/auth.js";
-import { createLumaGalaxy, paletteColors } from "./galaxy.js";
-import { micChime, speakWithBrowser } from "/lib/luma-voice.js?v=20261231e";
+import { createLumaGalaxy, paletteColors } from "./galaxy.js?v=20270101a";
+import { WAITING_SENTENCE, announcementFor, micChime, playSpeech, preloadAnnouncements, prepareSpeech } from "/lib/luma-voice.js?v=20270101a";
 import "/lib/select.js"; // Lumaris dropdowns for native <select>
 
 async function loadLumaIcons(selector) {
@@ -36,16 +36,13 @@ let activePhase = "ready";
 function setPhase(value, label) { activePhase = value; galaxy.setPhase(value); $("#luma-phase").textContent = label; }
 function setVoiceLevel(level) { galaxy.setVoiceLevel(level); }
 function renderVoiceControls() {
-  const lock = $("#lock-toggle"), mute = $("#mute-toggle"), policy = $("#write-policy-toggle");
+  const lock = $("#lock-toggle"), mute = $("#mute-toggle");
   lock.setAttribute("aria-pressed", String(state.listenOnly));
   lock.setAttribute("aria-label", state.listenOnly ? "Désactiver l’écoute seule" : "Activer l’écoute seule");
   lock.title = state.listenOnly ? "Désactiver l’écoute seule" : "Écoute seule";
   mute.setAttribute("aria-pressed", String(state.muted));
   mute.setAttribute("aria-label", state.muted ? "Rétablir la voix de Luma" : "Couper la voix de Luma");
   mute.title = state.muted ? "Rétablir la voix" : "Couper la voix";
-  const policyLabels = { read_only: "Lecture seule", confirm_written: "Confirmation dans l’interface", confirm_voice: "Confirmation orale", direct: "Enregistrement direct" };
-  policy?.setAttribute("aria-label", `Écriture : ${policyLabels[state.writePolicy] || policyLabels.confirm_written}`);
-  if (policy) policy.title = `Écriture : ${policyLabels[state.writePolicy] || policyLabels.confirm_written}`;
   app.dataset.listenOnly = String(state.listenOnly);
   const preview = $("#luma-listen-preview");
   const text = [state.lockedDraft, state.voiceDraft].filter(Boolean).join(" ").trim();
@@ -67,7 +64,8 @@ function finishVoiceResponse() {
     return;
   }
   if (state.mode === "voice" && state.voiceSession) setTimeout(() => {
-    if (state.mode === "voice" && state.voiceSession && !state.busy && !speechIsActive()) beginVoiceCapture().catch(showError);
+    // La réponse reste lisible jusqu'à la question suivante.
+    if (state.mode === "voice" && state.voiceSession && !state.busy && !speechIsActive()) beginVoiceCapture({ keepReply: true }).catch(showError);
   }, 220);
   else setPhase("ready", state.mode === "voice" ? "TOUCHE LA GALAXIE POUR PARLER" : "PRÊTE QUAND TU VEUX");
 }
@@ -79,7 +77,17 @@ function cancelSpeech(finishResponse = true) {
   if (finishResponse && state.responseActive) finishVoiceResponse();
 }
 function speechIsActive() { return state.speechPending > 0; }
-function speak(text, enabled = state.mode === "voice", { final = false } = {}) {
+const requestSpeech = body => api("/api/luma/speak", {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+// Sans voix, laisser le temps de lire avant de rouvrir le micro.
+function readingPause(text) {
+  return new Promise(resolve => {
+    const timer = setTimeout(resolve, Math.min(9000, 1500 + text.length * 45));
+    state.speechStop = () => { clearTimeout(timer); resolve(); };
+  });
+}
+function speak(text, enabled = state.mode === "voice", { final = false, isStale } = {}) {
   if (!enabled || !text || state.muted || state.listenOnly) {
     if (final) finishVoiceResponse();
     return false;
@@ -88,10 +96,19 @@ function speak(text, enabled = state.mode === "voice", { final = false } = {}) {
   if (!phrase) return false;
   const epoch = state.speechEpoch;
   state.speechPending++;
+  // L'audio se prépare tout de suite, même si une autre phrase est en cours.
+  const clip = prepareSpeech(requestSpeech, phrase);
   state.speechQueue = state.speechQueue.then(async () => {
     if (epoch !== state.speechEpoch || state.muted) return;
-    if (final) setPhase("speaking", "JE TE RÉPONDS");
-    await speakWithBrowser(phrase, stop => { state.speechStop = stop; });
+    const heard = await playSpeech(clip, {
+      onStop: stop => { state.speechStop = stop; },
+      onStart: () => { if (final && epoch === state.speechEpoch) setPhase("speaking", "JE TE RÉPONDS"); },
+      isStale: () => epoch !== state.speechEpoch || state.muted || !!isStale?.(),
+    });
+    if (final && !heard && epoch === state.speechEpoch && !state.muted) {
+      setPhase("speaking", "LIS MA RÉPONSE");
+      await readingPause(phrase);
+    }
     if (epoch === state.speechEpoch) state.speechStop = null;
   }).catch((error) => {
     if (epoch === state.speechEpoch && error?.name !== "AbortError") showError(error);
@@ -580,26 +597,36 @@ function toggleMute() {
 }
 async function send(raw, fromVoice = false) {
   const text = String(raw || "").trim(); if (!text || state.busy || !state.historyLoaded || state.listenOnly) return;
-  appendMessage("user", text);
+  // Lumaris ne garde aucune copie : la page envoie elle-même les derniers échanges.
+  const recent = parentMode ? undefined : [...messages.querySelectorAll(".luma-message")].slice(-8)
+    .map(node => ({ role: node.classList.contains("user") ? "user" : "assistant", text: (node.textContent || "").slice(0, 600) }));
+  appendMessage("user", text); fadeReply();
   $("#chat-input").value = ""; fitChatInput(); state.busy = true;
   state.responseActive = state.mode === "voice"; state.responseSpeechDone = !state.responseActive;
   const controller = new AbortController(); state.controller = controller;
   setPhase("thinking", "LUMA RÉFLÉCHIT");
+  // Première phrase : dite pendant que la demande part, jamais avant ni après.
+  let answered = false, announced = false;
+  const announce = phrase => {
+    if (!phrase || announced || answered || controller.signal.aborted) return;
+    announced = speak(phrase, state.mode === "voice", { isStale: () => answered });
+  };
+  announce(announcementFor(text, parentMode ? "parent" : "student"));
+  const waiting = setTimeout(() => announce(WAITING_SENTENCE), 2500);
   try {
-    let result = await api("/api/luma/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, write_policy: state.writePolicy, initiative: state.initiative, conversation_id: state.conversationId, conversation_name: state.conversationName }), signal: controller.signal });
+    let result = await api("/api/luma/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, write_policy: state.writePolicy, initiative: state.initiative, conversation_id: state.conversationId, conversation_name: state.conversationName, recent }), signal: controller.signal });
     if (result.type === "research") {
-      if (result.intro && state.mode === "voice" && !state.listenOnly) {
-        setPhase("thinking", "JE REGARDE TES DONNÉES");
-        speak(result.intro, true);
-        await state.speechQueue;
-      }
+      setPhase("thinking", parentMode ? "JE REGARDE LES DONNÉES" : "JE REGARDE TES DONNÉES");
+      announce(WAITING_SENTENCE);
       if (controller.signal.aborted || state.controller !== controller || state.listenOnly) return;
       result = await api("/api/luma/turn", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, write_policy: state.writePolicy, initiative: state.initiative, execute_turn_id: result.turn_id, databases: result.databases }),
+        body: JSON.stringify(parentMode ? { text, execute_plan: result.plan }
+          : { text, write_policy: state.writePolicy, initiative: state.initiative, execute_turn_id: result.turn_id, databases: result.databases, conversation_id: result.conversation_id, conversation_name: result.conversation_name, recent }),
         signal: controller.signal,
       });
     }
+    answered = true;
     state.conversationId = result.conversation_id || state.conversationId;
     state.conversationName = result.conversation_name || state.conversationName;
     if (state.listenOnly) return;
@@ -627,6 +654,7 @@ async function send(raw, fromVoice = false) {
     else state.responseSpeechDone = true;
   }
   finally {
+    answered = true; clearTimeout(waiting);
     if (state.controller === controller) state.controller = null;
     state.busy = false;
     if (state.autoConfirm && state.mode === "chat") { state.autoConfirm = false; confirmPending(true); }
@@ -688,6 +716,7 @@ async function openConversation(id, closeDialog = true) {
   try {
     const data = await api(`/api/luma/conversations/${encodeURIComponent(id)}`, { method: "GET" });
     state.conversationId = data.conversation_id || id;
+    state.conversationName = state.conversations.find(item => item.id === id)?.name || "Luma";
     messages.replaceChildren();
     const visible = (data.messages || []).filter(message => message.show !== false && ["user", "assistant"].includes(message.role));
     for (const message of visible) appendMessage(message.role, message.text || "");
@@ -717,18 +746,7 @@ async function loadHistory() {
   }
   try {
     await loadConversations({ autoOpen: true });
-  } catch (gatewayError) {
-    // Gateway may be temporarily unavailable (or an older worker may not
-    // expose the route yet). The per-account Luma memory keeps the page usable
-    // until the next refresh without changing the conversation contract.
-    try {
-      const history = await api("/api/luma/history", { method: "GET" });
-      const visibleMessages = (history.messages || []).filter(message => message.show !== false && ["user", "assistant"].includes(message.role));
-      for (const message of visibleMessages) appendMessage(message.role, message.text || "");
-      const lastReply = [...visibleMessages].reverse().find(message => message.role === "assistant");
-      if (state.mode === "voice" && lastReply?.text) showReply(lastReply.text);
-    } catch (error) { showError(error || gatewayError); }
-  }
+  } catch { /* Luma reste utilisable ; l'erreur s'affiche en ouvrant les discussions. */ }
   finally { state.historyLoaded = true; $("#chat-input").disabled = false; }
 }
 async function savePalette(key) {
@@ -782,7 +800,6 @@ $("#chat-input").disabled = true;
 $("#mode-toggle").addEventListener("click", () => setMode(state.mode === "voice" ? "chat" : "voice"));
 $("#lock-toggle").addEventListener("click", toggleListenOnly);
 $("#mute-toggle").addEventListener("click", toggleMute);
-$("#write-policy-toggle").addEventListener("click", () => $("#luma-settings").showModal());
 $("#luma-write-policy").addEventListener("change", event => {
   if (parentMode) { event.target.value = "read_only"; state.writePolicy = "read_only"; return; }
   state.writePolicy = event.target.value; renderVoiceControls(); saveLumaPreference("luma.write.policy", state.writePolicy);
@@ -929,4 +946,14 @@ if (parentMode) window.addEventListener("hashchange", () => {
 loadLumaIcons("#mode-toggle [data-icon]");
 setMode("voice");
 // Luma écoute dès que ses réglages et la conversation sont prêts.
-Promise.allSettled([loadSettings(), loadHistory()]).then(() => resumeListening({ keepReply: true }));
+Promise.allSettled([loadSettings(), loadHistory()]).then(() => {
+  resumeListening({ keepReply: true });
+  // Les premières phrases sont gardées sur l'appareil : elles partent sans délai.
+  const prepare = () => {
+    if (state.muted || (parentMode && location.hash !== "#luma")) return;
+    window.removeEventListener("hashchange", prepare);
+    preloadAnnouncements(requestSpeech, parentMode ? "parent" : "student", () => state.busy || speechIsActive());
+  };
+  window.addEventListener("hashchange", prepare);
+  prepare();
+});

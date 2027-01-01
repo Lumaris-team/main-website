@@ -89,6 +89,7 @@
             <label><input type="radio" name="topic" value="login">Connexion</label>
             <label><input type="radio" name="topic" value="school">ÉcoleDirecte</label>
             <label><input type="radio" name="topic" value="data">Mes données</label>
+            <label><input type="radio" name="topic" value="security">Une faille</label>
             <label><input type="radio" name="topic" value="idea">Une idée</label>
           </div>
         </fieldset>
@@ -109,7 +110,7 @@
       <article class="help-letter" aria-label="Aperçu de votre message">
         <header>
           <dl>
-            <div><dt>À</dt><dd>team@help.lumaris.fr.eu.org</dd></div>
+            <div><dt>À</dt><dd data-to>team@help.lumaris.fr.eu.org</dd></div>
             <div><dt>Objet</dt><dd data-subject>Lumaris : un bug (Site web)</dd></div>
           </dl>
           <span class="help-stamp" aria-hidden="true"><img src="/assets/logo/lumaris.png" alt="" width="44" height="44"></span>
@@ -127,6 +128,15 @@ Merci !</p>
         <button class="help-ghost" type="button" data-copy="letter" hidden>Copier le texte</button>
       </div>
     </div>
+  </section>
+
+  <section class="help-direct wrap" aria-labelledby="direct-title">
+    <h2 id="direct-title">La bonne adresse, <em>du premier coup.</em></h2>
+    <dl>
+      <div><dt>Aide, bug ou idée</dt><dd><a href="mailto:team@help.lumaris.fr.eu.org">team@help.lumaris.fr.eu.org</a></dd></div>
+      <div><dt>Signaler une faille de sécurité</dt><dd><a href="mailto:report@security.lumaris.fr.eu.org">report@security.lumaris.fr.eu.org</a></dd></div>
+      <div><dt>Données personnelles et questions juridiques</dt><dd><a href="mailto:privacy@legal.lumaris.fr.eu.org">privacy@legal.lumaris.fr.eu.org</a></dd></div>
+    </dl>
   </section>
 
   <section class="help-faq wrap" id="faq" aria-labelledby="faq-title">

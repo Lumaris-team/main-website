@@ -1,4 +1,6 @@
 const ADDRESS = 'team@help.lumaris.fr.eu.org';
+// These two topics reach their own mailbox.
+const DIRECT = { security: 'report@security.lumaris.fr.eu.org', data: 'privacy@legal.lumaris.fr.eu.org' };
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 let launch = () => {};
 
@@ -8,10 +10,12 @@ const TOPICS = {
   bug: ['un bug', 'La page ou l’écran concerné :\nCe que je faisais :\nCe qui s’est passé :'],
   login: ['connexion', 'Mon identifiant Lumaris (sans le mot de passe) :\nLe message affiché :\nDepuis quand :'],
   school: ['ÉcoleDirecte', 'Ce qui ne se synchronise pas :\nLe message affiché :\nDernière fois où cela fonctionnait :'],
+  security: ['une faille de sécurité', 'L’adresse ou l’écran concerné :\nLes étapes pour reproduire :\nCe qu’une personne mal intentionnée pourrait faire :'],
   data: ['mes données', 'Mon identifiant Lumaris (sans le mot de passe) :\nMa demande (accès, correction, suppression…) :'],
   idea: ['une idée', 'Mon idée :\nCe qu’elle m’aiderait à faire :'],
 };
 const form = document.querySelector('.help-form');
+const addressNode = document.querySelector('[data-to]');
 const subjectNode = document.querySelector('[data-subject]');
 const bodyNode = document.querySelector('[data-body]');
 const send = document.querySelector('[data-send]');
@@ -23,6 +27,8 @@ function updateLetter() {
   const [subject, questions] = TOPICS[values.get('topic')] || TOPICS.bug;
   const title = `Lumaris : ${subject} (${device})`;
   const body = `Bonjour,\n\n${questions}\n\nMerci !`;
+  const address = DIRECT[values.get('topic')] || ADDRESS;
+  addressNode.textContent = address;
   subjectNode.textContent = title;
   if (bodyNode.textContent !== body) {
     bodyNode.textContent = body;
@@ -30,7 +36,7 @@ function updateLetter() {
     void bodyNode.offsetWidth; // restart the short entrance
     bodyNode.classList.add('changed');
   }
-  send.href = `mailto:${ADDRESS}?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(body.replaceAll('\n', '\r\n'))}`;
+  send.href = `mailto:${address}?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(body.replaceAll('\n', '\r\n'))}`;
 }
 form.hidden = false;
 form.addEventListener('change', updateLetter);

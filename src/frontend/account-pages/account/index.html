@@ -18,7 +18,7 @@
     <script type="module" src="/lib/settings.js"></script>
     <link rel="stylesheet" href="/styles/sidebar.css">
     <link rel="stylesheet" href="/styles/block.css">
-    <link rel="stylesheet" href="/pages/account/style.css">
+    <link rel="stylesheet" href="/pages/account/style.css?v=20270101a">
     <script type="module" blocking="render" src="/navbar.js"></script>
   </head>
   <body>
@@ -40,6 +40,10 @@
             <a class="settings-nav" href="#sec-parents-password" data-target="sec-parents-password">
               <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/shield.svg"></span>
               <span>Mot de passe parent</span>
+            </a>
+            <a class="settings-nav" href="#sec-parents-luma" data-target="sec-parents-luma">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/luma.svg"></span>
+              <span>Luma pour les parents</span>
             </a>
             <a class="settings-nav" href="#sec-notifications" data-target="sec-notifications">
               <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/chat.svg"></span>
@@ -171,7 +175,45 @@
           </div>
         </section>
 
-        <section class="settings-theme" id="sec-notifications" style="--card: 4">
+        <section class="settings-theme" id="sec-parents-luma" style="--card: 4">
+          <div class="settings-theme-head">
+            <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/luma.svg"></span>
+            <div>
+              <span class="block-eyebrow">Espace parent</span>
+              <h2>Luma pour les parents</h2>
+            </div>
+          </div>
+          <p class="settings-theme-desc">Choisissez combien de questions vos parents peuvent poser à Luma. Une question compte une seule fois, même si Luma consulte plusieurs données.</p>
+
+          <div class="account-card bento-block">
+            <form id="parentLumaForm" class="account-form" autocomplete="off">
+              <label class="account-check">
+                <input type="checkbox" id="parentLumaUnlimited" checked>
+                <span>Questions illimitées</span>
+              </label>
+              <div class="account-quota" id="parentLumaLimits" hidden>
+                <label class="account-field">
+                  <span>Nombre de questions (0 pour désactiver Luma)</span>
+                  <input class="account-input" id="parentLumaLimit" type="number" inputmode="numeric" min="0" max="500" step="1" value="10">
+                </label>
+                <label class="account-field">
+                  <span>Période</span>
+                  <select class="account-input" id="parentLumaPeriod">
+                    <option value="day">Par jour</option>
+                    <option value="week">Par semaine</option>
+                  </select>
+                </label>
+              </div>
+              <p class="account-hint" id="parentLumaUsage" role="status"></p>
+              <div class="account-actions">
+                <button class="button primary" type="submit" id="parentLumaSave" disabled>Enregistrer</button>
+                <span class="account-status" id="parentLumaStatus" role="status"></span>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="settings-theme" id="sec-notifications" style="--card: 5">
           <div class="settings-theme-head">
             <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/chat.svg"></span>
             <div>
@@ -191,7 +233,7 @@
           </div>
         </section>
 
-        <section class="settings-theme" id="sec-sessions" style="--card: 5">
+        <section class="settings-theme" id="sec-sessions" style="--card: 6">
           <div class="settings-theme-head">
             <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/clock.svg"></span>
             <div>
@@ -213,6 +255,6 @@
       </main>
     </div>
 
-    <script type="module" src="/pages/account/script.js"></script>
+    <script type="module" src="/pages/account/script.js?v=20270101a"></script>
   </body>
 </html>

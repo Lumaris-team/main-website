@@ -86,6 +86,7 @@ test('Luma listens on opening, buffers while locked, never records over speech, 
   await page.goto('https://lumaris.test/__luma-test');
   await page.waitForFunction(() => window.__recognitions.length === 1);
   assert.equal(await page.locator('#talk-button').count(), 0, 'the microphone button is gone');
+  assert.equal(await page.locator('#write-policy-toggle').count(), 0, 'settings open from a single button');
 
   const orbit = page.locator('#luma-orbit');
   const orbitBounds = await orbit.boundingBox();

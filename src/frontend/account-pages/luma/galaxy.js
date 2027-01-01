@@ -9,14 +9,25 @@ export const paletteColors = (key) => PALETTES[key] || PALETTES.aurora;
 const interpolate = (a, b, t) => a.map((value, i) => Math.round(value + (b[i] - value) * t));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-function smoothNoise(time, seed) {
-  const segment = Math.floor(time), blend = time - segment;
-  const ease = blend * blend * (3 - 2 * blend);
-  const sample = (index) => {
-    const raw = Math.sin((index + seed) * 127.1 + seed * 311.7) * 43758.5453;
-    return (raw - Math.floor(raw)) * 2 - 1;
-  };
-  return sample(segment) + (sample(segment + 1) - sample(segment)) * ease;
+// Réflexion : un axe tiré au hasard, gardé jusqu'à la réponse, et une vitesse
+// constante. Le mouvement reste ainsi une simple rotation, lisible.
+const THINKING_SPEED = 1.5; // rad/s
+const RETURN_SPEED = 2.6;
+const TURN = Math.PI * 2;
+
+function randomAxis() {
+  const z = Math.random() * 2 - 1, angle = Math.random() * TURN, radius = Math.sqrt(1 - z * z);
+  return [radius * Math.cos(angle), radius * Math.sin(angle), z];
+}
+
+// Matrice de rotation autour d'un axe unitaire (formule de Rodrigues).
+function axisRotation([x, y, z], angle) {
+  const c = Math.cos(angle), s = Math.sin(angle), k = 1 - c;
+  return [
+    c + x * x * k, x * y * k - z * s, x * z * k + y * s,
+    y * x * k + z * s, c + y * y * k, y * z * k - x * s,
+    z * x * k - y * s, z * y * k + x * s, c + z * z * k,
+  ];
 }
 
 function hash01(n) {
@@ -39,6 +50,7 @@ export function createLumaGalaxy(canvas) {
   let palette = "aurora", phase = "ready", frame = 0, width = 0, height = 0, ratio = 1, voiceLevel = 0, smoothedVoice = 0;
   let motionTime = 0, lastStamp = 0, thinkingBlend = 0, facingBlend = 0, rotationAngle = 0;
   let dragYaw = 0, dragPitch = 0, dragging = false;
+  let spinAxis = randomAxis(), spinAngle = 0, spinSpeed = 0;
   const particles = [];
 
   // Dense surface cloud. Leaving a tiny overlap with the rounded edge cloud
@@ -125,12 +137,23 @@ export function createLumaGalaxy(canvas) {
     const smoothing = 1 - Math.exp(-delta * (targetVoice > smoothedVoice ? 3.8 : 2.2));
     smoothedVoice += (targetVoice - smoothedVoice) * smoothing;
     const activeVoice = smoothedVoice;
-    const speed = phase === "thinking" ? 1.3 : phase === "speaking" ? 0.38 : 0.32 + activeVoice * 0.32;
+    const speed = phase === "thinking" ? 0.6 : phase === "speaking" ? 0.38 : 0.32 + activeVoice * 0.32;
     motionTime += delta * speed;
     thinkingBlend += ((phase === "thinking" ? 1 : 0) - thinkingBlend) * Math.min(1, delta * 2.7);
     facingBlend += ((phase === "speaking" ? 1 : 0) - facingBlend) * Math.min(1, delta * 4.2);
     if (phase === "speaking") rotationAngle *= Math.exp(-delta * 4.4);
-    else if (!dragging) rotationAngle = (rotationAngle + delta * (phase === "thinking" ? 0.62 : 0.10 + activeVoice * 0.09)) % (Math.PI * 2);
+    else if (!dragging) rotationAngle = (rotationAngle + delta * (0.10 + activeVoice * 0.09) * (1 - thinkingBlend)) % TURN;
+    if (phase === "thinking") {
+      // Un nouvel axe seulement si la rotation précédente est terminée.
+      if (spinAngle === 0) { spinAxis = randomAxis(); spinSpeed = 0; }
+      spinSpeed += (THINKING_SPEED - spinSpeed) * Math.min(1, delta * 1.8);
+      spinAngle = (spinAngle + Math.max(spinSpeed * delta, 1e-6)) % TURN;
+    } else if (spinAngle > 0) {
+      // Fin du tour en cours sur le même axe, en ralentissant, sans retour brusque.
+      const remaining = TURN - spinAngle;
+      spinAngle += Math.min(remaining * 2.4, RETURN_SPEED) * delta;
+      if (TURN - spinAngle < 0.004) spinAngle = 0;
+    }
     // Relâchement : les offsets du drag retombent doucement à zéro — le
     // modèle se remet droit, face, et la rotation lente reprend.
     if (!dragging) {
@@ -140,11 +163,12 @@ export function createLumaGalaxy(canvas) {
     lastStamp = stamp;
     const t = motionTime;
     const exploratory = 1 - facingBlend;
-    const yaw = (rotationAngle + Math.sin(t * 0.21) * 0.045 + smoothNoise(t * 0.78, 4.1) * 0.48 * thinkingBlend + activeVoice * 0.025) * exploratory + dragYaw;
-    const pitch = (Math.sin(t * 0.17) * 0.032 + smoothNoise(t * 1.07, 8.7) * 0.28 * thinkingBlend + activeVoice * 0.018) * exploratory + dragPitch;
-    const roll = (Math.sin(t * 0.13) * 0.025 + smoothNoise(t * 0.56, 13.2) * 0.22 * thinkingBlend) * exploratory;
-    const driftX = smoothNoise(t * 1.18, 19.4) * 0.028 * thinkingBlend * exploratory;
-    const driftY = smoothNoise(t * 0.91, 23.8) * 0.020 * thinkingBlend * exploratory;
+    // Le léger balancement au repos s'efface pendant la réflexion.
+    const sway = 1 - thinkingBlend;
+    const yaw = (rotationAngle + (Math.sin(t * 0.21) * 0.045 + activeVoice * 0.025) * sway) * exploratory + dragYaw;
+    const pitch = (Math.sin(t * 0.17) * 0.032 + activeVoice * 0.018) * sway * exploratory + dragPitch;
+    const roll = Math.sin(t * 0.13) * 0.025 * sway * exploratory;
+    const spin = axisRotation(spinAxis, spinAngle);
     const pulse = 1 + activeVoice * 0.015 + Math.sin(t * 1.6) * 0.012;
     // ~7 % plus petit qu'avant : le bas de la galaxie ne doit jamais
     // approcher la zone du bouton vocal, même quand l'orbite est haute.
@@ -163,12 +187,14 @@ export function createLumaGalaxy(canvas) {
       const z = -particle.x * sy + particle.z * cy;
       const y2 = particle.y * cp - z * sp;
       const z2 = particle.y * sp + z * cp;
-      const rotatedX = x * cr - y2 * sr;
-      const rotatedY = x * sr + y2 * cr;
-      const rotatedZ = z2;
+      const baseX = x * cr - y2 * sr;
+      const baseY = x * sr + y2 * cr;
+      const rotatedX = spin[0] * baseX + spin[1] * baseY + spin[2] * z2;
+      const rotatedY = spin[3] * baseX + spin[4] * baseY + spin[5] * z2;
+      const rotatedZ = spin[6] * baseX + spin[7] * baseY + spin[8] * z2;
       const depth = 1 / (1 + rotatedZ * 0.16);
-      const px = width / 2 + (driftX + rotatedX * pulse) * scale * depth;
-      const py = height / 2 + (driftY + rotatedY * pulse * 0.70) * scale * depth;
+      const px = width / 2 + rotatedX * pulse * scale * depth;
+      const py = height / 2 + rotatedY * pulse * 0.70 * scale * depth;
       const colorIndex = Math.max(0, Math.min(63, Math.round(((particle.u / (Math.PI * 2) + (particle.v + 0.56) * 0.14 + t * 0.025) % 1) * 63)));
       // Une seule texture pour toute la galaxie : la formule des bords
       // (points plus grands, plus doux) s'applique aussi à la surface.

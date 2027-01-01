@@ -11,9 +11,9 @@
   <script type="module" blocking="render" src="/account-pages/init-auth.js"></script>
   <link rel="stylesheet" href="/styles/sidebar.css">
   <link rel="stylesheet" href="/styles/block.css">
-  <link rel="stylesheet" href="/pages/luma/style.css">
+  <link rel="stylesheet" href="/pages/luma/style.css?v=20270101a">
   <script type="module" blocking="render" src="/navbar.js"></script>
-  <script type="module" src="/pages/luma/script.js?v=20261231e"></script>
+  <script type="module" src="/pages/luma/script.js?v=20270101a"></script>
 </head>
 <body>
   <site-navbar site="client-worker" current="luma"></site-navbar>
@@ -28,13 +28,12 @@
           <svg class="sound-on" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M4 10v4h3l4 3V7l-4 3H4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15 9a5 5 0 0 1 0 6m2-9a9 9 0 0 1 0 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
           <svg class="sound-off" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M4 10v4h3l4 3V7l-4 3H4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m16 9 5 6m0-6-5 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         </button>
-        <button type="button" class="luma-quiet icon-only luma-state-button" id="write-policy-toggle" aria-label="Choisir les autorisations d’écriture" title="Autorisations d’écriture">✎</button>
         <button type="button" class="luma-quiet icon-only" id="mode-toggle" aria-pressed="false">
           <span class="mode-icon mode-icon-chat" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/chat.svg" aria-hidden="true"></span>
           <svg class="mode-icon mode-icon-voice" aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="9" y="3" width="6" height="12" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-4 0h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <span id="mode-label" class="sr-only">Passer en chat</span>
         </button>
-        <button type="button" class="luma-quiet icon-only" id="settings-open" aria-label="Réglages de Luma">⚙</button>
+        <button type="button" class="luma-quiet icon-only" id="settings-open" aria-label="Réglages de Luma" title="Réglages et autorisations">⚙</button>
         <button type="button" class="luma-quiet icon-only" id="conversations-open" aria-label="Discussions précédentes" title="Discussions précédentes">☰</button>
         <button type="button" class="luma-quiet icon-only" id="last-message" aria-label="Afficher le dernier message de Luma" title="Dernier message">↗</button>
         <button type="button" class="luma-quiet icon-only" id="reset-chat" aria-label="Effacer la conversation">↺</button>
