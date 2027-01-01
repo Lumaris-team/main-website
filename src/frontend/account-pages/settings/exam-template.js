@@ -29,8 +29,9 @@ function el(tag, cls, text) {
 async function api(path, options = {}) {
   const res = await authedFetch(path, options);
   const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(payload?.error || `HTTP ${res.status}`);
-  return payload;
+  const data = payload?.resp ?? payload;
+  if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`);
+  return data;
 }
 
 let methods = [];
@@ -39,9 +40,11 @@ let items = [];
 async function load() {
   const [prefsResp, metaResp] = await Promise.all([
     api("/api/settings/workspace", { method: "GET" }),
-    api("/api/tasks/meta", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => null),
+    api("/api/tasks/meta", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }),
   ]);
-  methods = metaResp?.meta?.methods || metaResp?.methods || [];
+  const methodRows = metaResp?.meta?.methods || metaResp?.methods;
+  if (!Array.isArray(methodRows)) throw new Error("La liste des méthodes est indisponible.");
+  methods = methodRows;
   const saved = prefsResp?.prefs?.[SETTING_KEY]?.value;
   items = Array.isArray(saved) ? saved : JSON.parse(JSON.stringify(DEFAULT_ITEMS));
 }

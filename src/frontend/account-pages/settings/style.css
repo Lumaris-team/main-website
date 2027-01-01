@@ -723,6 +723,38 @@ body {
   box-shadow: 0 0 0 3px rgba(140, 236, 255, .1);
 }
 .wsadmin-field input[type="color"] { padding: 4px; height: 38px; cursor: pointer; }
+.wsadmin-field-icon { grid-column: 1 / -1; min-width: 0; }
+.wsadmin-icon-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 6px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 7px;
+  border: 1px solid rgba(255, 255, 255, .09);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .03);
+}
+.wsadmin-icon-option {
+  display: flex;
+  min-height: 56px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .025);
+  color: var(--muted);
+  font: inherit;
+  font-size: .68rem;
+  cursor: pointer;
+}
+.wsadmin-icon-option:hover { border-color: rgba(140, 236, 255, .35); color: #f2f0eb; }
+.wsadmin-icon-option[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.wsadmin-icon-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wsadmin-icon-current { display: flex; min-height: 22px; align-items: center; gap: 7px; color: var(--muted); font-size: .78rem; }
+.wsadmin-icon-current [data-icon-preview] { display: inline-flex; }
 
 .wsadmin-form-actions {
   grid-column: 1 / -1;

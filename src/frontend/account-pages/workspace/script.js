@@ -38,7 +38,7 @@ import { edBlocksFieldHTML, edBlockRowHTML, syncEdBlocks, edBlocksJSON, hydrateE
 import { edDirectSetHomeworkDone } from "./ed-direct.js";
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
 import { SUBJECT_ICON_CANON, SUBJECT_ICON_PICKER, SUBJECT_ICON_MAX } from "./subject-icon-map.js";
-import { icon as uiIcon } from "/lib/ui-icons.js";
+import { icon as uiIcon, ICON_NAMES } from "/lib/ui-icons.js";
 import { LINKED_ACTIONS } from "/lib/review-methods.mjs";
 
 // On an explicit page reload, keep the overlay until the initial data settles.
@@ -2327,7 +2327,7 @@ function taskRowHTML({ table, row, occKey }) {
 
   const attrs = [
     isTaskFieldVisible("labels_id") && labelRow ? go("filter:labels_id", esc(labelRow.name), { value: row.labels_id, style: `--chip:${esc(labelRow.color || "")}`, title: "Filtrer par cette étiquette" }) : "",
-    isTaskFieldVisible("flags_id") && flagRow ? go("filter:flags_id", `${uiIcon("flag", 11)} ${esc(flagRow.name)}`, { value: row.flags_id, style: `--chip:${esc(flagRow.color || "")}`, title: "Filtrer par ce drapeau" }) : "",
+    isTaskFieldVisible("flags_id") && flagRow ? go("filter:flags_id", `${uiIcon(ICON_NAMES.includes(flagRow.icon) ? flagRow.icon : "flag", 11)} ${esc(flagRow.name)}`, { value: row.flags_id, style: `--chip:${esc(flagRow.color || "")}`, title: "Filtrer par ce drapeau" }) : "",
     isTaskFieldVisible("methods_id") && methodRow ? go("filter:methods_id", `${uiIcon("brain", 11)} ${esc(methodRow.name)}`, { value: row.methods_id, style: `--chip:${esc(methodRow.color || "")}`, title: "Filtrer par cette méthode" }) : "",
     isTaskFieldVisible("type_id") && typeRow ? go("filter:type_id", esc(typeRow.name), { value: row.type_id, style: `--chip:${esc(typeRow.color || "")}`, title: "Filtrer par ce type" }) : "",
     isTaskFieldVisible("attention_level_id") && attRow ? go("filter:attention_level_id", `${uiIcon("warning", 11)} ${esc(attRow.name)}`, { value: row.attention_level_id, style: `--chip:${esc(attRow.color || "")}`, title: "Filtrer par ce niveau d'attention" }) : "",

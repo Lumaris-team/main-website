@@ -1,7 +1,7 @@
 import { authedFetch } from "/lib/auth.js";
 import { attachColorPicker } from "./color-picker.js";
 import { lumarisAlert as uiAlert, lumarisConfirm as uiConfirm } from "/lib/dialog.js";
-import { icon as uiIcon } from "/lib/ui-icons.js";
+import { icon as uiIcon, ICON_NAMES } from "/lib/ui-icons.js";
 
 // Workspace settings admin — CRUD for the timetable lookup tables
 // (labels, flags, types, methods, priorities, attention levels, folders).
@@ -15,7 +15,7 @@ const ENTITIES = [
   { key: "flags", label: "Drapeaux", fields: [
     { key: "name", label: "Nom", type: "text", required: true },
     { key: "color", label: "Couleur", type: "color" },
-    { key: "icon", label: "Icône", type: "text", placeholder: "emoji ou nom" },
+    { key: "icon", label: "Icône", type: "icon-picker" },
     { key: "description", label: "Description", type: "text" },
   ]},
   { key: "types", label: "Types", fields: [
@@ -106,9 +106,23 @@ function renderPanel() {
 
   const formFields = ent.fields.map((f) => {
     const inputType = f.type === "number" ? "number" : f.type === "color" ? "color" : "text";
-    const control = f.type === "color"
+    const control = f.type === "icon-picker"
+      ? `<input type="hidden" data-f="${f.key}">
+         <div class="wsadmin-icon-picker" role="group" aria-label="Choisir une icône">
+           <button class="wsadmin-icon-option" type="button" data-icon-choice="" aria-pressed="false" title="Aucune icône">${uiIcon("x", 18)}<span>Aucune</span></button>
+           ${ICON_NAMES.map((name) => `<button class="wsadmin-icon-option" type="button" data-icon-choice="${esc(name)}" aria-pressed="false" title="${esc(name)}">${uiIcon(name, 18)}<span>${esc(name)}</span></button>`).join("")}
+         </div>
+         <span class="wsadmin-icon-current"><span data-icon-preview></span><span data-icon-label>Aucune icône</span></span>`
+      : f.type === "color"
       ? `<span class="wsadmin-swatch" data-swatch></span><input type="color" data-f="${f.key}">`
       : `<input type="${inputType}" data-f="${f.key}" placeholder="${esc(f.placeholder || "")}" step="any">`;
+    if (f.type === "icon-picker") {
+      return `
+      <div class="wsadmin-field wsadmin-field-icon">
+        <span>${esc(f.label)}</span>
+        ${control}
+      </div>`;
+    }
     return `
     <label class="wsadmin-field${f.type === "color" ? " wsadmin-field-color" : ""}">
       <span>${esc(f.label)}${f.required ? " *" : ""}</span>
@@ -119,7 +133,10 @@ function renderPanel() {
   const list = items.length ? items.map((r) => {
     const id = r[idCol()];
     const chips = ent.fields.filter((f) => f.key !== "name" && r[f.key] !== null && r[f.key] !== undefined && r[f.key] !== "")
-      .map((f) => `<span class="wsadmin-chip">${esc(f.label)}: ${esc(r[f.key])}</span>`).join("");
+      .map((f) => {
+        const icon = ent.key === "flags" && f.key === "icon" && ICON_NAMES.includes(r.icon) ? uiIcon(r.icon, 12) : "";
+        return `<span class="wsadmin-chip">${icon}${esc(f.label)}: ${esc(r[f.key])}</span>`;
+      }).join("");
     return `
       <div class="wsadmin-row" data-id="${id}">
         <div class="wsadmin-row-main">
@@ -152,6 +169,30 @@ function renderPanel() {
     input.addEventListener("input", sync);
     sync();
   });
+  const iconInput = body.querySelector('[data-f="icon"]');
+  if (iconInput && entity().fields.some((field) => field.key === "icon" && field.type === "icon-picker")) {
+    const syncIconSelection = () => {
+      const value = iconInput.value;
+      const valid = ICON_NAMES.includes(value);
+      body.querySelectorAll("[data-icon-choice]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.iconChoice === value));
+      });
+      body.querySelector("[data-icon-preview]").innerHTML = valid ? uiIcon(value, 18) : "";
+      body.querySelector("[data-icon-label]").textContent = valid
+        ? `Icône choisie : ${value}`
+        : value
+          ? `Icône actuelle « ${value} » non disponible dans la bibliothèque`
+          : "Aucune icône";
+    };
+    iconInput.addEventListener("input", syncIconSelection);
+    body.querySelectorAll("[data-icon-choice]").forEach((button) => {
+      button.addEventListener("click", () => {
+        iconInput.value = button.dataset.iconChoice || "";
+        iconInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    });
+    syncIconSelection();
+  }
   body.querySelector("#wsadminCancel")?.addEventListener("click", () => { state.editingId = null; renderPanel(); });
   body.querySelectorAll(".wsadmin-row").forEach((row) => {
     const id = Number(row.dataset.id);
