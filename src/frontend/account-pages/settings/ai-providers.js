@@ -144,6 +144,9 @@ function renderForm() {
   const format = field("Format de requête API (JSON)", "request_format", draft.request_format || DEFAULT_FORMAT, "textarea");
   const keyInput = field("Clé API (vide = conserver la clé existante)", "token", state.token, "password", state.targetId ? "Clé enregistrée, saisir seulement pour la remplacer" : "Clé du fournisseur");
   keyInput.querySelector("input").autocomplete = "new-password";
+  if (state.targetId === "gemini") {
+    keyInput.append(node("small", "aip-admin-note", "Si une clé est enregistrée ici, elle est prioritaire sur le secret serveur GEMINI_API_TOKEN."));
+  }
   const review = node("label", "aip-admin-field"); review.append(node("span", "", "Modèle IA qui complète et vérifie cette configuration"));
   const select = document.createElement("select"); select.className = "field-input"; select.dataset.reviewer = "";
   select.append(new Option("Choisir un modèle IA fonctionnel…", ""));
