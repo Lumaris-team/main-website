@@ -1482,6 +1482,7 @@ body {
 }
 .aip-provider-form-actions .aip-provider-assist:focus-visible { outline: 2px solid var(--settings-text); outline-offset: 3px; }
 .aip-provider-status { margin: 0; min-height: 1.2em; color: var(--accent); font-size: .8rem; overflow-wrap: break-word; }
+.aip-provider-status:empty { display: none; }
 .aip-provider-status.is-error { color: var(--danger); }
 @media (max-width: 620px) { .aip-admin-grid { grid-template-columns: 1fr; } .aip-provider-card-head { flex-direction: column; } }
 @media (max-width: 680px) {
