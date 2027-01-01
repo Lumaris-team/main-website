@@ -401,8 +401,8 @@ function recurrenceHTML(entity) {
   const seg = FREQ_OPTIONS.map((o) => `
     <button type="button" class="ws-seg" data-rf="${o.value}" data-active="${freq === o.value}">${o.label}</button>`).join("");
 
-  const timeRow = (extra = "") => `
-    <div class="ws-rec-time" ${extra}>
+  const timeRow = () => `
+    <div class="ws-rec-time">
       <span class="ws-rec-lbl">Heure</span>
       <select data-rec-h>${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === Number(th) ? "selected" : ""}>${String(h).padStart(2, "0")}</option>`).join("")}</select>
       <span class="ws-rec-sep">:</span>
@@ -415,9 +415,8 @@ function recurrenceHTML(entity) {
     <div class="ws-recurrence" data-recurrence data-freq="${freq}">
       <p class="ws-field-hint">L’échéance est la première occurrence : elle sert de date de départ à la récurrence.</p>
       <div class="ws-segmented ws-rec-seg">${seg}</div>
-      ${cfg("daily", timeRow())}
       ${cfg("weekly", `
-        <div class="ws-fchips ws-rec-days">${REC_WEEKDAYS.map(([l, d]) => `
+        <div class="ws-fchips ws-rec-days ws-rec-weekdays">${REC_WEEKDAYS.map(([l, d]) => `
           <button type="button" class="ws-fchip${days.has(d) ? " is-sel" : ""}" data-wd="${d}">${l}</button>`).join("")}
         </div>
         <div class="ws-rec-presets">
@@ -425,25 +424,28 @@ function recurrenceHTML(entity) {
           <button type="button" class="ws-btn ws-btn-ghost" data-rec-preset="weekend">Week-end</button>
           <button type="button" class="ws-btn ws-btn-ghost" data-rec-classdays title="Coche les jours où cette matière (ou n'importe quel cours) a lieu d'après l'emploi du temps">Jours de cours</button>
         </div>
-        <p class="ws-field-hint">Choisissez des jours précis. Sans sélection, la tâche reprend le jour de semaine de la première échéance.</p>${timeRow()}`)}
+        <p class="ws-field-hint">Choisissez des jours précis. Sans sélection, la tâche reprend le jour de semaine de la première échéance.</p>`)}
       ${cfg("monthly", `
         <div class="ws-fchips ws-rec-days">${Array.from({ length: 31 }, (_, i) => i + 1).map((n) => `
           <button type="button" class="ws-fchip${doms.has(n) ? " is-sel" : ""}" data-dom="${n}">${n}</button>`).join("")}
         </div>
-        <p class="ws-field-hint">Choisissez des jours précis. Sans sélection, la tâche reprend le jour de la première échéance. Le 31 est ramené au dernier jour des mois courts.</p>${timeRow()}`)}
+        <p class="ws-field-hint">Choisissez des jours précis. Sans sélection, la tâche reprend le jour de la première échéance. Le 31 est ramené au dernier jour des mois courts.</p>`)}
       ${cfg("yearly", `
         <label class="ws-rec-excl-opt"><input type="checkbox" data-rec-yearly-override${annualOverride ? " checked" : ""}> Utiliser une date annuelle différente de l’échéance</label>
         <div class="ws-rec-row" data-rec-yearly-date${annualOverride ? "" : " hidden"}>
           <span class="ws-rec-lbl">Date annuelle</span>
           <select data-rec-month>${REC_MONTHS.map((m, i) => `<option value="${i + 1}" ${annualMonth === i + 1 ? "selected" : ""}>${m}</option>`).join("")}</select>
           <input type="number" min="1" max="31" data-rec-day value="${annualDay}" aria-label="Jour annuel" style="width:76px">
-        </div><p class="ws-field-hint">Par défaut, la tâche reprend le jour et le mois de sa première échéance.</p>${timeRow()}`)}
+        </div><p class="ws-field-hint">Par défaut, la tâche reprend le jour et le mois de sa première échéance.</p>`)}
       ${cfg("custom", `<p class="ws-field-hint">Fréquence personnalisée — décrivez-la dans les périodes ci-dessous.</p>`)}
-      <div class="ws-rec-excl" data-recexcl${freq === "custom" ? " hidden" : ""}>
-        <span class="ws-rec-lbl">Exclure</span>
-        <button type="button" class="ws-fchip ws-rec-excl-chip${skip.weekend ? " is-sel" : ""}" data-excl="weekend" aria-pressed="${!!skip.weekend}">Week-end</button>
-        <button type="button" class="ws-fchip ws-rec-excl-chip${skip.holidays ? " is-sel" : ""}" data-excl="holidays" aria-pressed="${!!skip.holidays}">Jours fériés</button>
-        <button type="button" class="ws-fchip ws-rec-excl-chip${cdDays.length ? " is-sel" : ""}" data-excl="course_days" data-excl-days="${[...new Set(cdDays)].join(",")}" aria-pressed="${!!cdDays.length}" title="Jours où la matière (ou n’importe quel cours) a lieu d’après l’emploi du temps">Jours de cours<span class="ws-rec-excl-days">${cdLabel}</span></button>
+      <div class="ws-rec-options" data-rec-options${freq === "custom" ? " hidden" : ""}>
+        ${timeRow()}
+        <div class="ws-rec-excl" data-recexcl>
+          <span class="ws-rec-lbl">Exclure</span>
+          <button type="button" class="ws-fchip ws-rec-excl-chip${skip.weekend ? " is-sel" : ""}" data-excl="weekend" aria-pressed="${!!skip.weekend}">Week-end</button>
+          <button type="button" class="ws-fchip ws-rec-excl-chip${skip.holidays ? " is-sel" : ""}" data-excl="holidays" aria-pressed="${!!skip.holidays}">Jours fériés</button>
+          <button type="button" class="ws-fchip ws-rec-excl-chip${cdDays.length ? " is-sel" : ""}" data-excl="course_days" data-excl-days="${[...new Set(cdDays)].join(",")}" aria-pressed="${!!cdDays.length}" title="Jours où la matière (ou n’importe quel cours) a lieu d’après l’emploi du temps">Jours de cours<span class="ws-rec-excl-days">${cdLabel}</span></button>
+        </div>
       </div>
     </div>`;
 }
@@ -2371,6 +2373,7 @@ function lookupColor(key, idKey, id) {
 // ================= Detail panel =================
 function openDetail(sel) {
   state.selected = sel;
+  if (sel.kind !== "task") setTaskFullscreen(false);
   const panel = $("#detailPanel");
   panel.hidden = false;
   panel.classList.add("is-open");
@@ -2378,8 +2381,19 @@ function openDetail(sel) {
   renderDetail();
 }
 
+function setTaskFullscreen(enabled) {
+  const panel = $("#detailPanel");
+  panel.classList.toggle("is-fullscreen", enabled);
+  document.body.classList.toggle("ws-task-fullscreen", enabled);
+  const button = $("#dExpand");
+  const label = enabled ? "Quitter le plein écran" : "Afficher la tâche en plein écran";
+  button.setAttribute("aria-label", label);
+  button.title = label;
+}
+
 function closeDetail() {
   state.selected = null;
+  setTaskFullscreen(false);
   const panel = $("#detailPanel");
   panel.classList.remove("is-open");
   setTimeout(() => {
@@ -3123,7 +3137,7 @@ function renderDetail() {
       !(f.scope === "school" && row.scope === "extra") &&
       !(cfg.hideKeys || []).includes(f.key)
     ).map((f) => detailFieldHTML(f, row)).join("");
-    return items ? `<div class="ws-dsec"><h3>${sec.title}</h3><div class="ws-dsec-body"><div class="ws-dsec-in"><div class="ws-dgrid">${items}</div></div></div></div>` : "";
+    return items ? `<div class="ws-dsec" data-detail-section="${esc(sec.title)}"><h3>${sec.title}</h3><div class="ws-dsec-body"><div class="ws-dsec-in"><div class="ws-dgrid">${items}</div></div></div></div>` : "";
   }).join("");
 
   if (cfg.tools) {
@@ -3940,8 +3954,8 @@ function bindFieldInteractions() {
       wrap.dataset.freq = rf.dataset.rf;
       wrap.querySelectorAll("[data-rf]").forEach((s) => s.setAttribute("data-active", s === rf ? "true" : "false"));
       wrap.querySelectorAll("[data-recfreq]").forEach((c) => { c.hidden = c.dataset.recfreq !== rf.dataset.rf; });
-      const ex = wrap.querySelector("[data-recexcl]");
-      if (ex) ex.hidden = rf.dataset.rf === "custom";
+      const options = wrap.querySelector("[data-rec-options]");
+      if (options) options.hidden = rf.dataset.rf === "custom";
       return;
     }
 
@@ -6298,6 +6312,7 @@ function bindUI() {
     if (e.key !== "Escape") return;
     const root = $("#modalRoot");
     if (!root.hidden) { root.hidden = true; root.innerHTML = ""; }
+    else if ($("#detailPanel").classList.contains("is-fullscreen")) setTaskFullscreen(false);
     else closeDetail();
   });
 
@@ -6311,7 +6326,7 @@ function bindUI() {
   $("#dExpand").addEventListener("click", () => {
     const sel = state.selected;
     if (!sel || sel.kind !== "task") return;
-    openEntityModal("task", sel.row.task_id, sel.row, { table: sel.table, fullscreen: true });
+    setTaskFullscreen(!$("#detailPanel").classList.contains("is-fullscreen"));
   });
 
   $("#dToggleDone").addEventListener("click", async () => {

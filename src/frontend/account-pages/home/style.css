@@ -168,6 +168,10 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .dash-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas:
+    "wide wide marks"
+    "wide wide tests"
+    "homework homework homework";
   align-items: start;
   gap: 16px;
 }
@@ -181,7 +185,10 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   border-radius: var(--radius);
   background: var(--panel);
 }
-.panel-wide { grid-column: span 2; grid-row: span 2; }
+.panel-wide { grid-area: wide; }
+.panel-marks { grid-area: marks; }
+.panel-homeworks { grid-area: homework; }
+.panel-tests { grid-area: tests; }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .panel-head h2 { margin: 0; font-size: 1.08rem; font-weight: 680; line-height: 1.3; letter-spacing: -.015em; }
 .panel-head-2 { margin-top: 10px; padding-top: 22px; border-top: 1px solid var(--line); }
@@ -284,6 +291,12 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .mark-note small { display: block; color: var(--muted); font-size: .76rem; font-weight: 500; }
 .mark-note.is-mid { color: var(--warn); }
 .mark-note.is-low { color: var(--bad); }
+.hw-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+}
+.hw-list > .dl-empty { grid-column: 1 / -1; }
 .hw-check { display: grid; flex: none; width: 20px; height: 20px; border: 1.5px solid var(--muted); border-radius: 6px; color: transparent; }
 .hw-item.done .hw-check { border-color: var(--good); background: var(--good); }
 .hw-item.done .dl-title { color: var(--muted); text-decoration: line-through; }
@@ -323,8 +336,13 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 /* ============ Responsive ============ */
 @media (max-width: 1020px) {
-  .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .panel-wide { grid-row: auto; }
+  .dash-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "wide wide"
+      "marks tests"
+      "homework homework";
+  }
   .kpi { padding: 18px 16px; }
   .kpi-ico { display: none; }
 }
@@ -343,9 +361,16 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .dash-alert-link { margin-left: 34px; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi:last-child { grid-column: 1 / -1; }
-  .dash-grid { grid-template-columns: minmax(0, 1fr); }
-  .panel-wide { grid-column: auto; }
+  .dash-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "wide"
+      "marks"
+      "tests"
+      "homework";
+  }
   .panel { padding: 18px; }
+  .hw-list { grid-template-columns: minmax(0, 1fr); }
   .week-bars { gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
