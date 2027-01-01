@@ -39,7 +39,7 @@ const SAFE_ERROR_MESSAGES = {
   worker_not_configured: "Ce service n’est pas déclaré dans le catalogue de déploiement.",
   worker_source_unavailable: "Le dépôt source d’un service est indisponible.",
   updater_unavailable: "Le gestionnaire de déploiement n’est pas relié à ce serveur.",
-  updater_unreachable: "Le gestionnaire de déploiement n’a pas répondu.",
+  updater_unreachable: "La liaison entre le serveur principal et le gestionnaire de déploiement n’a pas répondu.",
   step_failed: "Une étape a échoué. Relancez le diagnostic pour voir l’état des services.",
 };
 
@@ -363,6 +363,7 @@ async function deployWorkerAction(action) {
 async function runUpdateWorkers() {
   updateButtons(true);
   const failures = [];
+  let notAttempted = 0;
   try {
     startProgress(`Déploiement des ${ALL_WORKER_ACTIONS.length} workers, un par un…`);
     for (let index = 0; index < ALL_WORKER_ACTIONS.length; index++) {
@@ -377,14 +378,24 @@ async function runUpdateWorkers() {
         const message = readable(error, "la mise à jour n’a pas abouti");
         failures.push(`${label} — ${message}`);
         progressStep(index, ALL_WORKER_ACTIONS.length, `${label} — échec`, true);
+        if (action === "updater" && ["updater_unavailable", "updater_unreachable"].includes(error?.message)) {
+          notAttempted = ALL_WORKER_ACTIONS.length - index - 1;
+          break;
+        }
       }
     }
-    finishProgress(failures.length === 0, failures.length ? "Déploiement partiel" : "Tous les workers déployés");
+    finishProgress(
+      failures.length === 0,
+      notAttempted ? "Déploiement interrompu" : failures.length ? "Déploiement partiel" : "Tous les workers déployés",
+    );
   } finally {
     updateButtons(false);
   }
   if (failures.length) {
-    setDiagnosticStatus(`Déploiement partiel · ${failures.length} échec(s) · ${failures[0]}`, "error");
+    const status = notAttempted
+      ? `Déploiement interrompu · ${failures.length} échec(s) · ${notAttempted} worker(s) non tenté(s) · ${failures[0]}`
+      : `Déploiement partiel · ${failures.length} échec(s) · ${failures[0]}`;
+    setDiagnosticStatus(status, "error");
   } else {
     setDiagnosticStatus("Tous les workers déployés", "success");
   }
