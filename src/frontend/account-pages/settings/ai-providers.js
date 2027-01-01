@@ -21,6 +21,7 @@ function field(label, key, value, type = "text", placeholder = "") {
   const wrap = node("label", "aip-admin-field");
   wrap.append(node("span", "", label));
   const input = document.createElement(type === "textarea" ? "textarea" : "input");
+  input.className = "field-input";
   input.dataset.providerField = key;
   if (type !== "textarea") input.type = type;
   else input.rows = 13;
@@ -156,10 +157,13 @@ function renderForm() {
   modelSelect.value = state.selectedTestModel;
   modelWrap.append(modelSelect);
   const actions = node("div", "aip-provider-form-actions");
-  actions.append(button("Compléter avec l’IA", "assist"), button("Tester l’API", "test"), button("Enregistrer après test réussi", "save"), button("Annuler", "cancel"));
+  const assist = button("✨ Compléter toute la configuration avec l’IA", "assist");
+  assist.classList.add("aip-provider-assist");
+  actions.append(assist, button("Tester l’API", "test"), button("Enregistrer après test réussi", "save"), button("Annuler", "cancel"));
   if (state.suggestion) actions.append(button("Appliquer la correction proposée", "apply-suggestion"));
   const liveStatus = node("p", "aip-provider-status", state.status); liveStatus.dataset.providerStatus = "";
-  panel.append(heading, explainer, grid, checkboxes, format, keyInput, review, modelWrap, actions, liveStatus);
+  const assistNote = node("p", "aip-admin-assist-note", "L’IA recherche et complète le nom, les URL du fournisseur, des modèles et des quotas, les capacités et le format complet des requêtes. La clé API reste à saisir manuellement.");
+  panel.append(heading, explainer, grid, checkboxes, format, keyInput, review, modelWrap, assistNote, actions, liveStatus);
 }
 
 function render() {

@@ -2244,7 +2244,7 @@ export function examDatePlus(iso, days) {
   return d.toISOString().slice(0, 10);
 }
 
-function examRowHTML(p, methods, actions) {
+function examRowHTML(p, methods, actions, i, count) {
   return `
     <div class="ct-exam-row" data-row data-offset="${p.offset ?? ""}">
       <div class="ct-exam-row-main">
@@ -2261,6 +2261,8 @@ function examRowHTML(p, methods, actions) {
           <option value="">Méthode —</option>
           ${methods.map((m) => `<option value="${esc(m.method_id)}" ${String(m.method_id) === String(p.method) ? "selected" : ""}>${esc(m.name || `#${m.method_id}`)}</option>`).join("")}
         </select>
+        <button class="ws-icon-btn ct-exam-move" type="button" data-row-move="-1" aria-label="Déplacer l’étape vers le haut" title="Déplacer vers le haut" ${i === 0 ? "disabled" : ""}>↑</button>
+        <button class="ws-icon-btn ct-exam-move" type="button" data-row-move="1" aria-label="Déplacer l’étape vers le bas" title="Déplacer vers le bas" ${i === count - 1 ? "disabled" : ""}>↓</button>
         <button class="ws-icon-btn" type="button" data-row-del title="Retirer l'étape">${uiIcon("x", 13)}</button>
       </div>
     </div>`;
@@ -2281,7 +2283,7 @@ export function examPlanDefaults(examDate, chapterName = "") {
 export function examPlanListHTML(rows) {
   const methods = api.getMethods?.() || [];
   const actions = api.linkedActions || [];
-  return rows.map((r) => examRowHTML(r, methods, actions)).join("");
+  return rows.map((r, i) => examRowHTML(r, methods, actions, i, rows.length)).join("");
 }
 
 export function collectExamPlanRows(rowsEl) {
@@ -2405,12 +2407,28 @@ export function openExamPlan(chapter) {
       rowsEl.addEventListener("input", (e) => {
         if (e.target.classList.contains("ct-exam-date")) e.target.dataset.touched = "1";
       });
+      const syncMoveButtons = () => {
+        rowsEl.querySelectorAll("[data-row]").forEach((row, i, allRows) => {
+          row.querySelector('[data-row-move="-1"]').disabled = i === 0;
+          row.querySelector('[data-row-move="1"]').disabled = i === allRows.length - 1;
+        });
+      };
       rowsEl.addEventListener("click", (e) => {
         const del = e.target.closest("[data-row-del]");
-        if (del) del.closest("[data-row]")?.remove();
+        if (del) {
+          del.closest("[data-row]")?.remove();
+        } else {
+          const move = e.target.closest("[data-row-move]");
+          const row = move?.closest("[data-row]");
+          if (!row) return;
+          if (Number(move.dataset.rowMove) < 0 && row.previousElementSibling) rowsEl.insertBefore(row, row.previousElementSibling);
+          if (Number(move.dataset.rowMove) > 0 && row.nextElementSibling) rowsEl.insertBefore(row.nextElementSibling, row);
+        }
+        syncMoveButtons();
       });
       m.el.querySelector("[data-add-row]").addEventListener("click", () => {
         rowsEl.insertAdjacentHTML("beforeend", examPlanListHTML([{ title: "", desc: "", date: examInput.value || defaultDate, action: "", method: "" }]));
+        syncMoveButtons();
       });
 
       m.el.querySelector("[data-create]").addEventListener("click", async (e) => {

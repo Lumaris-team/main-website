@@ -1467,10 +1467,20 @@ body {
 .aip-admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .aip-admin-field { display: flex; flex-direction: column; min-width: 0; gap: 5px; color: var(--settings-muted); font-size: .78rem; }
 .aip-admin-field > input, .aip-admin-field > textarea, .aip-admin-field > select { width: 100%; min-width: 0; }
-.aip-admin-field > textarea { resize: vertical; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.aip-admin-field > textarea.field-input { min-height: 240px; padding: 12px 16px; background: var(--settings-input); color: var(--settings-text); resize: vertical; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .aip-admin-checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .aip-admin-check { display: inline-flex; gap: 7px; align-items: center; color: var(--settings-muted); font-size: .78rem; }
 .aip-admin-check input { accent-color: var(--accent); }
+.aip-admin-assist-note { margin: 0; color: var(--settings-muted); font-size: .8rem; line-height: 1.45; }
+.aip-provider-form-actions .aip-provider-assist {
+  min-height: 44px; padding: 10px 16px; border: 1px solid var(--accent);
+  background: var(--accent); color: #080912; font-size: .9rem; font-weight: 750;
+  box-shadow: 0 0 18px rgba(163, 224, 240, .24);
+}
+.aip-provider-form-actions .aip-provider-assist:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 84%, white); box-shadow: 0 0 24px rgba(163, 224, 240, .34);
+}
+.aip-provider-form-actions .aip-provider-assist:focus-visible { outline: 2px solid var(--settings-text); outline-offset: 3px; }
 .aip-provider-status { margin: 0; min-height: 1.2em; color: var(--accent); font-size: .8rem; overflow-wrap: break-word; }
 .aip-provider-status.is-error { color: var(--danger); }
 @media (max-width: 620px) { .aip-admin-grid { grid-template-columns: 1fr; } .aip-provider-card-head { flex-direction: column; } }
@@ -1517,6 +1527,12 @@ body {
 }
 .etpl-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .etpl-meta select { flex: 1 1 140px; min-width: 120px; }
+.etpl-order { display: inline-flex; gap: 3px; }
+.etpl-move {
+  border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 7px;
+  background: transparent; color: inherit; cursor: pointer; padding: 3px 8px;
+}
+.etpl-move:disabled { opacity: .35; cursor: default; }
 .etpl-del {
   margin-left: auto; border: none; background: transparent; cursor: pointer;
   color: inherit; opacity: .6; display: inline-flex; padding: 4px;

@@ -5,6 +5,7 @@
 
 import { authedFetch } from "/lib/auth.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
+import { LINKED_ACTIONS } from "/lib/review-methods.mjs";
 
 const SETTING_KEY = "exam_template_basic";
 
@@ -16,18 +17,6 @@ const DEFAULT_ITEMS = [
   { title: "Approfondir les notions difficiles et exercices", desc: "Reprendre les notions difficiles à fond et enchaîner les exercices ciblés.", offset: -3, action: "course", method: "" },
   { title: "Dernière vérification et revoir les erreurs", desc: "Refaire les exercices ratés et vérifier les définitions et méthodes clés.", offset: -1, action: "review", method: "" },
   { title: "Rappel léger des points essentiels", desc: "Révision courte le jour J — les points essentiels, pas de marathon.", offset: 0, action: "flashcards", method: "" },
-];
-
-const ACTIONS = [
-  { value: "import", label: "Importer une leçon" },
-  { value: "course", label: "Générer le cours" },
-  { value: "flashcards", label: "Flashcards" },
-  { value: "activities", label: "Activités / tests" },
-  { value: "review", label: "Révision" },
-  { value: "examplan", label: "Planifier le contrôle" },
-  { value: "ask", label: "Poser une question IA" },
-  { value: "edit", label: "Modifier le cours" },
-  { value: "eval", label: "Évaluation" },
 ];
 
 function el(tag, cls, text) {
@@ -57,7 +46,7 @@ async function load() {
   items = Array.isArray(saved) ? saved : JSON.parse(JSON.stringify(DEFAULT_ITEMS));
 }
 
-function itemRow(it, i) {
+function itemRow(it, i, count) {
   const row = el("div", "etpl-row");
   row.innerHTML = `
     <div class="etpl-main">
@@ -68,18 +57,21 @@ function itemRow(it, i) {
     <div class="etpl-meta">
       <select data-f="action"><option value="">Action —</option></select>
       <select data-f="method"><option value="">Méthode —</option></select>
+      <div class="etpl-order">
+        <button type="button" class="etpl-move" data-move="-1" aria-label="Déplacer l’étape vers le haut" title="Déplacer vers le haut" ${i === 0 ? "disabled" : ""}>↑</button>
+        <button type="button" class="etpl-move" data-move="1" aria-label="Déplacer l’étape vers le bas" title="Déplacer vers le bas" ${i === count - 1 ? "disabled" : ""}>↓</button>
+      </div>
       <button type="button" class="etpl-del" title="Retirer l'étape">${uiIcon("x", 13)}</button>
     </div>`;
   row.querySelector('[data-f="title"]').value = it.title || "";
   row.querySelector('[data-f="desc"]').value = it.desc || "";
   row.querySelector('[data-f="offset"]').value = it.offset ?? 0;
   const act = row.querySelector('[data-f="action"]');
-  act.innerHTML = `<option value="">Action —</option>` + ACTIONS.map((a) => `<option value="${a.value}">${a.label}</option>`).join("");
+  act.innerHTML = `<option value="">Action —</option>` + LINKED_ACTIONS.map((a) => `<option value="${a.value}">${a.label}</option>`).join("");
   act.value = it.action || "";
   const mth = row.querySelector('[data-f="method"]');
   mth.innerHTML = `<option value="">Méthode —</option>` + methods.map((m) => `<option value="${m.method_id}">${m.name || `#${m.method_id}`}</option>`).join("");
   mth.value = it.method || "";
-  row.querySelector(".etpl-del").addEventListener("click", () => row.remove());
   return row;
 }
 
@@ -123,13 +115,34 @@ export async function initExamTemplate() {
 
   const render = () => {
     list.innerHTML = "";
-    items.forEach((it) => list.append(itemRow(it)));
+    items.forEach((it, i) => list.append(itemRow(it, i, items.length)));
   };
   render();
 
+  const syncMoveButtons = () => {
+    list.querySelectorAll(".etpl-row").forEach((row, i, rows) => {
+      row.querySelector('[data-move="-1"]').disabled = i === 0;
+      row.querySelector('[data-move="1"]').disabled = i === rows.length - 1;
+    });
+  };
+  list.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    const row = button?.closest(".etpl-row");
+    if (!row) return;
+    if (button.classList.contains("etpl-del")) {
+      row.remove();
+    } else if (button.matches("[data-move]")) {
+      const direction = Number(button.dataset.move);
+      if (direction < 0 && row.previousElementSibling) list.insertBefore(row, row.previousElementSibling);
+      if (direction > 0 && row.nextElementSibling) list.insertBefore(row.nextElementSibling, row);
+    } else return;
+    syncMoveButtons();
+  });
+
   head.querySelector(".etpl-add").addEventListener("click", () => {
-    items.push({ title: "", desc: "", offset: -1, action: "", method: "" });
-    render();
+    const count = list.querySelectorAll(".etpl-row").length;
+    list.append(itemRow({ title: "", desc: "", offset: -1, action: "", method: "" }, count, count + 1));
+    syncMoveButtons();
     list.lastElementChild?.querySelector('[data-f="title"]')?.focus();
   });
 
@@ -162,7 +175,10 @@ export async function initExamTemplate() {
       });
       items = JSON.parse(JSON.stringify(DEFAULT_ITEMS));
       render();
-    } catch { /* keep current */ }
+    } catch (e) {
+      resetBtn.textContent = `Échec : ${e?.message || e}`;
+      setTimeout(() => { resetBtn.textContent = "Réinitialiser"; }, 1800);
+    }
     resetBtn.disabled = false;
   });
 }

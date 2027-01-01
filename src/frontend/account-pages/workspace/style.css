@@ -2248,6 +2248,7 @@ button.ws-chapter-metric:hover { border-color: rgba(163, 224, 240, .4); backgrou
   background: rgba(255,255,255,.04); color: var(--text); font: inherit; font-size: .8rem; outline: none;
   max-width: 220px;
 }
+.ct-exam-move:disabled { opacity: .35; cursor: default; }
 
 /* ================= Emploi du temps (ÉcoleDirecte) ================= */
 .ws-tt { display: flex; flex-direction: column; gap: 28px; padding: 8px 4px 24px; }

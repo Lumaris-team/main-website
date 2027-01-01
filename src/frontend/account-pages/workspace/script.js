@@ -39,6 +39,7 @@ import { edDirectSetHomeworkDone } from "./ed-direct.js";
 import { attFieldHTML, attJSON, attIds, bindAttachments } from "./attachments.js";
 import { SUBJECT_ICON_CANON, SUBJECT_ICON_PICKER, SUBJECT_ICON_MAX } from "./subject-icon-map.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
+import { LINKED_ACTIONS } from "/lib/review-methods.mjs";
 
 // On an explicit page reload, keep the overlay until the initial data settles.
 const showBootLoading = window.__lumarisPageReload === true;
@@ -289,19 +290,6 @@ const LOOKUP_FIELDS = {
   subject_id: () => state.subjects.map((s) => ({ value: String(s.subject_id), label: s.subject_name || `Matière ${s.subject_id}` })),
   chapter_id: () => state.chapters.map((c) => ({ value: String(c.lesson_id), label: c.lesson_name || `Chapitre ${c.lesson_id}` })),
 };
-
-// Chapter actions a task can be linked to — values match onChapterTool() keys.
-const LINKED_ACTIONS = [
-  { value: "import", label: "Importer une leçon" },
-  { value: "course", label: "Générer le cours" },
-  { value: "flashcards", label: "Flashcards" },
-  { value: "activities", label: "Activités / tests" },
-  { value: "review", label: "Révision" },
-  { value: "examplan", label: "Planifier le contrôle" },
-  { value: "ask", label: "Poser une question IA" },
-  { value: "edit", label: "Modifier le cours" },
-  { value: "eval", label: "Évaluation" },
-];
 
 // Learning-session methods (REVIEW_CATEGORIES) that a task can launch directly.
 const LEARN_METHOD_OPTIONS = REVIEW_CATEGORIES.flatMap((cat) =>
@@ -5263,7 +5251,7 @@ function openSubjectTemplatesModal(subject) {
     if (fresh) fresh.exam_templates = json;
   };
 
-  const itemRowHTML = (it, i) => `
+  const itemRowHTML = (it, i, count) => `
     <div class="ct-exam-row" data-trow>
       <div class="ct-exam-row-main">
         <input type="text" class="ct-exam-title" data-f="title" value="${esc(it.title)}" placeholder="Titre de l'étape">
@@ -5280,6 +5268,8 @@ function openSubjectTemplatesModal(subject) {
           <option value="">Méthode —</option>
           ${methods.map((m) => `<option value="${esc(m.method_id)}" ${String(m.method_id) === String(it.method) ? "selected" : ""}>${esc(m.name || `#${m.method_id}`)}</option>`).join("")}
         </select>
+        <button class="ws-icon-btn ct-exam-move" type="button" data-trow-move="-1" aria-label="Déplacer l’étape vers le haut" title="Déplacer vers le haut" ${i === 0 ? "disabled" : ""}>↑</button>
+        <button class="ws-icon-btn ct-exam-move" type="button" data-trow-move="1" aria-label="Déplacer l’étape vers le bas" title="Déplacer vers le bas" ${i === count - 1 ? "disabled" : ""}>↓</button>
         <button class="ws-icon-btn" type="button" data-trow-del title="Retirer l'étape">${uiIcon("x", 13)}</button>
       </div>
     </div>`;
@@ -5298,7 +5288,7 @@ function openSubjectTemplatesModal(subject) {
       <div class="ws-modal-backdrop">
         <div class="ws-modal ws-modal-form" role="dialog" aria-modal="true">
           <div class="ws-modal-head">
-            <h2>Méthodes d'apprentissage — ${esc(subject.subject_name || "matière")}</h2>
+            <h2>Templates de préparation — ${esc(subject.subject_name || "matière")}</h2>
             <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>
           </div>
           <div class="ws-modal-body">
@@ -5370,7 +5360,7 @@ function openSubjectTemplatesModal(subject) {
                 <span class="ws-field-label">Étapes du template</span>
                 <button class="ws-btn ws-btn-ghost" type="button" data-tadd>+ Ajouter une étape</button>
               </div>
-              <div class="ct-exam-list" data-trows>${(t.items || []).map(itemRowHTML).join("")}</div>
+              <div class="ct-exam-list" data-trows>${(t.items || []).map((item, i, items) => itemRowHTML(item, i, items.length)).join("")}</div>
             </div>
           </div>
           <div class="ws-modal-foot">
@@ -5384,11 +5374,30 @@ function openSubjectTemplatesModal(subject) {
     root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(); });
     root.querySelector("[data-back]").addEventListener("click", renderList);
     root.querySelector("[data-tadd]").addEventListener("click", () => {
-      rowsEl.insertAdjacentHTML("beforeend", itemRowHTML({ title: "", desc: "", offset: -1, action: "", method: "" }));
+      const count = rowsEl.querySelectorAll("[data-trow]").length;
+      rowsEl.insertAdjacentHTML("beforeend", itemRowHTML({ title: "", desc: "", offset: -1, action: "", method: "" }, count, count + 1));
+      rowsEl.querySelectorAll("[data-trow-move]").forEach((button) => {
+        const row = button.closest("[data-trow]");
+        const rows = [...rowsEl.querySelectorAll("[data-trow]")];
+        const index = rows.indexOf(row);
+        button.disabled = button.dataset.trowMove === "-1" ? index === 0 : index === rows.length - 1;
+      });
     });
     rowsEl.addEventListener("click", (e) => {
       const del = e.target.closest("[data-trow-del]");
-      if (del) del.closest("[data-trow]")?.remove();
+      if (del) {
+        del.closest("[data-trow]")?.remove();
+      } else {
+        const move = e.target.closest("[data-trow-move]");
+        const row = move?.closest("[data-trow]");
+        if (!row) return;
+        if (Number(move.dataset.trowMove) < 0 && row.previousElementSibling) rowsEl.insertBefore(row, row.previousElementSibling);
+        if (Number(move.dataset.trowMove) > 0 && row.nextElementSibling) rowsEl.insertBefore(row.nextElementSibling, row);
+      }
+      rowsEl.querySelectorAll("[data-trow]").forEach((row, i, rows) => {
+        row.querySelector('[data-trow-move="-1"]').disabled = i === 0;
+        row.querySelector('[data-trow-move="1"]').disabled = i === rows.length - 1;
+      });
     });
     root.querySelector("[data-tsave]").addEventListener("click", async (e) => {
       const btn = e.currentTarget;
@@ -5541,10 +5550,26 @@ async function openEvaluationModal() {
   });
   rowsEl.addEventListener("click", (e) => {
     const del = e.target.closest("[data-row-del]");
-    if (del) del.closest("[data-row]")?.remove();
+    if (del) {
+      del.closest("[data-row]")?.remove();
+    } else {
+      const move = e.target.closest("[data-row-move]");
+      const row = move?.closest("[data-row]");
+      if (!row) return;
+      if (Number(move.dataset.rowMove) < 0 && row.previousElementSibling) rowsEl.insertBefore(row, row.previousElementSibling);
+      if (Number(move.dataset.rowMove) > 0 && row.nextElementSibling) rowsEl.insertBefore(row.nextElementSibling, row);
+    }
+    rowsEl.querySelectorAll("[data-row]").forEach((row, i, rows) => {
+      row.querySelector('[data-row-move="-1"]').disabled = i === 0;
+      row.querySelector('[data-row-move="1"]').disabled = i === rows.length - 1;
+    });
   });
   root.querySelector("[data-add-row]").addEventListener("click", () => {
     rowsEl.insertAdjacentHTML("beforeend", examPlanListHTML([{ title: "", desc: "", date: dateEl.value || defaultDate, action: "", method: "" }]));
+    rowsEl.querySelectorAll("[data-row]").forEach((row, i, rows) => {
+      row.querySelector('[data-row-move="-1"]').disabled = i === 0;
+      row.querySelector('[data-row-move="1"]').disabled = i === rows.length - 1;
+    });
   });
 
   root.querySelector("[data-submit]").addEventListener("click", async (e) => {
