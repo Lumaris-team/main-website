@@ -169,6 +169,10 @@ const scenes = new IntersectionObserver(entries => {
 }, {rootMargin:'500px'});
 document.querySelectorAll('.stage canvas, .art canvas').forEach(canvas => scenes.observe(canvas));
 
+// The home page already opens on its own 3D scene.
+const hero = !story && document.querySelector('main h1')?.closest('section');
+if (hero) import('/lib/hero.js').then(({ mountHero }) => mountHero(hero)).catch(() => { /* Decoration only. */ });
+
 let showDemo, showGuide;
 if (document.querySelector('#demo')) {
   const tour = document.querySelector('#demo');

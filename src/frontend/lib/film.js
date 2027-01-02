@@ -3,6 +3,7 @@
 // ce fichier lui envoie l'instant à dessiner. En plein écran, la vidéo MP4 prend
 // le relais au même instant, puis rend la main au HTML à la fermeture.
 const BASE = "https://shared-assets.lumaris.fr.eu.org/presentation/";
+const NOW_PLAYING_ART = new URL("../assets/media/lumaris-now-playing.png", import.meta.url).href;
 const STILL = 2.2; // Image du titre, montrée tant que rien n'est lancé.
 const ICONS = {
   pause: '<path d="M8 5v14M16 5v14"/>',
@@ -29,10 +30,22 @@ function mount(box) {
   const [toggle, sound, expand] = box.querySelectorAll("button");
   const audio = new Audio();
 
+  function setMediaMetadata() {
+    if (!("mediaSession" in navigator) || typeof MediaMetadata !== "function") return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: "Présentation de Lumaris",
+      artist: "Lumaris",
+      artwork: [{ src: NOW_PLAYING_ART, sizes: "768x768", type: "image/png" }],
+    });
+  }
+
   let time = 0;
   let duration = 0;      // Connue quand la version HTML est prête.
   let wanted = !calm();  // Lecture souhaitée : seul le bouton Pause la retire.
-  let muted = true;
+  // Le volume reste à 100 % de celui de la machine : machine basse, film bas ;
+  // machine coupée, film muet. Un navigateur ne donne pas ce niveau à la page.
+  let muted = false;
+  let blocked = false;   // Le navigateur attend un premier geste avant tout son.
   let visible = false;
   let held = false;      // Le curseur est tenu.
   let full = false;      // La vidéo occupe tout l'écran.
@@ -47,7 +60,8 @@ function mount(box) {
   }
   function buttons() {
     icon(toggle, wanted ? "pause" : "play", wanted ? "Mettre en pause" : "Lancer");
-    icon(sound, muted ? "muted" : "sound", muted ? "Activer le son" : "Couper le son");
+    const silent = muted || blocked;
+    icon(sound, silent ? "muted" : "sound", silent ? "Activer le son" : "Couper le son");
     box.classList.toggle("idle", !wanted);
   }
 
@@ -67,7 +81,7 @@ function mount(box) {
     if (!running()) { frame = 0; return; }
     let step = Math.min(0.1, Math.max(0, (now - before) / 1000));
     before = now;
-    if (!muted && !audio.paused && !audio.ended) {
+    if (!muted && !blocked && !audio.paused && !audio.ended) {
       const gap = audio.currentTime - time;
       // Le son charge : l'image l'attend. Sinon elle le suit, sans à-coups.
       if (audio.seeking || audio.readyState < 3) step = 0;
@@ -84,11 +98,11 @@ function mount(box) {
   }
 
   function playSound() {
-    if (muted) return audio.pause();
+    if (muted || blocked) return audio.pause();
     if (!audio.src) audio.src = `${BASE}lumaris.m4a`;
     if (Math.abs(audio.currentTime - time) > 0.3) audio.currentTime = time;
     audio.play().catch((error) => {
-      if (error?.name === "NotAllowedError") { muted = true; buttons(); }
+      if (error?.name === "NotAllowedError") { blocked = true; buttons(); }
     });
   }
 
@@ -134,6 +148,7 @@ function mount(box) {
     video.poster = `${BASE}affiche.jpg`;
     video.src = BASE + sources[0];
   }
+  video.addEventListener("play", setMediaMetadata);
   function place() {
     if (!full || !video.readyState) return;
     video.currentTime = Math.min(time, video.duration - 0.05);
@@ -146,6 +161,7 @@ function mount(box) {
     sync();
     video.controls = true;
     video.muted = muted;
+    video.volume = 1;
     place();
     // La lecture et le plein écran doivent être demandés pendant le clic.
     if (wanted) video.play().catch(() => {});
@@ -189,8 +205,23 @@ function mount(box) {
 
   // ---------- Commandes ----------
   toggle.addEventListener("click", () => { wanted = !wanted; buttons(); show(); sync(); });
-  sound.addEventListener("click", () => { muted = !muted; buttons(); sync(); });
+  sound.addEventListener("click", () => {
+    muted = !(muted || blocked);
+    blocked = false;
+    buttons();
+    sync();
+  });
+  // Dès le premier geste sur la page, le son bloqué par le navigateur revient.
+  const unlock = (event) => {
+    if (sound.contains(event.target)) return;
+    if (!blocked) return;
+    blocked = false;
+    buttons();
+    sync();
+  };
+  for (const name of ["click", "keydown"]) document.addEventListener(name, unlock, { capture: true });
   audio.addEventListener("error", () => { muted = true; buttons(); });
+  audio.addEventListener("play", setMediaMetadata);
   expand.addEventListener("click", openFull);
   cursor.addEventListener("pointerdown", () => { held = true; sync(); });
   cursor.addEventListener("input", () => {

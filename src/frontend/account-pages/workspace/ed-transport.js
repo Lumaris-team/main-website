@@ -45,7 +45,18 @@ function askBridge(request) {
 
 // Même contrat que fetch(). `reset` oublie la session ÉcoleDirecte précédente.
 export async function edFetch(input, init = {}, { reset = false } = {}) {
-  if (!edBridgeReady()) return fetch(input, init);
+  if (!edBridgeReady()) {
+    // L'extension autorise toutes les origines (*) : un navigateur refuse alors
+    // les requêtes avec cookies, et ces deux en-têtes ne sont pas autorisés.
+    const { "User-Agent": _agent, "X-Version": _version, ...headers } = init.headers || {};
+    try {
+      return await fetch(input, { ...init, headers, credentials: "omit" });
+    } catch {
+      throw new Error(navigator.onLine === false
+        ? "Tu es hors ligne. Vérifie ta connexion, puis réessaie."
+        : "Le navigateur n’a pas pu joindre ÉcoleDirecte. Vérifie que l’extension Lumaris ED Connect est activée et autorisée sur ecoledirecte.com, puis recharge la page.");
+    }
+  }
   const url = new URL(input);
   url.searchParams.set("v", MOBILE_VERSION);
   const headers = { ...init.headers };

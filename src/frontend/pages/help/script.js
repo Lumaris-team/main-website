@@ -1,6 +1,6 @@
-const ADDRESS = 'team@help.lumaris.fr.eu.org';
+const ADDRESS = 'team@support.lumaris.fr.eu.org';
 // These two topics reach their own mailbox.
-const DIRECT = { security: 'report@security.lumaris.fr.eu.org', data: 'privacy@legal.lumaris.fr.eu.org' };
+const DIRECT = { security: 'vulnerability@support.lumaris.fr.eu.org', data: 'privacy@support.lumaris.fr.eu.org' };
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 let launch = () => {};
 

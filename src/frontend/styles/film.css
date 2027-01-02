@@ -38,7 +38,7 @@
 .film video:fullscreen { opacity: 1; pointer-events: auto; }
 .film video:-webkit-full-screen { opacity: 1; pointer-events: auto; }
 
-/* Le curseur n'apparaît qu'au survol, au clavier ou au toucher. Le plein écran reste visible. */
+/* Toutes les commandes, plein écran compris, n'apparaissent qu'au survol, au clavier ou au toucher. */
 .film-bar {
   position: absolute;
   left: 5%;
@@ -51,8 +51,8 @@
   transition: opacity .8s ease;
 }
 .film.ready .film-bar { opacity: 1; }
-.film-bar > :not(.film-full) { opacity: 0; transition: opacity .22s ease; }
-.film:is(:hover, .show, .idle) .film-bar > *, .film-bar:has(:focus-visible) > * { opacity: 1; }
+.film-bar > * { opacity: 0; transition: opacity .22s ease; }
+.film:is(:hover, .show) .film-bar > *, .film-bar:has(:focus-visible) > * { opacity: 1; }
 .film-bar button {
   display: grid;
   place-items: center;
@@ -86,4 +86,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .film iframe, .film-bar, .film-bar > * { transition: none; }
+  /* Rien ne se lance seul ici : le bouton Lancer doit se voir. */
+  .film.idle .film-bar > * { opacity: 1; }
 }

@@ -1,5 +1,6 @@
 import { authedFetch, logout, getSessionInfo } from "/lib/auth.js";
 import { loadIcons } from "/lib/icons.js";
+import { lumarisConfirm } from "/lib/dialog.js";
 
 const $ = (sel) => document.querySelector(sel);
 const API = "/api/settings/account";
@@ -14,6 +15,8 @@ const ERRORS = {
   missing_current_password: "Saisissez votre mot de passe actuel.",
   auth_unavailable: "Vérification indisponible, réessayez.",
   update_failed: "Enregistrement du mot de passe impossible.",
+  network_is_yours: "C’est le réseau que vous utilisez : vous vous bloqueriez vous-même.",
+  login_not_found: "Cette connexion n’est plus dans l’historique.",
 };
 
 function setStatus(el, text, isError = false) {
@@ -257,13 +260,33 @@ function sessionItem(login) {
   const text = document.createElement("div");
   text.className = "account-notif-text";
   const title = document.createElement("strong");
-  title.textContent = login.channel === "app" ? "Application" : "Site web";
+  title.textContent = `${login.ok === false ? "Connexion refusée · " : ""}${login.channel === "app" ? "Application" : "Site web"}`;
   const date = document.createElement("time");
   date.textContent = login.at
     ? new Date(login.at.replace(" ", "T") + "Z").toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })
     : "";
-  text.append(title, date);
+  const network = document.createElement("span");
+  network.textContent = login.current ? "Votre réseau actuel" : `Réseau ${login.network || "inconnu"}${login.blocked ? " · bloqué" : ""}`;
+  text.append(title, network, date);
   li.append(text);
+  if (login.network && (!login.current || login.blocked)) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button secondary";
+    button.textContent = login.blocked ? "Débloquer" : "Bloquer";
+    button.addEventListener("click", async () => {
+      if (!login.blocked && !await lumarisConfirm("Plus personne ne pourra se connecter à votre compte depuis ce réseau. Continuer ?")) return;
+      button.disabled = true;
+      try {
+        await call("/logins/block", "POST", { seq: login.seq, blocked: !login.blocked });
+        await fetchSessions();
+      } catch (err) {
+ setStatus($("#sessionStatus"), err.message, true);
+ button.disabled = false;
+      }
+    });
+    li.append(button);
+  }
   return li;
 }
 
@@ -275,8 +298,8 @@ async function fetchSessions(append = false) {
   btn.disabled = true;
   try {
     const data = await call("/logins", "POST", append
-      ? { cursor: sessionState.cursor, limit: SESSION_PAGE }
-      : { limit: SESSION_PAGE });
+      ? { cursor: sessionState.cursor, limit: SESSION_PAGE, all: true }
+      : { limit: SESSION_PAGE, all: true });
     const logins = data.logins || [];
     const list = $("#sessionList");
     if (!append) list.textContent = "";
@@ -296,6 +319,33 @@ async function fetchSessions(append = false) {
 }
 
 $("#sessionMore").addEventListener("click", () => fetchSessions(true));
+
+// ---------- Lumaris Pro ----------
+async function loadPlan() {
+  const plan = await request("/api/settings/plan", { method: "GET" });
+  const date = plan.pro_until ? new Date(plan.pro_until).toLocaleDateString("fr-FR", { dateStyle: "long" }) : "";
+  $("#planTitle").textContent = plan.pro ? "Lumaris Pro est actif" : "Lumaris Pro n’est pas actif";
+  $("#planDetail").textContent = !plan.managed ? "Toutes les fonctions sont ouvertes sur ce compte."
+    : plan.pro ? `Jusqu’au ${date}. Aucun prélèvement automatique : rien ne sera débité à cette date.`
+      : `${date ? `Terminé depuis le ${date}. ` : ""}Vos cours, devoirs et fichiers restent accessibles. Luma, l’IA et la synchronisation ÉcoleDirecte sont en pause.`;
+  $("#planMessage").textContent = [plan.reason, plan.message].filter(Boolean).join(" ");
+  $("#planMessage").hidden = !(plan.reason || plan.message);
+  $("#planLink").hidden = plan.pro;
+  $("#planVisits").replaceChildren(...(plan.visits || []).map((visit) => {
+    const li = document.createElement("li");
+    li.className = "account-notif";
+    const text = document.createElement("div");
+    text.className = "account-notif-text";
+    const title = document.createElement("strong");
+    title.textContent = visit.action;
+    const at = document.createElement("time");
+    at.textContent = new Date(visit.at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" });
+    text.append(title, at);
+    li.append(text);
+    return li;
+  }));
+  $("#planNoVisit").hidden = !!plan.visits?.length;
+}
 
 // ---------- Entrée animée ----------
 // Découpe le titre mot par mot pour que chaque mot se révèle en décalé (CSS).
@@ -348,6 +398,7 @@ loadIcons("[data-icon]").catch(() => undefined);
 
 // ---------- Chargement ----------
 async function load() {
+  loadPlan().catch(() => { $("#planTitle").textContent = "Informations indisponibles pour le moment"; });
   loadParentQuota().catch(() => setStatus($("#parentLumaStatus"), "Réglage indisponible pour le moment.", true));
   const username = getSessionInfo().username || "Compte Lumaris";
   $("#accountIdentity").textContent = username;

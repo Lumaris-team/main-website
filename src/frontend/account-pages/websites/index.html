@@ -20,14 +20,15 @@
     
     
     <style>html[data-auth-pending] body { visibility: hidden; }</style>
+    <script src="/account-runtime.js"></script>
     <script type="module" blocking="render" src="/account-pages/init-auth.js"></script>
     <script type="module" src="/lib/settings.js"></script>
     <link rel="stylesheet" href="/styles/sidebar.css">
     <link rel="stylesheet" href="/styles/block.css">
-    <link rel="stylesheet" href="/pages/websites/style.css">
+    <link rel="stylesheet" href="/account-pages/websites/style.css">
     <script type="module" blocking="render" src="/navbar.js"></script>
-    <script type="module" src="/pages/websites/icons.js"></script>
-    <script type="module" src="/pages/websites/script.js"></script>
+    <script type="module" src="/account-pages/websites/icons.js"></script>
+    <script type="module" src="/account-pages/websites/script.js"></script>
   </head>
   <body>
     <site-navbar site="client-worker" current="websites"></site-navbar>

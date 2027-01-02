@@ -68,6 +68,13 @@ async function init() {
       document.querySelector('main')?.prepend(message);
     }
     startJWTRenewal();
+    // The page was reloaded to look for the ÉcoleDirecte extension.
+    if (sessionStorage.getItem("lumaris_ed_recheck")) {
+      import("/account-pages/workspace/ed-connect.js").then(({ takeEdRecheck, openEdConnectModal }) => {
+        // The extension announces itself a moment after the page has loaded.
+        if (takeEdRecheck()) setTimeout(() => openEdConnectModal({ rechecked: true, onDone: () => location.reload() }), 600);
+      }).catch(() => undefined);
+    }
     loadDisplayPreferences().catch(() => undefined);
     setTimeout(() => {
       if (!window.__lumarisKeepLoading) {

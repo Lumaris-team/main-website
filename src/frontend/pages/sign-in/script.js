@@ -12,6 +12,20 @@ function showError(message) {
   errorBox.hidden = false;
 }
 
+// « Rester connecté » : le cookie ouvre directement l'espace. Sans ce contrôle,
+// revenir par « Se connecter » redemandait le mot de passe à chaque visite.
+const landingFor = (username, role) => "/account/" + username + "/pages/" + (role === "parent" ? "parents/" : "home/");
+async function resumeSession() {
+  if (form.closest(".is-embedded")) return;
+  const session = await fetch("/auth/session", {
+    credentials: "include", cache: "no-store", signal: AbortSignal.timeout(8000),
+  }).then(res => res.ok ? res.json() : null).catch(() => null);
+  if (!session?.valid || !session.jwt || !session.oneTimeToken || submit.disabled) return;
+  storeJWT(session.jwt, session.oneTimeToken, session.username);
+  location.replace(landingFor(session.username, session.role));
+}
+resumeSession();
+
 preloadTurnstile().catch(() => showError("Vérification indisponible. Vérifiez votre connexion puis réessayez."));
 toggle.addEventListener("click", () => {
   const show = password.type === "password";
@@ -68,8 +82,7 @@ form.addEventListener("submit", async (event) => {
       if (persistentSessionReady) storeJWT(resolved.jwt, resolved.oneTimeToken, username);
     }
     if (!persistentSessionReady) sessionStorage.setItem("lumaris_session_warning", remember ? "remember" : "logout");
-    const landing = data.role === "parent" ? "pages/parents/" : "";
-    await redirect("/account/" + username + "/" + landing);
+    await redirect(landingFor(username, data.role));
   } catch (error) {
     showError(error.name === "TimeoutError" ? "Le serveur ne répond pas. Réessayez dans un instant."
       : "Connexion impossible. Vérifiez votre identifiant, votre mot de passe et votre connexion.");

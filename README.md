@@ -1,15 +1,14 @@
 # Lumaris · site et espaces personnels
 
-Le worker sert les pages publiques de `src/frontend/pages` et les espaces sous `/account/{identifiant}/pages/{page}`. Le chemin court `/account/{identifiant}/` ouvre le tableau de bord. Le navigateur adresse les requêtes de données à `main-client-worker` du compte actif.
+Le site ne contient que des fichiers : aucun script ne tourne sur Cloudflare pour afficher une page. `src/frontend/_redirects` associe les adresses aux fichiers, y compris les espaces `/account/{identifiant}/pages/{page}`, et `src/frontend/_headers` définit la sécurité. `account-runtime.js` retrouve le compte dans l’adresse. Le navigateur adresse les requêtes de données à `main-client-worker` du compte actif.
+
+La connexion (`/auth/*`) et l’annuaire LumaQuiz (`/api/*`) sont servis par `website-api-worker`, **à déployer avant ce site**. Les numéros App Store se trouvent dans `src/frontend/lib/app-store.js`.
 
 ## Développement
-
-Utiliser Node 24 pour exécuter directement les tests TypeScript.
 
 ```sh
 npm ci
 npm test
-npx tsc --noEmit
 npm run dev
 ```
 
@@ -43,17 +42,17 @@ La deuxième commande écrit aussi le guide hors ligne dans le dépôt voisin `.
 
 ## LumaQuiz
 
-Le registre global `QuizDirectory` associe un code au compte créateur. Chaque inscription réserve un code pour six heures. Un conflit HTTP 409 invite le worker du compte à en tirer un autre. Le navigateur invité ouvre le worker LumaQuiz du créateur, qui émet son propre jeton de joueur. Les questions restent sur le compte du créateur.
+Le registre global `QuizDirectory` de `website-api-worker` associe un code au compte créateur. Chaque inscription réserve un code pour six heures. Un conflit HTTP 409 invite le worker du compte à en tirer un autre. Le navigateur invité ouvre le worker LumaQuiz du créateur, qui émet son propre jeton de joueur. Les questions restent sur le compte du créateur.
 
 ### Mise en ligne coordonnée
 
-1. Remplacer l’ancienne valeur publique par un nouveau secret aléatoire commun. Utiliser `npx wrangler secret put LUMAQUIZ_DIRECTORY_KEY` sur le site et sur le `main-client-worker` de chaque compte, dans leur environnement de déploiement. L’outil de mise à jour conserve ce secret lors des prochaines versions et ignore l’ancienne variable en clair. En local, utiliser un secret de test identique dans les fichiers `.dev.vars` ignorés par Git.
-2. Appliquer la migration Wrangler de `QuizDirectory` sur ce site et celle de `QuizStore` sur chaque `main-client-worker`, puis mettre à jour `lumaquiz-client-worker`. Le worker LumaQuiz doit conserver sa liaison locale `MAIN_CLIENT`.
+1. Déployer `website-api-worker`, qui reprend le registre `QuizDirectory`. Le secret `LUMAQUIZ_DIRECTORY_KEY` est facultatif : sans lui, le compte créateur confirme lui-même chaque code.
+2. Mettre à jour `main-client-worker` (migration `QuizStore`), puis `lumaquiz-client-worker`, qui garde sa liaison locale `MAIN_CLIENT`.
+3. Vérifier une création et une participation dans deux navigateurs distincts. Seul l’hôte doit pouvoir démarrer la partie. Recharger la page du joueur doit conserver sa place.
 
 ## Luma
 
 Luma est disponible dans l’espace connecté sur le site et dans l’app iPhone. Son cadenas active une écoute seule qui conserve les phrases jusqu’au déverrouillage; le bouton son coupe uniquement sa synthèse vocale. La préférence de voix coupée est partagée dans `workspace_prefs` via `luma.voice.muted`. Le micro reste arrêté pendant la génération et la lecture d’une réponse.
-3. Vérifier une création et une participation dans deux navigateurs distincts. Seul l’hôte doit pouvoir démarrer la partie. Recharger la page du joueur doit conserver sa place.
 
 ## Réglages ÉcoleDirecte
 

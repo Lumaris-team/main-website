@@ -3,11 +3,12 @@
 // One rule: a device hears a single voice. As soon as Luma's own voice has
 // worked once, the browser voice is never used again on that device; a reply
 // that cannot be spoken is then shown as text. The browser voice only serves
-// accounts where Luma's voice is not available at all.
+// devices where Luma's voice is not available at all.
+import { speakable } from "./speech-text.js";
 
 const hasDocument = typeof document !== "undefined";
 const PROVEN_KEY = "lumaris_luma_voice_ready";
-const CACHE_NAME = "luma-voice-v1";
+const CACHE_NAME = "luma-voice-v2";
 const RETRY_DELAY = 60_000;
 
 // ---------- Microphone cue ----------
@@ -78,10 +79,11 @@ function announcements(role) {
 
 // ---------- Text to read ----------
 function readable(text) {
-  return String(text || "")
+  const plain = String(text || "")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/https?:\/\/\S+/g, "")
+    .replace(/https?:\/\/\S+/g, "");
+  return speakable(plain)
     .replace(/<[^>]+>/g, "")
     .replace(/\\[([\])]/g, "")
     .replace(/^\s*(?:#{1,6}|[-*•]|:::\w*)\s*/gm, "")
@@ -107,12 +109,16 @@ function setProven(value) {
   try { window.localStorage?.[value ? "setItem" : "removeItem"](PROVEN_KEY, "1"); } catch { /* private browsing */ }
 }
 
+/** The device will have Luma's voice: until then, replies are shown as text. */
+export function expectOwnVoice() { setProven(true); }
+
 async function askHosted(request, text) {
   if (hostedOff || Date.now() < retryAt) return "";
   try {
     const result = await request({ text, fallback: true });
+    if (result?.reason === "loading") return "";
     if (!result?.audio) {
-      // The account has no speech key: this device may use the browser voice.
+      // Luma's voice cannot run here: this device may use the browser voice.
       if (result?.reason === "speech_not_configured") setProven(false);
       throw new Error("speech_unavailable");
     }
@@ -196,6 +202,7 @@ if (hasDocument) {
 async function playAudio(audio, length, onStop, onStart) {
   if (!window.Audio) return false;
   player ||= new window.Audio();
+  player.volume = 1; // The device decides how loud it is.
   const source = typeof audio === "string" ? audio : URL.createObjectURL(audio);
   let timer = 0;
   try {

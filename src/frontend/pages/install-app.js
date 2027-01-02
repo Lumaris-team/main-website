@@ -1,11 +1,6 @@
-// Propose l'app adaptée à l'appareil. Les identifiants App Store sont ajoutés
-// par le worker (APPLE_IOS_APP_ID / APPLE_MAC_APP_ID) ; sans eux, la page
-// annonce simplement que l'app arrive.
-
-const storeId = (name) => {
-  const value = document.querySelector(`meta[name="${name}"]`)?.content || "";
-  return /^\d{6,12}$/.test(value) ? value : "";
-};
+// Propose l'app adaptée à l'appareil. Sans numéro App Store dans
+// lib/app-store.js, la page annonce simplement que l'app arrive.
+import { appStoreUrl } from "/lib/app-store.js";
 
 function detectPlatform() {
   const agent = navigator.userAgent;
@@ -20,7 +15,6 @@ const root = document.querySelector("[data-install-app]");
 if (root) {
   const platform = detectPlatform();
   const isMac = platform === "mac";
-  const ids = { ios: storeId("lumaris-ios-app"), mac: storeId("lumaris-mac-app") };
   const titles = {
     iphone: "Lumaris pour ton iPhone",
     ipad: "Lumaris pour ton iPad",
@@ -34,8 +28,9 @@ if (root) {
     const recommended = platform !== "other" && kind === (isMac ? "mac" : "ios");
     link.classList.toggle("primary", recommended);
     if (recommended) link.parentElement.prepend(link);
-    if (ids[kind]) {
-      link.href = `https://apps.apple.com/app/id${ids[kind]}`;
+    const url = appStoreUrl(kind);
+    if (url) {
+      link.href = url;
       link.removeAttribute("aria-disabled");
       link.textContent = kind === "mac" ? "Installer sur Mac" : "Installer sur iPhone et iPad";
     }

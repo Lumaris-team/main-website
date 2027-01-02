@@ -8,12 +8,13 @@
   <meta name="description" content="Parle à Luma, l’assistante vocale de Lumaris. Une seule conversation, connectée à tes outils et réglages.">
   <link rel="icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
   <style>html[data-auth-pending] body{visibility:hidden}</style>
+  <script src="/account-runtime.js"></script>
   <script type="module" blocking="render" src="/account-pages/init-auth.js"></script>
   <link rel="stylesheet" href="/styles/sidebar.css">
   <link rel="stylesheet" href="/styles/block.css">
-  <link rel="stylesheet" href="/pages/luma/style.css?v=20270101a">
+  <link rel="stylesheet" href="/account-pages/luma/style.css?v=20270101a">
   <script type="module" blocking="render" src="/navbar.js"></script>
-  <script type="module" src="/pages/luma/script.js?v=20270101a"></script>
+  <script type="module" src="/account-pages/luma/script.js?v=20270102a"></script>
 </head>
 <body>
   <site-navbar site="client-worker" current="luma"></site-navbar>
@@ -57,7 +58,7 @@
         <textarea id="chat-input" rows="1" placeholder="Écris à Luma…"></textarea>
         <button type="submit" aria-label="Envoyer le message">↑</button>
       </form>
-      <p class="luma-privacy">En mode voix, Luma écoute dès l’ouverture; touche la galaxie pour mettre le micro en pause. Le cadenas active l’écoute seule. Le bouton son coupe la voix de Luma. Le micro s’arrête pendant toute réponse; Lumaris ne conserve pas l’audio brut. <a href="/security#donnees">Confidentialité</a>. Toute modification demande une vérification et ton accord.</p>
+      <p class="luma-privacy">En mode voix, Luma écoute dès l’ouverture; touche la galaxie pour mettre le micro en pause. Le cadenas active l’écoute seule. Le bouton son coupe la voix de Luma. Le micro s’arrête pendant toute réponse; Lumaris ne conserve pas l’audio brut. La voix de Luma est fabriquée sur ton appareil (voix « siwis », CC BY 4.0). <a href="/security#donnees">Confidentialité</a>. Toute modification demande une vérification et ton accord.</p>
     </section>
     <section class="luma-pending" id="luma-pending" hidden aria-live="polite">
       <div class="pending-icon">✓</div><div><span class="luma-eyebrow">Validation nécessaire</span><strong id="pending-summary"></strong><small>Une seconde IA a contrôlé cette demande.</small><dl class="pending-diff" id="pending-diff"></dl></div>
@@ -87,7 +88,7 @@
         </select>
         <small>Ce niveau ne contourne jamais la confirmation d’écriture ni le contrôle indépendant.</small>
       </div>
-      <p class="settings-note">L’ordre des IA et AI Search se règlent dans <a href="/pages/settings/ai-prefs">Préférences IA</a>.</p>
+      <p class="settings-note">L’ordre des IA et AI Search se règlent dans <a href="/pages/settings#sec-workspace">Préférences IA</a>.</p>
     </dialog>
     <dialog class="luma-settings luma-conversations-dialog" id="luma-conversations" aria-labelledby="conversations-title">
       <form method="dialog"><button class="dialog-close" aria-label="Fermer">×</button></form>

@@ -15,14 +15,15 @@
     <link rel="icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
     <link rel="icon" type="image/png" sizes="512x512" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
     <style>html[data-auth-pending] body { visibility: hidden; }</style>
+    <script src="/account-runtime.js"></script>
     <script type="module" blocking="render" src="/account-pages/init-auth.js"></script>
     <script type="module" src="/lib/settings.js"></script>
     <link rel="stylesheet" href="/styles/sidebar.css">
     <link rel="stylesheet" href="/styles/block.css">
-    <link rel="stylesheet" href="/pages/ai/style.css">
+    <link rel="stylesheet" href="/account-pages/ai/style.css">
     <script type="module" blocking="render" src="/navbar.js"></script>
-    <script type="module" src="/pages/ai/icons.js"></script>
-    <script type="module" src="/pages/ai/script.js"></script>
+    <script type="module" src="/account-pages/ai/icons.js"></script>
+    <script type="module" src="/account-pages/ai/script.js"></script>
   </head>
   <body class="ai-page">
     <site-navbar site="client-worker" current="AI"></site-navbar>
@@ -65,41 +66,11 @@
               <h1 id="ai-conversation-title">Nouvelle conversation</h1>
             </div>
           </div>
-          <div class="ai-topbar-actions">
-            <div class="ai-model-summary" aria-live="polite">
-              <span class="ai-model-summary-dot" aria-hidden="true"></span>
-              <span><small id="ai-category-label">Discussion</small><strong id="ai-selected-model">Chargement des modèles…</strong></span>
-            </div>
-            <button class="ai-top-action ai-config-toggle" id="toggle-selector-btn" type="button" aria-expanded="true" aria-controls="selector-bar" title="Choisir le modèle et le type de réponse">
-              <span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/chat-settings.svg" aria-hidden="true"></span><span class="ai-action-label">Modèle</span>
-            </button>
-            <button class="ai-top-action ai-preferences-toggle" id="chat-preferences-toggle" type="button" aria-expanded="false" aria-controls="chat-preferences-panel">
-              <span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/settings.svg" aria-hidden="true"></span><span class="ai-action-label">Personnaliser</span>
-            </button>
-          </div>
         </header>
 
-        <section class="ai-selector-bar" id="selector-bar" aria-label="Modèle et type de réponse">
-          <div class="ai-selector-heading">
-            <div><span class="ai-eyebrow">CONFIGURATION</span><strong>Choisis comment Lumaris répond</strong></div>
-            <div class="model-quota" id="consumption-display" role="status"></div>
-          </div>
-          <div class="selector-items">
-            <label class="selector-item"><span class="selector-label">Fonction</span>
-              <select id="category-select">
-                <option value="basic">Discussion · standard</option>
-                <option value="search_web">Recherche web</option>
-                <option value="reasonning">Raisonnement</option>
-                <option value="pictures">Images</option>
-              </select>
-            </label>
-            <label class="selector-item"><span class="selector-label">Fournisseur</span>
-              <select id="company-select" disabled><option>Chargement…</option></select>
-            </label>
-            <label class="selector-item"><span class="selector-label">Modèle</span>
-              <select id="model-select" disabled><option>Chargement…</option></select>
-            </label>
-          </div>
+        <div class="ai-chat-container" id="chat-container" role="log" aria-live="polite" aria-relevant="additions text" aria-label="Conversation avec l’assistant IA" tabindex="0"></div>
+
+        <footer class="ai-composer-wrap">
           <section class="ai-preferences-panel" id="chat-preferences-panel" aria-label="Préférences de réponse" hidden>
             <label class="ai-preference-field"><span>Approche</span>
               <select id="chat-style">
@@ -135,14 +106,37 @@
             </label>
             <div class="ai-preference-footer"><span>Ces préférences restent enregistrées sur cet appareil.</span><button type="button" id="chat-preferences-reset">Réinitialiser</button></div>
           </section>
-        </section>
-
-        <div class="ai-chat-container" id="chat-container" role="log" aria-live="polite" aria-relevant="additions text" aria-label="Conversation avec l’assistant IA" tabindex="0"></div>
-
-        <footer class="ai-composer-wrap">
           <div class="ai-prompt-bar">
             <textarea id="prompt-input" aria-label="Message à l’assistant IA" placeholder="Pose ta question à Lumaris…" rows="1"></textarea>
-            <button id="prompt-submit" type="button" aria-label="Envoyer" title="Envoyer"><span aria-hidden="true"></span></button>
+            <div class="ai-prompt-tools">
+              <div class="ai-model-picker" id="model-picker">
+                <button type="button" class="ai-model-bubble" data-model-bubble aria-haspopup="menu" aria-expanded="false">
+                  <small id="ai-category-label">Discussion</small><strong id="ai-selected-model">Chargement…</strong>
+                </button>
+                <div class="ai-model-menu" data-model-menu role="menu" aria-label="Choisir le modèle" hidden>
+                  <div class="ai-model-levels">
+                    <div data-level="0" role="group" aria-label="Fonction"></div>
+                    <div data-level="1" role="group" aria-label="Fournisseur"></div>
+                    <div data-level="2" role="group" aria-label="Modèle"></div>
+                  </div>
+                  <div class="model-quota" id="consumption-display" role="status"></div>
+                </div>
+              </div>
+              <button class="ai-tool" id="chat-preferences-toggle" type="button" aria-expanded="false" aria-controls="chat-preferences-panel" aria-label="Personnaliser les réponses" title="Personnaliser les réponses">
+                <span data-icon="https://shared-assets.lumaris.fr.eu.org/icons/settings.svg" aria-hidden="true"></span>
+              </button>
+              <button id="prompt-submit" type="button" aria-label="Envoyer" title="Envoyer"><span aria-hidden="true"></span></button>
+            </div>
+          </div>
+          <div hidden>
+            <select id="category-select" data-native aria-label="Fonction">
+              <option value="basic">Discussion</option>
+              <option value="search_web">Recherche web</option>
+              <option value="reasonning">Raisonnement</option>
+              <option value="pictures">Images</option>
+            </select>
+            <select id="company-select" data-native aria-label="Fournisseur" disabled></select>
+            <select id="model-select" data-native aria-label="Modèle" disabled></select>
           </div>
           <div class="ai-composer-meta"><span>Entrée pour envoyer</span><span>Maj + Entrée pour aller à la ligne</span><span class="ai-disclaimer">L’IA peut se tromper. Vérifie les informations importantes.</span></div>
         </footer>

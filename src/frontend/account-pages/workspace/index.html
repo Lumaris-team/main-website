@@ -21,11 +21,12 @@
     <style>
       html[data-auth-pending] body { visibility: hidden; }
     </style>
+    <script src="/account-runtime.js"></script>
     <script type="module" blocking="render" src="/account-pages/init-auth.js"></script>
     <script type="module" src="/lib/settings.js"></script>
-    <link rel="stylesheet" href="/pages/workspace/style.css?v=20261231b">
+    <link rel="stylesheet" href="/account-pages/workspace/style.css?v=20261231b">
     <script type="module" blocking="render" src="/navbar.js"></script>
-    <script type="module" src="/pages/workspace/icons.js"></script>
+    <script type="module" src="/account-pages/workspace/icons.js"></script>
   </head>
   <body>
     <site-navbar site="client-worker" current="workspace"></site-navbar>
@@ -153,6 +154,6 @@
 
     <div class="ws-toast" id="toast" role="status" hidden></div>
 
-    <script type="module" src="/pages/workspace/script.js?v=20261231b"></script>
+    <script type="module" src="/account-pages/workspace/script.js?v=20270102a"></script>
   </body>
 </html>

@@ -7,10 +7,11 @@ import { logError, errMsg } from "/lib/log.js";
 try { localStorage.removeItem("lumaris_ed_qcm_answers"); } catch {}
 const ACCOUNT_BASE = window.__ACCOUNT_BASE_PATH__ || "";
 const ACCOUNT_WORKER_BASE = window.__ACCOUNT_WORKER_BASE__ || "";
-// Account API calls go through the same-origin /account/<user>/api/* proxy
-// (clean DevTools names) when on an account page; elsewhere fall back to the
-// worker's workers.dev origin.
-const accountApiUrl = (path) => `${ACCOUNT_BASE || ACCOUNT_WORKER_BASE}${path}`;
+const ACCOUNT_API_BASE = window.__ACCOUNT_API_BASE__ || "";
+// On an account page, /api/* becomes /api/u/<user>/*: same origin, forwarded by
+// website-api-worker to the account's own worker.
+const accountApiUrl = (path) => ACCOUNT_API_BASE && !path.startsWith(`${ACCOUNT_API_BASE}/`)
+  ? ACCOUNT_API_BASE + path.slice("/api".length) : `${ACCOUNT_API_BASE ? "" : ACCOUNT_WORKER_BASE}${path}`;
 const accountPath = (path) => `${ACCOUNT_BASE}${path}`;
 const AUTH_PAGE = accountPath("/pages/auth");
 const HOME_PAGE = accountPath("/pages/home");

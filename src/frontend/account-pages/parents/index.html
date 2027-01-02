@@ -12,12 +12,13 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
     <style>html[data-auth-pending] body { visibility: hidden; }</style>
+    <script src="/account-runtime.js"></script>
     <script type="module" blocking="render" src="/account-pages/init-auth.js"></script>
     <script type="module" src="/lib/settings.js"></script>
-    <link rel="stylesheet" href="/pages/parents/style.css?v=20261231d">
+    <link rel="stylesheet" href="/account-pages/parents/style.css?v=20261231d">
     <link rel="stylesheet" href="/styles/film.css?v=2">
-    <link rel="stylesheet" href="/pages/luma/style.css?v=20270101a">
-    <link rel="stylesheet" href="/pages/parents/luma-theme.css?v=20261231b">
+    <link rel="stylesheet" href="/account-pages/luma/style.css?v=20270101a">
+    <link rel="stylesheet" href="/account-pages/parents/luma-theme.css?v=20261231b">
     <script type="module" blocking="render" src="/navbar.js"></script>
   </head>
   <body class="parents-shell">
@@ -110,7 +111,7 @@
           <form class="luma-chat-form" id="chat-form" hidden>
             <label class="sr-only" for="chat-input">Message à Luma</label><textarea id="chat-input" rows="1" placeholder="Écris à Luma…"></textarea><button type="submit" aria-label="Envoyer le message">↑</button>
           </form>
-          <p class="luma-privacy">Luma consulte les données scolaires synchronisées et ne peut rien modifier. Le micro s’arrête pendant toute réponse; Lumaris ne conserve pas l’audio brut. <a href="/security#donnees">Confidentialité</a>.</p>
+          <p class="luma-privacy">Luma consulte les données scolaires synchronisées et ne peut rien modifier. Le micro s’arrête pendant toute réponse; Lumaris ne conserve pas l’audio brut. La voix de Luma est fabriquée sur votre appareil (voix « siwis », CC BY 4.0). <a href="/security#donnees">Confidentialité</a>.</p>
         </section>
         <section class="luma-pending" id="luma-pending" hidden aria-live="polite">
           <div class="pending-icon">✓</div><div><span class="luma-eyebrow">Validation nécessaire</span><strong id="pending-summary"></strong><small>Une seconde IA a contrôlé cette demande.</small><dl class="pending-diff" id="pending-diff"></dl></div>
@@ -144,8 +145,8 @@
       </section>
     </main>
     <div id="tip" class="p-tip" hidden></div>
-    <script type="module" src="/pages/parents/script.js?v=20261231d"></script>
+    <script type="module" src="/account-pages/parents/script.js?v=20261231d"></script>
     <script type="module" src="/lib/film.js?v=2"></script>
-    <script type="module" src="/pages/luma/script.js?v=20270101a"></script>
+    <script type="module" src="/account-pages/luma/script.js?v=20270102a"></script>
   </body>
 </html>

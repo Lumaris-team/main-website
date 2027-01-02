@@ -3595,7 +3595,7 @@ function collectFields(sections, titleKey, titleEl, root = document, prev = {}) 
           else if (f.join) fields[f.key] = sel.join(f.join);
           else fields[f.key] = JSON.stringify(sel);
         } else {
-          fields[f.key] = sel[0] !== undefined ? sel[0] : (f.key === "path" ? "/" : null);
+          fields[f.key] = sel[0] !== undefined ? sel[0] : null;
         }
         continue;
       }
@@ -3919,8 +3919,9 @@ function bindFieldInteractions() {
     const chip = e.target.closest(".ws-fchip");
     if (chip && chip.closest("[data-chips]")) {
       const wrap = chip.closest("[data-chips]");
+      const taskForm = chip.closest(".ws-modal-form")?.dataset.formKind === "task";
       if (wrap.dataset.multi === "1") chip.classList.toggle("is-sel");
-      else if (wrap.dataset.chips === "methods_id" && chip.classList.contains("is-sel")) {
+      else if (chip.classList.contains("is-sel") && (taskForm || wrap.dataset.chips === "methods_id")) {
         chip.classList.remove("is-sel");
       } else {
         wrap.querySelectorAll(".ws-fchip.is-sel").forEach((c) => c.classList.remove("is-sel"));
@@ -4041,10 +4042,11 @@ function bindFieldInteractions() {
     const seg = e.target.closest("[data-remseg] .ws-seg");
     if (seg) {
       const segWrap = seg.closest("[data-remseg]");
-      segWrap.querySelectorAll(".ws-seg").forEach((s) => s.setAttribute("data-active", "false"));
-      seg.setAttribute("data-active", "true");
+      const taskForm = seg.closest(".ws-modal-form")?.dataset.formKind === "task";
+      const deselect = taskForm && seg.getAttribute("data-active") === "true";
+      segWrap.querySelectorAll(".ws-seg").forEach((s) => s.setAttribute("data-active", String(!deselect && s === seg)));
       const time = segWrap.parentElement?.querySelector("[data-rem-time]");
-      if (time) time.hidden = seg.dataset.rem !== "custom";
+      if (time) time.hidden = deselect || seg.dataset.rem !== "custom";
       return;
     }
 
@@ -4776,7 +4778,7 @@ function openEntityModal(kind, id = null, existing = null, opts = {}) {
 
   root.innerHTML = `
     <div class="ws-modal-backdrop">
-      <div class="ws-modal ws-modal-form ${opts.fullscreen ? "ws-modal-full" : ""}" role="dialog" aria-modal="true">
+      <div class="ws-modal ws-modal-form ${opts.fullscreen ? "ws-modal-full" : ""}" data-form-kind="${kind}" role="dialog" aria-modal="true">
         <div class="ws-modal-head">
           <h2>${defs.title}</h2>
           <button class="ws-icon-btn" type="button" data-close>${uiIcon("x", 13)}</button>

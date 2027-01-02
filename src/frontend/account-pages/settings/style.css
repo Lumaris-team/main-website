@@ -1882,3 +1882,14 @@ body {
   .server-service-actions { justify-content: stretch; }
   .server-service-actions .button { width: 100%; }
 }
+
+/* Global update */
+.server-update { display: grid; gap: 14px; justify-items: start; padding: 24px; }
+.server-update > p { margin: 0; color: var(--muted, #aab2c3); line-height: 1.55; }
+.server-update-head { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 16px; }
+.server-update-head strong { font-size: 1.15rem; }
+.server-update-percent { color: #a3e0f0; font-size: 1.9rem; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.server-update-track { width: 100%; height: 6px; overflow: hidden; border-radius: 999px; background: rgba(163, 224, 240, .14); }
+.server-update-track[hidden] { display: none; }
+.server-update-track span { display: block; height: 100%; border-radius: inherit; background: #a3e0f0; transform: scaleX(0); transform-origin: left; }
+.server-update[data-state="error"] .server-update-track span { background: #ffb36b; }

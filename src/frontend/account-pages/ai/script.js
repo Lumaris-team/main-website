@@ -6,6 +6,7 @@ import { loadIcons } from "/lib/icons.js";
 import "/lib/select.js"; // Lumaris dropdowns for native <select>
 import { bindAiCopyControls, copyAiText, renderAiMarkup } from "../workspace/ai-markup.js";
 import { initAiMath } from "../workspace/ai-math.js";
+import { mountModelMenu } from "./model-menu.js";
 
 const AI_BASE = "/api/ai";
 const CHAT_PREFERENCES_KEY = "lumaris.ai.chat.preferences.v1";
@@ -29,7 +30,6 @@ const state = {
   conversationName: null,
   abort: null,
   isNewConversation: true,
-  selectorVisible: true,
   conversationsOffset: 0,
   messagesOffset: 0,
   currentConversationModel: null,
@@ -162,6 +162,18 @@ function populateCompanies() {
 }
 
 function setupModelSelectors() {
+  const categorySelect = document.getElementById("category-select");
+  mountModelMenu({
+    root: document.getElementById("model-picker"),
+    categories: () => [...categorySelect.options].map(option => ({ id: option.value, name: option.textContent.trim() })),
+    models: id => state.categorizedModels[id] || [],
+    current: () => ({ category: state.selectedCategory, brand: state.selectedCompany, model: state.selectedModel }),
+    choose: (category, brand, model) => {
+      Object.assign(state, { selectedCategory: category, selectedCompany: brand, selectedModel: model });
+      categorySelect.value = category;
+      populateCompanies();
+    },
+  });
   document.getElementById("category-select").onchange = e => {
     state.selectedCategory = e.target.value;
     populateCompanies();
@@ -224,6 +236,18 @@ function setupChatPreferences() {
     const opening = panel?.hidden ?? true;
     if (panel) panel.hidden = !opening;
     toggle.setAttribute("aria-expanded", String(opening));
+  });
+  const closePanel = () => {
+    if (!panel || panel.hidden) return false;
+    panel.hidden = true;
+    toggle?.setAttribute("aria-expanded", "false");
+    return true;
+  };
+  document.addEventListener("pointerdown", event => {
+    if (!panel?.contains(event.target) && !toggle?.contains(event.target)) closePanel();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && closePanel()) toggle?.focus();
   });
   document.getElementById("chat-preferences-reset")?.addEventListener("click", () => {
     state.chatPreferences = { ...DEFAULT_CHAT_PREFERENCES };
@@ -496,12 +520,6 @@ async function sendMessage(message) {
       
       // Store the assistant response to be saved with the next user message
       state.lastAssistantResponse = result.response;
-      
-      // If this was a new conversation, hide selector after first message
-      if (result.isNewConversation) {
-        state.selectorVisible = false;
-        updateSelectorVisibility();
-      }
     } else {
 
       const errorMsg = response?.error || "Ce modèle ne peut pas traiter cette demande";
@@ -710,33 +728,11 @@ function renderWelcome() {
 function setupSidebarButtons() {
   const newConversationBtn = document.getElementById("new-conversation-btn");
   const conversationsBtn = document.getElementById("conversations-btn");
-  const toggleSelectorBtn = document.getElementById("toggle-selector-btn");
   const limitsBtn = document.getElementById("limits-btn");
-
-  const allButtons = document.querySelectorAll(".ai-nav");
-
-  function setActiveButton(activeBtn) {
-    // Don't deactivate other buttons when toggle-selector is clicked (it's independent)
-    if (activeBtn === toggleSelectorBtn) {
-      if (activeBtn) activeBtn.classList.toggle("active");
-      return;
-    }
-
-    allButtons.forEach(btn => {
-      if (btn !== activeBtn && btn !== toggleSelectorBtn) {
-        btn.classList.remove("active");
-      }
-    });
-
-    if (activeBtn) {
-      activeBtn.classList.add("active");
-    }
-  }
 
   if (newConversationBtn) {
     newConversationBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      setActiveButton(newConversationBtn);
       startNewConversation();
     });
   }
@@ -744,66 +740,15 @@ function setupSidebarButtons() {
   if (conversationsBtn) {
     conversationsBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      setActiveButton(conversationsBtn);
       showConversations();
-    });
-  }
-
-  if (toggleSelectorBtn) {
-    toggleSelectorBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      setActiveButton(toggleSelectorBtn);
-      toggleSelector();
     });
   }
 
   if (limitsBtn) {
     limitsBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      setActiveButton(limitsBtn);
       showLimits();
     });
-  }
-}
-
-function toggleSelector() {
-  state.selectorVisible = !state.selectorVisible;
-
-  // Show toggle-selector button and sync active state
-  const toggleSelectorBtn = document.getElementById("toggle-selector-btn");
-  if (toggleSelectorBtn) {
-    toggleSelectorBtn.style.display = "flex";
-    // Sync active state with visibility (active when visible)
-    if (state.selectorVisible) {
-      toggleSelectorBtn.classList.add("active");
-      toggleSelectorBtn.style.opacity = "1";
-    } else {
-      toggleSelectorBtn.classList.remove("active");
-      toggleSelectorBtn.style.opacity = "0.5";
-    }
-  }
-
-  updateSelectorVisibility();
-}
-
-function updateSelectorVisibility() {
-  const selectorBar = document.getElementById("selector-bar");
-  const toggleSelectorBtn = document.getElementById("toggle-selector-btn");
-  const preferencesPanel = document.getElementById("chat-preferences-panel");
-  const preferencesToggle = document.getElementById("chat-preferences-toggle");
-
-  if (selectorBar) selectorBar.style.display = state.selectorVisible ? "flex" : "none";
-  if (toggleSelectorBtn) {
-    toggleSelectorBtn.setAttribute("aria-expanded", String(state.selectorVisible));
-    toggleSelectorBtn.classList.toggle("active", state.selectorVisible);
-    toggleSelectorBtn.style.opacity = state.selectorVisible ? "1" : "0.72";
-  }
-
-  // The preferences panel lives inside the model panel. Keep its accessibility
-  // state in sync when the whole parent panel is hidden by a navigation action.
-  if (!state.selectorVisible && preferencesPanel && !preferencesPanel.hidden) {
-    preferencesPanel.hidden = true;
-    preferencesToggle?.setAttribute("aria-expanded", "false");
   }
 }
 
@@ -833,41 +778,15 @@ function startNewConversation() {
 
   renderWelcome();
 
-  // Show selector when starting new conversation
-  state.selectorVisible = true;
-  updateSelectorVisibility();
-
-  // Show and activate toggle-selector button (since selector is visible)
-  const toggleSelectorBtn = document.getElementById("toggle-selector-btn");
-  if (toggleSelectorBtn) {
-    toggleSelectorBtn.style.display = "flex";
-    toggleSelectorBtn.classList.add("active");
-    toggleSelectorBtn.setAttribute("aria-expanded", "true");
-    toggleSelectorBtn.style.opacity = "1";
-  }
-
   // Show prompt bar
   const promptBar = document.querySelector(".ai-composer-wrap");
-  if (promptBar) {
-    promptBar.style.display = "flex";
-  }
+  if (promptBar) promptBar.style.display = "";
 }
 
 async function showConversations(offset = 0) {
   const version = switchView();
   setActiveNavigation("conversations-btn");
   setAiView("history", "Historique des conversations", "Conversations enregistrées dans ton espace Lumaris.");
-  // Hide selector when showing conversations
-  state.selectorVisible = false;
-  updateSelectorVisibility();
-
-  // Hide toggle-selector button when showing conversations
-  const toggleSelectorBtn = document.getElementById("toggle-selector-btn");
-  if (toggleSelectorBtn) {
-    toggleSelectorBtn.style.display = "none";
-    toggleSelectorBtn.setAttribute("aria-expanded", "false");
-  }
-
   // Hide prompt bar when showing conversations
   const promptBar = document.querySelector(".ai-composer-wrap");
   if (promptBar) {
@@ -997,10 +916,6 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
       }
       state.messagesOffset = offset;
 
-      // Hide selector when loading existing conversation
-      state.selectorVisible = false;
-      updateSelectorVisibility();
-
       // Set model to the conversation's previous model if available
       if (offset === 0 && messages.length > 0) {
         // Find the last user message to get the model used
@@ -1019,8 +934,6 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
             state.selectedModel = null;
             document.getElementById("model-select").selectedIndex = -1;
             updateQuota();
-            state.selectorVisible = true;
-            updateSelectorVisibility();
           }
         }
       }
@@ -1041,20 +954,9 @@ async function loadConversation(conversationId, offset = 0, limit = 100) {
         if (loadMoreBtn) loadMoreBtn.remove();
       }
 
-      // Show toggle-selector button (inactive since selector is hidden) when in a conversation
-      const toggleSelectorBtn = document.getElementById("toggle-selector-btn");
-      if (toggleSelectorBtn) {
-        toggleSelectorBtn.style.display = "flex";
-        toggleSelectorBtn.classList.remove("active");
-        toggleSelectorBtn.setAttribute("aria-expanded", "false");
-        toggleSelectorBtn.style.opacity = "0.5";
-      }
-
       // Show prompt bar when in a conversation
       const promptBar = document.querySelector(".ai-composer-wrap");
-      if (promptBar) {
-        promptBar.style.display = "flex";
-      }
+      if (promptBar) promptBar.style.display = "";
 
       setActiveNavigation(null);
       if (scrollAnchor) {
@@ -1124,17 +1026,6 @@ async function showLimits() {
   const version = switchView();
   setActiveNavigation("limits-btn");
   setAiView("limits", "Utilisation IA", "Suivi des tokens enregistrés par la passerelle IA de ton compte.");
-  // Hide selector when showing limits
-  state.selectorVisible = false;
-  updateSelectorVisibility();
-
-  // Hide toggle-selector button
-  const toggleSelectorBtn = document.getElementById("toggle-selector-btn");
-  if (toggleSelectorBtn) {
-    toggleSelectorBtn.style.display = "none";
-    toggleSelectorBtn.setAttribute("aria-expanded", "false");
-  }
-
   // Hide prompt bar
   const promptBar = document.querySelector(".ai-composer-wrap");
   if (promptBar) {

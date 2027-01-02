@@ -14,11 +14,12 @@
     <link rel="icon" href="https://shared-assets.lumaris.fr.eu.org/logo/logo.png">
     <link rel="manifest" href="/site.webmanifest">
 
+    <script src="/account-runtime.js"></script>
     <script type="module" blocking="render" src="/account-pages/init-auth.js"></script>
     <script type="module" src="/lib/settings.js"></script>
     <link rel="stylesheet" href="/styles/sidebar.css">
     <link rel="stylesheet" href="/styles/block.css">
-    <link rel="stylesheet" href="/pages/account/style.css?v=20270101a">
+    <link rel="stylesheet" href="/account-pages/account/style.css?v=20270101a">
     <script type="module" blocking="render" src="/navbar.js"></script>
   </head>
   <body>
@@ -52,6 +53,10 @@
             <a class="settings-nav" href="#sec-sessions" data-target="sec-sessions">
               <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/clock.svg"></span>
               <span>Connexions</span>
+            </a>
+            <a class="settings-nav" href="#sec-plan" data-target="sec-plan">
+              <span class="settings-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/luma.svg"></span>
+       <span>Lumaris Pro</span>
             </a>
           </div>
         </nav>
@@ -241,7 +246,7 @@
               <h2>Connexions</h2>
             </div>
           </div>
-          <p class="settings-theme-desc">Vos 20 dernières connexions réussies, de la plus récente à la plus ancienne.</p>
+          <p class="settings-theme-desc">Les connexions réussies et refusées, de la plus récente à la plus ancienne. Un réseau est désigné par un code : son adresse n’est pas enregistrée. Vous pouvez bloquer un réseau que vous ne reconnaissez pas.</p>
 
           <div class="account-card bento-block">
             <ul class="account-notifs" id="sessionList"></ul>
@@ -252,9 +257,31 @@
             </div>
           </div>
         </section>
+
+        <section class="settings-theme" id="sec-plan" style="--card: 7">
+   <div class="settings-theme-head">
+     <span class="settings-theme-icon" data-icon="https://shared-assets.lumaris.fr.eu.org/icons/luma.svg"></span>
+     <div>
+       <span class="block-eyebrow">Formule</span>
+       <h2>Lumaris Pro</h2>
+     </div>
+   </div>
+          <div class="account-card bento-block">
+     <h3 id="planTitle" role="status">Chargement…</h3>
+     <p class="account-hint" id="planDetail"></p>
+     <p class="account-hint" id="planMessage" hidden></p>
+     <div class="account-actions"><a class="button primary" id="planLink" href="/pro" hidden>Découvrir Lumaris Pro</a></div>
+          </div>
+   <div class="account-card bento-block">
+     <h3>Interventions de l’équipe Lumaris</h3>
+     <p class="account-hint">L’équipe peut vérifier ou mettre à jour les services de votre compte. Elle ne lit ni vos cours, ni vos notes, ni vos messages. Chaque intervention est notée ici.</p>
+     <ul class="account-notifs" id="planVisits"></ul>
+            <p class="account-empty" id="planNoVisit" hidden>Aucune intervention.</p>
+          </div>
+        </section>
       </main>
     </div>
 
-    <script type="module" src="/pages/account/script.js?v=20270101a"></script>
+    <script type="module" src="/account-pages/account/script.js?v=20270102a"></script>
   </body>
 </html>

@@ -2,6 +2,7 @@
 // requests; login and 2FA stay in this page, and only filtered feeds go to
 // Lumaris for synchronization.
 
+import { appStoreUrl } from "/lib/app-store.js";
 import { icon as uiIcon } from "/lib/ui-icons.js";
 import { saveEdDirectSession, syncEdImport } from "./ed-direct.js";
 import { homeworkDatesMissingDetails, mergeHomeworkDayDetails, nextThreeMonthRange } from "./ed-import-data.js";
@@ -14,8 +15,9 @@ const ED_API = "https://api.ecoledirecte.com/v3";
 // Version de l'app mobile ED — doit être récente : doubleauth refuse les
 // tokens émis sous une version trop ancienne (code 520).
 const ED_VER = "4.101.4";
-// User-Agent used for direct browser requests to ÉcoleDirecte.
-const ED_UA = "Lumaris-Dashboard/1.0";
+// Set before the page reloads to look for the extension, so that the window
+// opens again by itself.
+const RECHECK_KEY = "lumaris_ed_recheck";
 
 export function edExtensionReady() {
   hydrateExtensionInfo();
@@ -62,7 +64,6 @@ async function edPost(url, { token, twoFaToken, body }) {
   await assertEdRequestsAllowed();
   const headers = {
     "Content-Type": "application/x-www-form-urlencoded",
-    "User-Agent": ED_UA,
     "Accept": "application/json, text/plain, */*",
   };
   if (token) headers["X-Token"] = token;
@@ -78,7 +79,7 @@ async function edPost(url, { token, twoFaToken, body }) {
   };
 }
 
-function waitEdGtk(timeoutMs = 10000) {
+function waitEdGtk(timeoutMs) {
   return new Promise((resolve) => {
     const start = Date.now();
     const tick = () => {
@@ -93,8 +94,7 @@ function waitEdGtk(timeoutMs = 10000) {
 
 // GET login.awp?gtk=1 — les
 // cookies Set-Cookie sont capturés par l'extension (webRequest) et injectés
-// en X-GTK/Cookie sur les POST ; la page récupère gtk + cookies via
-// window.__LUMARIS_ED_*.
+// en X-GTK/Cookie sur les POST ; la page ne reçoit que le GTK.
 async function edFetchGtk({ reset = false } = {}) {
   await assertEdRequestsAllowed();
   if (edBridgeReady()) {
@@ -108,14 +108,19 @@ async function edFetchGtk({ reset = false } = {}) {
   }
   window.__LUMARIS_ED_GTK = null;
   document.documentElement?.removeAttribute("data-lumaris-ed-gtk");
-  try {
-    await fetch(`${ED_API}/login.awp?gtk=1&v=${ED_VER}`, {
-      headers: { "User-Agent": ED_UA, "Accept": "application/json, text/plain, */*" },
-    });
-  } catch { /* l'extension observe quand même la réponse */ }
-  const gtk = await waitEdGtk();
-  if (!gtk) return null;
-  return { gtk, cookies: [] };
+  // Même règle que ci-dessus : deux essais, le second avec le cookie anti-robot.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await fetch(`${ED_API}/login.awp?gtk=1&v=${ED_VER}`, {
+        headers: { "Accept": "application/json, text/plain, */*" },
+        credentials: "omit",
+        cache: "no-store",
+      });
+    } catch { /* l'extension observe quand même la réponse */ }
+    const gtk = await waitEdGtk(attempt ? 8000 : 4000);
+    if (gtk) return { gtk, cookies: [] };
+  }
+  return null;
 }
 
 // POST login.awp with login data held only in this page flow. The extension
@@ -155,9 +160,9 @@ const b64d = (s) => {
 // onQcm(props, question) doit résoudre avec la proposition choisie (déjà
 // décodée) ou null pour annuler.
 async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
-  onStatus?.("Récupération du GTK…");
+  onStatus?.("Ouverture de la session…");
   let gtkRes = await edFetchGtk({ reset: true });
-  if (!gtkRes) throw new Error("GTK non reçu — vérifie que l'extension Lumaris ED Connect est active sur cette page.");
+  if (!gtkRes) throw new Error("ÉcoleDirecte n’a pas ouvert de session. Vérifie que l’extension est activée et autorisée sur ecoledirecte.com, recharge la page, puis réessaie.");
   let { gtk, cookies } = gtkRes;
 
   onStatus?.("Connexion à ÉcoleDirecte…");
@@ -166,11 +171,11 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
 
   if (first.json.code === 250) {
     const pendingToken = first.token || first.json?.data?.token || "";
-    if (!pendingToken) throw new Error(`Token absent sur le login 250: ${JSON.stringify(first.json)}`);
+    if (!pendingToken) throw new Error("ÉcoleDirecte n’a pas envoyé la question de vérification. Réessaie dans quelques minutes.");
     // data.totp=true → 2FA par application (code à 6 chiffres), pas le
     // questionnaire à choix — doubleauth.awp répondrait 520 « token invalide ».
     if (first.json?.data?.totp === true) {
-      throw new Error("ÉcoleDirecte exige une vérification par application (TOTP) — désactive-la dans les réglages ED ou reconnecte-toi sur ecoledirecte.com");
+      throw new Error("Ton compte ÉcoleDirecte demande un code à 6 chiffres d’une application. Lumaris ne le gère pas encore : choisis la vérification par question dans les réglages d’ÉcoleDirecte.");
     }
     onStatus?.("Vérification 2FA demandée…");
 
@@ -183,17 +188,17 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
     });
     const challenge = challengeRes.json;
     if (challenge.code === 520) {
-      throw new Error(`Token invalide pendant l'accès au QCM: ${JSON.stringify(challenge).slice(0, 200)}`);
+      throw new Error("La session ÉcoleDirecte a expiré avant la question. Recommence la connexion.");
     }
     if (challenge.code !== 200 || !challenge.data) {
-      throw new Error(`QCM 2FA introuvable: ${JSON.stringify(challenge).slice(0, 200)}`);
+      throw new Error("La question de vérification n’est pas disponible. Réessaie dans quelques minutes.");
     }
     const question = challenge.data.question ? b64d(challenge.data.question) : null;
     const propositions = Array.isArray(challenge.data.propositions)
       ? challenge.data.propositions.map((p) => { try { return b64d(p); } catch { return ""; } }).filter(Boolean)
       : [];
     if (!question || propositions.length === 0) {
-      throw new Error(`QCM 2FA introuvable: ${JSON.stringify(challenge).slice(0, 200)}`);
+      throw new Error("La question de vérification n’est pas lisible. Connecte-toi une fois sur ecoledirecte.com, puis réessaie.");
     }
 
     onStatus?.("Vérification 2FA demandée…");
@@ -211,7 +216,7 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
     });
     const qcmJson = qcmRes.json;
     if (qcmJson.code !== 200 || !qcmJson.data?.cn || !qcmJson.data?.cv) {
-      throw new Error(`Échec QCM: ${JSON.stringify(qcmJson)}`);
+      throw new Error("Ce n’était pas la bonne réponse. Recommence la connexion : après plusieurs erreurs, ÉcoleDirecte peut bloquer le compte.");
     }
 
     // Request a fresh GTK before repeating the login after 2FA.
@@ -226,7 +231,9 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
   }
 
   if (session.json.code !== 200) {
-    throw new Error(session.json.message || `Login failed with code ${session.json.code}`);
+    throw new Error(session.json.message || (session.json.code === 505
+      ? "Identifiant ou mot de passe ÉcoleDirecte incorrect."
+      : "ÉcoleDirecte a refusé la connexion. Réessaie dans quelques minutes."));
   }
   const token = session.token || session.json.token || session.json?.data?.token;
   const eleveId = session.json.data?.accounts?.[0]?.id;
@@ -315,7 +322,8 @@ const BROWSER_INSTALL = {
       "Télécharge l’archive et dézippe-la — tu obtiens un dossier <code>lumaris-ed-connect</code>",
       "Ouvre <code>about:debugging#/runtime/this-firefox</code> et clique <strong>« Charger un module temporaire… »</strong>",
       "Sélectionne le fichier <code>manifest.json</code> dans le dossier <code>lumaris-ed-connect</code>",
-      "Reviens ici et clique <strong>« Vérifier l’installation »</strong> — l’extension temporaire disparaît à la fermeture de Firefox",
+      "Autorise l’accès aux sites : <strong>Extensions → Lumaris ED Connect → Permissions</strong>, puis active <code>lumaris.fr.eu.org</code> et <code>ecoledirecte.com</code>",
+      "Reviens ici et clique <strong>« Vérifier l’installation »</strong>. Firefox retire ce module temporaire à chaque fermeture : il faudra alors refaire les étapes 2 et 3",
     ],
   },
 };
@@ -323,7 +331,7 @@ const BROWSER_INSTALL = {
 // Safari : l'extension est fournie avec l'app Lumaris (iPhone, iPad, Mac).
 function safariCardHTML(detected) {
   const mac = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
-  const appId = document.querySelector(`meta[name="lumaris-${mac ? "mac" : "ios"}-app"]`)?.content;
+  const store = appStoreUrl(mac ? "mac" : "ios");
   const enable = mac
     ? "Dans Safari → <strong>Réglages → Extensions</strong>, coche <strong>Lumaris ED Connect</strong>"
     : "Ouvre <strong>Réglages → Apps → Safari → Extensions</strong> et active <strong>Lumaris ED Connect</strong>";
@@ -339,7 +347,7 @@ function safariCardHTML(detected) {
         <li>Autorise-la sur <code>lumaris.fr.eu.org</code></li>
         <li>Reviens ici et <strong>recharge la page</strong></li>
       </ol>
-      ${appId ? `<a class="ws-btn ws-btn-primary edc-dl" href="https://apps.apple.com/app/id${esc(appId)}">Ouvrir dans l’App Store</a>` : ""}
+      ${store ? `<a class="ws-btn ws-btn-primary edc-dl" href="${store}">Ouvrir dans l’App Store</a>` : ""}
     </div>`;
 }
 
@@ -357,23 +365,33 @@ function browserCardHTML(id, detected) {
     </div>`;
 }
 
-function installGuideHTML(browser) {
+function installGuideHTML(browser, notFound) {
   const known = [...Object.keys(BROWSER_INSTALL), "safari"];
   const detected = known.includes(browser) ? browser : null;
   const primary = detected || "chrome";
   const others = known.filter((b) => b !== primary);
   return `
     <div class="edc-install">
-      <p class="edc-lead"><strong>Extension requise.</strong> ÉcoleDirecte bloque nos serveurs — la connexion passe par l’extension <strong>Lumaris ED Connect</strong>, qui fait le login (identifiants + QCM) directement dans ton navigateur :</p>
+      ${notFound ? `<p class="edc-error" role="alert">L’extension n’est pas détectée. Vérifie qu’elle est activée, qu’elle a accès à lumaris.fr.eu.org et que tu utilises bien le navigateur où tu l’as installée.</p>` : ""}
+      <p class="edc-lead"><strong>Une extension à installer.</strong> ÉcoleDirecte refuse les connexions venant de nos serveurs. L’extension <strong>Lumaris ED Connect</strong> te connecte directement depuis ton navigateur.</p>
       ${browserCardHTML(primary, detected === primary)}
       <p class="edc-alt-title">Autres navigateurs</p>
       <div class="edc-browser-grid">${others.map((b) => browserCardHTML(b, false)).join("")}</div>
-      <button class="ws-btn ws-btn-ghost" type="button" data-recheck>Vérifier l’installation</button>
-      <p class="edc-note">Une fois l’extension installée et activée sur ce site, entre tes identifiants ci-dessous et tout se fait en un clic.</p>
+      <button class="ws-btn ws-btn-primary" type="button" data-recheck>Vérifier l’installation</button>
+      <p class="edc-note">La page se recharge pour chercher l’extension. Dès qu’elle est trouvée, tu peux saisir tes identifiants ÉcoleDirecte.</p>
     </div>`;
 }
 
-export function openEdConnectModal({ onDone, onCancel, toast } = {}) {
+/** True once after « Vérifier l’installation » reloaded the page. */
+export function takeEdRecheck() {
+  try {
+    const at = Number(sessionStorage.getItem(RECHECK_KEY));
+    sessionStorage.removeItem(RECHECK_KEY);
+    return Date.now() - at < 60_000;
+  } catch { return false; }
+}
+
+export function openEdConnectModal({ onDone, onCancel, toast, rechecked = false } = {}) {
   // Root dédié : modalRoot est partagé par toutes les autres modals du
   // workspace — l'utiliser ici ferait disparaître la fenêtre ED dès
   // qu'une autre modale s'ouvre (fermeture « sauvage »).
@@ -396,14 +414,14 @@ export function openEdConnectModal({ onDone, onCancel, toast } = {}) {
         <div class="ws-modal-body">
           ${auto ? `
           <div class="edc-native">
-            <p class="edc-lead"><strong>Extension Lumaris ED Connect détectée</strong> — connexion automatique en un clic, directement depuis ton navigateur. Identifiant + mot de passe + QCM, rien d'autre à faire :</p>
+            <p class="edc-lead"><strong>L’extension est prête.</strong> Saisis tes identifiants ÉcoleDirecte. Une question de vérification peut suivre.</p>
             <label>Identifiant ÉcoleDirecte <input class="edc-input" data-native-user autocomplete="username" placeholder="prenom.nom"></label>
             <label>Mot de passe ÉcoleDirecte <input class="edc-input" data-native-pass type="password" autocomplete="current-password"></label>
             <button class="ws-btn ws-btn-primary" type="button" data-native-go>Tout connecter</button>
             <p class="edc-note" data-native-status hidden></p>
             <div data-native-qcm hidden></div>
             <p class="edc-error" data-native-error hidden></p>
-          </div>` : installGuideHTML(detectBrowser())}
+          </div>` : installGuideHTML(detectBrowser(), rechecked)}
         </div>
         <div class="ws-modal-foot">
           <button class="ws-btn ws-btn-ghost" type="button" data-close>Annuler</button>
@@ -416,8 +434,10 @@ export function openEdConnectModal({ onDone, onCancel, toast } = {}) {
     root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(false); });
 
     root.querySelector("[data-recheck]")?.addEventListener("click", () => {
-      if (edExtensionGtkAuto()) render();
-      else toast?.("Extension introuvable. Vérifie qu’elle est activée sur lumaris.fr.eu.org, puis recharge la page.");
+      if (edExtensionGtkAuto()) return render();
+      // A page opened before the installation cannot see the extension.
+      try { sessionStorage.setItem(RECHECK_KEY, String(Date.now())); } catch { /* the page still reloads */ }
+      location.reload();
     });
 
     if (auto) wireNativeFlow(root, close, toast);

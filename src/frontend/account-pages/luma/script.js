@@ -1,6 +1,7 @@
 import { authedFetch } from "/lib/auth.js";
 import { createLumaGalaxy, paletteColors } from "./galaxy.js?v=20270101a";
-import { WAITING_SENTENCE, announcementFor, micChime, playSpeech, preloadAnnouncements, prepareSpeech } from "/lib/luma-voice.js?v=20270101a";
+import { WAITING_SENTENCE, announcementFor, expectOwnVoice, micChime, playSpeech, preloadAnnouncements, prepareSpeech } from "/lib/luma-voice.js?v=20270102a";
+import { localSpeech, localVoiceSupported, startLocalVoice } from "/lib/local-voice.js";
 import "/lib/select.js"; // Lumaris dropdowns for native <select>
 
 async function loadLumaIcons(selector) {
@@ -40,6 +41,7 @@ function renderVoiceControls() {
   lock.setAttribute("aria-pressed", String(state.listenOnly));
   lock.setAttribute("aria-label", state.listenOnly ? "Désactiver l’écoute seule" : "Activer l’écoute seule");
   lock.title = state.listenOnly ? "Désactiver l’écoute seule" : "Écoute seule";
+  $("#luma-orbit").setAttribute("aria-pressed", String(state.listenOnly));
   mute.setAttribute("aria-pressed", String(state.muted));
   mute.setAttribute("aria-label", state.muted ? "Rétablir la voix de Luma" : "Couper la voix de Luma");
   mute.title = state.muted ? "Rétablir la voix" : "Couper la voix";
@@ -77,9 +79,17 @@ function cancelSpeech(finishResponse = true) {
   if (finishResponse && state.responseActive) finishVoiceResponse();
 }
 function speechIsActive() { return state.speechPending > 0; }
-const requestSpeech = body => api("/api/luma/speak", {
-  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-});
+// La voix est fabriquée sur l'appareil : gratuite, sans quota, et le texte n'en sort pas.
+const requestSpeech = localSpeech;
+if (localVoiceSupported()) expectOwnVoice();
+function openVoice() {
+  return startLocalVoice(percent => {
+    const events = $("#luma-events");
+    if (percent === null || percent === 100) { if (events.dataset.voice) { events.textContent = ""; delete events.dataset.voice; } return; }
+    events.dataset.voice = "loading";
+    events.textContent = `J’installe ma voix sur cet appareil, une seule fois : ${percent} %`;
+  });
+}
 // Sans voix, laisser le temps de lire avant de rouvrir le micro.
 function readingPause(text) {
   return new Promise(resolve => {
@@ -532,6 +542,9 @@ async function resumeListening({ keepReply = false } = {}) {
 // Toucher la galaxie : interrompt Luma, envoie la phrase, ou met le micro en pause.
 function toggleVoice() {
   if (state.mode !== "voice" || state.busy || state.voiceTranscribing) return;
+  // Le cadenas et la galaxie commandent le même état : en écoute seule, toucher
+  // la galaxie ouvre le cadenas et envoie ce qui a été dit.
+  if (state.listenOnly) { toggleListenOnly(); return; }
   if (speechIsActive()) {
     state.voiceSession = true; state.micPaused = false;
     cancelSpeech();
@@ -539,7 +552,6 @@ function toggleVoice() {
     return;
   }
   if (state.recognition || state.recorder?.state === "recording") {
-    if (state.listenOnly) return;
     if (state.voiceDraft.trim() || (state.recorder && state.speechDetected)) { finishVoiceNow(); return; }
     state.micPaused = true;
     stopVoice(false);
@@ -551,6 +563,8 @@ function toggleVoice() {
 }
 async function toggleListenOnly() {
   if (state.mode !== "voice") setMode("voice");
+  // Dans les deux sens, le cadenas réveille un micro mis en pause par la galaxie.
+  state.micPaused = false;
   if (!state.listenOnly) {
     const wasResponding = state.responseActive;
     state.listenOnly = true; state.lockedDraft = ""; state.voiceSession = true;
@@ -952,7 +966,9 @@ Promise.allSettled([loadSettings(), loadHistory()]).then(() => {
   const prepare = () => {
     if (state.muted || (parentMode && location.hash !== "#luma")) return;
     window.removeEventListener("hashchange", prepare);
-    preloadAnnouncements(requestSpeech, parentMode ? "parent" : "student", () => state.busy || speechIsActive());
+    openVoice().then(ready => {
+      if (ready) preloadAnnouncements(requestSpeech, parentMode ? "parent" : "student", () => state.busy || speechIsActive());
+    });
   };
   window.addEventListener("hashchange", prepare);
   prepare();

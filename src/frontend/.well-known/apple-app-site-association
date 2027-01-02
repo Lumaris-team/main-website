@@ -1,0 +1,14 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": ["Q52JTDXG79.com.danielersen.lumaris"],
+        "components": [
+          { "/": "/lumaquiz", "?": { "code": "*" }, "comment": "Rejoindre un LumaQuiz" },
+          { "/": "/lumaquiz", "comment": "Page LumaQuiz" }
+        ]
+      }
+    ]
+  }
+}

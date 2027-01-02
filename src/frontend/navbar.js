@@ -157,6 +157,19 @@ var x={"https://shared-assets.lumaris.fr.eu.org/icons/play.svg":`<svg viewBox="0
     :host([site="main-website"]) .bar { padding-block:2px }
     :host([site="main-website"]) .brand { padding:0 }
   }
+  /* Laptops: give the height back to the page. */
+  @media (min-width:881px) and (max-height:920px) {
+    :host { top:6px }
+    .bar { min-height:34px; padding:2px 10px; border-radius:18px }
+    .brand { padding:0 }
+    .brand-icon-wrap { width:48px; height:34px }
+    .brand-icon { width:42px; height:32px }
+    .feature-icon, .action-icon { width:24px; height:24px }
+    .feature-icon svg, .action-icon svg { width:17px; height:17px }
+    .feature, :host([site="main-website"]) .feature { padding-block:4px }
+    .quick { padding:4px 8px }
+    .cta { padding:6px 14px }
+  }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 `;function w(){return window.__ACCOUNT_BASE_PATH__||""}function m(t){return`${w()}${t}`}const $="site.navbar.order",L=[["workspace","Workspace","/pages/workspace","grid"],["all","Tout","/pages/all","all"],["home","Accueil","/pages/home","home"],["luma","Luma","/pages/luma","luma"],["ai","Intelligence","/pages/ai","sparkles"],["files","Fichiers","/pages/files","files"],["tools","Outils","/pages/tools","tools"],["websites","Websites","/pages/websites","web"]],E=["workspace","all"],b=["workspace","all","luma"],k=new Map(L.map(t=>[t[0],t]));function f(t){const i=Array.isArray(t)?t:b,e=[...new Set(i.filter(a=>typeof a=="string"&&k.has(a)))];for(const a of E)e.includes(a)||e.push(a);return e}function y(t){return f(t).map(i=>{const[e,a,s,r]=k.get(i);return[e,a,m(s),r]})}function C(){try{const t=`lumaris-navbar:${window.location.origin}${w()}`,i=JSON.parse(localStorage.getItem(t)||"null");return Array.isArray(i)?f(i):b}catch{return b}}function S(t){try{const i=`lumaris-navbar:${window.location.origin}${w()}`;localStorage.setItem(i,JSON.stringify(f(t)))}catch{}}function N(t){return t==="client-worker"?{items:y(C()),action:"app"}:t==="parents"?{items:[["home","Accueil","#home","home"],["timetable","Planning","#timetable","calendar"],["notes","Notes","#notes","notes"],["luma","Luma","#luma","luma"],["possibilites","Ce qu\u2019ils peuvent faire","#possibilites","grid"]],action:"parents"}:t==="main-website"?{items:[["home","Accueil","/","home"],["demo","D\xE9mo","/demo","play"],["guide","Guide","/how-it-works","grid"],["luma","Luma","/luma","luma"],["lumaquiz","LumaQuiz","/lumaquiz","sparkles"],["pro","Lumaris Pro","/pro","sparkles"],["about-us","\xC0 propos","/about-us","team"],["security","S\xE9curit\xE9","/security","shield"]],action:"site"}:{items:[["top","Accueil","#top","home"],["platform","Plateforme","#platform","grid"],["intelligence","Intelligence","#intelligence","sparkles"],["workspace","Workspace","#workspace","files"],["focus","Focus","#focus","tools"]],action:"landing"}}function q(t){const i=t.items.map(([r,o,d,n])=>`
     <a class="feature" data-route="${r}" title="${o}" aria-label="${o}" href="${d}">

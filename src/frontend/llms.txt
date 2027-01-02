@@ -1,0 +1,32 @@
+# Lumaris
+
+> Lumaris est un espace de travail étudiant tout-en-un : devoirs et échéances, cours et supports, flashcards et quiz, notes synchronisées depuis ÉcoleDirecte, assistants IA pour réviser et résumer, assistante vocale Luma et application compagnon LumaQuiz pour réviser en groupe. Disponible sur le web, iOS, iPadOS, macOS, Android et Windows.
+
+Lumaris (https://lumaris.fr.eu.org) est un projet scolaire open source développé par Lumaris-team (https://github.com/Lumaris-team). L'espace de travail s'appelle « Workspace » et se découvre sans compte via la démo.
+
+## Fonctionnalités
+
+- **Devoirs & planning** : suivi des devoirs, échéances et interrogations, agenda et emploi du temps.
+- **Révisions** : flashcards, quiz et fiches de synthèse par matière.
+- **ÉcoleDirecte** : synchronisation des notes, bulletins, emplois du temps et cahier de textes.
+- **Assistants IA** : résumé de cours, génération d'exercices, questions-réponses sur les chapitres, plusieurs modèles IA au choix par contexte.
+- **Luma** : assistante vocale intégrée à Lumaris.
+- **Lumaris Pro** : formule annuelle à 99 €, avec Luma à la voix, les outils IA des chapitres, la synthèse globale et l’intégration ÉcoleDirecte. Deux semaines sont offertes à la création de chaque compte. Le renouvellement est manuel et les données associées restent conservées après la période Pro.
+- **LumaQuiz** : application compagnon pour des sessions de quiz en direct en groupe, sans compte (pseudo + code à 6 chiffres).
+- **Fichiers** : espace de stockage intégré (intégration MEGA.nz).
+
+## Pages
+
+- [Accueil](https://lumaris.fr.eu.org/): présentation du Workspace et de toutes les fonctionnalités.
+- [Luma](https://lumaris.fr.eu.org/luma): présentation de l’assistante vocale Lumaris.
+- [Lumaris Pro](https://lumaris.fr.eu.org/pro): formule Pro, fonctionnalités IA, Luma, ÉcoleDirecte, tarif et fonctionnement annuel.
+- [Démo](https://lumaris.fr.eu.org/demo): visite guidée du Workspace sur le web et de l'app iPhone, sans compte.
+- [Comment ça marche](https://lumaris.fr.eu.org/how-it-works): le parcours complet, du cours de lundi à la dernière révision, avec ou sans ÉcoleDirecte.
+- [LumaQuiz](https://lumaris.fr.eu.org/lumaquiz): rejoindre une session de quiz en direct.
+- [À propos](https://lumaris.fr.eu.org/about-us): Lumaris-team, projet scolaire open source.
+- [Sécurité & confidentialité](https://lumaris.fr.eu.org/security): données collectées, RGPD et services reliés.
+- [Aide](https://lumaris.fr.eu.org/help): réponses rapides et contact de l’équipe.
+
+## Contact & support
+
+E-mail : team@support.lumaris.fr.eu.org (réponse sans délai garanti) — organisation : https://github.com/Lumaris-team
