@@ -183,3 +183,52 @@ test('apple-app-site-association enables universal links for LumaQuiz', async ()
   assert.ok(detail?.appIDs?.includes('Q52JTDXG79.com.danielersen.lumaris'));
   assert.ok(detail?.components?.some(component => component['/'] === '/lumaquiz'));
 });
+
+test('static cache headers and private robots headers are configured safely', async () => {
+  assert.equal(headersFor('/assets/models/homepage.glb').get('cache-control'), 'public, max-age=86400, stale-while-revalidate=604800');
+  assert.equal(headersFor('/account-assets/other/mega.png').get('cache-control'), 'public, max-age=86400, stale-while-revalidate=604800');
+  assert.doesNotMatch(headersFor('/assets/logo/lumaris.png').get('cache-control'), /immutable/);
+  assert.match(headersFor('/assets/preview/home-desktop.png').get('cache-control'), /max-age=2592000/);
+  assert.match(headersFor('/lib/film.js').get('cache-control'), /stale-while-revalidate=/);
+  assert.match(headersFor('/').get('cache-control'), /must-revalidate/);
+  assert.match(headersFor('/demo').get('cache-control'), /must-revalidate/);
+  for (const path of ['/account/demo/pages/home', '/account-pages/home/', '/sign-in-card', '/code-sandbox']) {
+    assert.equal(headersFor(path).get('x-robots-tag'), 'noindex, nofollow', path);
+  }
+  const signInCardHeaders = headersFor('/pages/sign-in/card');
+  assert.equal(signInCardHeaders.get('cache-control'), 'private, no-cache');
+  assert.equal(signInCardHeaders.get('x-robots-tag'), 'noindex, nofollow');
+  assert.equal(headersFor('/account/demo/pages/home').get('cache-control'), 'private, no-cache');
+  for (const path of ['/', '/luma', '/pro', '/demo', '/how-it-works', '/lumaquiz', '/about-us', '/security', '/help']) {
+    assert.equal(headersFor(path).get('x-robots-tag'), undefined, path);
+  }
+});
+
+test('demo film fullscreen control stays hover/focus-only and hero reveals cover public pages', async () => {
+  const filmCss = await read('/styles/film.css');
+  assert.match(filmCss, /\.film:is\(:hover, \.show\) \.film-bar > \*, \.film-bar:has\(:focus-visible\) > \* \{ opacity: 1; \}/);
+  assert.match(filmCss, /\.film\.idle \.film-bar > button:first-child \{ opacity: 1; \}/);
+  assert.doesNotMatch(filmCss, /\.film\.idle \.film-bar > \* \{ opacity: 1; \}/);
+  const filmJs = await read('/lib/film.js');
+  assert.match(filmJs, /lumaris_media_volume/);
+  assert.match(filmJs, /lumaris_luma_voice_muted/);
+  assert.match(filmJs, /volumechange/);
+  const publicCss = await read('/pages/style.css');
+  for (const selector of ['.page-hero > div:first-child', '.demo-hero > div:first-child', '.help-hero-copy', '.team-intro', '.luma-public-copy', '.pro-hero-copy', '.join > section:first-child']) {
+    assert.ok(publicCss.includes(selector), selector);
+  }
+  const heroJs = await read('/lib/hero.js');
+  assert.match(heroJs, /data-lumaris-reduce-motion|lumarisReduceMotion/);
+  assert.match(heroJs, /webglcontextrestored/);
+});
+
+test('AI model menu keeps level headings and avoids clipping on narrow laptops', async () => {
+  const menuJs = await read('/account-pages/ai/model-menu.js');
+  assert.match(menuJs, /levelHeading\("Fonction"\)/);
+  assert.match(menuJs, /levelHeading\("Fournisseur"\)/);
+  assert.match(menuJs, /levelHeading\("Modèle"\)/);
+  const aiCss = await read('/account-pages/ai/style.css');
+  assert.match(aiCss, /calc\(100vw - var\(--ai-sidebar\) - 48px\)/);
+  assert.match(aiCss, /min-height:\s*44px/);
+  assert.match(aiCss, /max-height:\s*920px/);
+});

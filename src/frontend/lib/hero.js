@@ -51,62 +51,99 @@ function compile(gl, type, source) {
 /** Adds the animation behind `section`. Does nothing when it is not wanted. */
 export function mountHero(section) {
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  if (motion.matches || section.querySelector("canvas")) return;
+  const isReduced = () => motion.matches || document.documentElement.dataset.lumarisReduceMotion === "true";
+  if (isReduced() || section.querySelector("canvas")) return;
   const canvas = document.createElement("canvas");
   canvas.className = "hero-tiles";
   canvas.setAttribute("aria-hidden", "true");
   const gl = canvas.getContext("webgl", { antialias: false, depth: false, powerPreference: "low-power" });
   if (!gl) return;
 
-  const program = gl.createProgram();
-  gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, VERTEX));
-  gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, FRAGMENT));
-  gl.bindAttribLocation(program, 0, "at");
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
-  gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  const uniform = Object.fromEntries(["size", "pointer", "ratio", "time"].map((name) => [name, gl.getUniformLocation(program, name)]));
+  let resources = null;
+  function createResources() {
+    const program = gl.createProgram();
+    if (!program) return false;
+    const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
+    const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
+    gl.attachShader(program, vertex);
+    gl.attachShader(program, fragment);
+    gl.bindAttribLocation(program, 0, "at");
+    gl.linkProgram(program);
+    gl.deleteShader(vertex);
+    gl.deleteShader(fragment);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      gl.deleteProgram(program);
+      return false;
+    }
+    const buffer = gl.createBuffer();
+    if (!buffer) {
+      gl.deleteProgram(program);
+      return false;
+    }
+    const uniform = Object.fromEntries(["size", "pointer", "ratio", "time"].map((name) => [name, gl.getUniformLocation(program, name)]));
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    resources = { program, buffer, uniform };
+    return true;
+  }
+  if (!createResources()) return;
 
   section.classList.add("has-hero-tiles");
   section.prepend(canvas);
-  let width = 0, height = 0, frame = 0, visible = true, time = 0, last = 0, lost = false;
+  let width = 0, height = 0, ratio = 1, frame = 0, visible = true, time = 0, last = 0, lost = false;
   const pointer = [-999, -999];
 
+  function resizeGL() {
+    if (lost || !resources) return;
+    gl.useProgram(resources.program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, resources.buffer);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(resources.uniform.size, width, height);
+    gl.uniform1f(resources.uniform.ratio, ratio);
+  }
+
   function draw(now) {
+    if (lost || !resources) return;
     // After a pause, continue where the animation stopped.
     time += Math.min(.05, last ? (now - last) / 1000 : 0);
     last = now;
-    gl.uniform1f(uniform.time, time);
-    gl.uniform2f(uniform.pointer, pointer[0], pointer[1]);
+    gl.useProgram(resources.program);
+    gl.uniform1f(resources.uniform.time, time);
+    gl.uniform2f(resources.uniform.pointer, pointer[0], pointer[1]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     frame = requestAnimationFrame(draw);
   }
   function refresh() {
     cancelAnimationFrame(frame);
     last = 0;
-    canvas.hidden = lost || motion.matches;
+    canvas.hidden = lost || isReduced();
     if (width && visible && !document.hidden && !canvas.hidden) frame = requestAnimationFrame(draw);
   }
 
   new ResizeObserver(() => {
-    const ratio = Math.min(devicePixelRatio || 1, 1.5);
+    ratio = Math.min(devicePixelRatio || 1, 1.5);
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.uniform2f(uniform.size, width, height);
-    gl.uniform1f(uniform.ratio, ratio);
+    resizeGL();
     refresh();
   }).observe(canvas);
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; refresh(); }).observe(canvas);
   document.addEventListener("visibilitychange", refresh);
   motion.addEventListener("change", refresh);
-  canvas.addEventListener("webglcontextlost", () => { lost = true; refresh(); });
+  new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ["data-lumaris-reduce-motion"] });
+  canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); lost = true; refresh(); });
+  canvas.addEventListener("webglcontextrestored", () => {
+    lost = !createResources();
+    if (!lost) resizeGL();
+    refresh();
+  });
   section.addEventListener("pointermove", (event) => {
     if (event.pointerType === "touch") return;
     const box = canvas.getBoundingClientRect();

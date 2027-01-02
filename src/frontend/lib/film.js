@@ -15,6 +15,26 @@ const ICONS = {
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches ||
   document.documentElement.dataset.lumarisReduceMotion === "true";
 
+const VOLUME_KEY = "lumaris_media_volume";
+const MUTED_KEY = "lumaris_luma_voice_muted";
+const readStoredVolume = () => {
+  try {
+    const raw = localStorage.getItem(VOLUME_KEY);
+    if (raw === null) return 1;
+    const value = Number(raw);
+    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+  } catch { return 1; }
+};
+const writeStoredVolume = (value) => {
+  try { localStorage.setItem(VOLUME_KEY, String(Math.min(1, Math.max(0, value)))); } catch { /* private browsing */ }
+};
+const readStoredMuted = () => {
+  try { return localStorage.getItem(MUTED_KEY) === "true"; } catch { return false; }
+};
+const writeStoredMuted = (value) => {
+  try { localStorage.setItem(MUTED_KEY, String(Boolean(value))); } catch { /* private browsing */ }
+};
+
 function mount(box) {
   box.innerHTML = `<iframe title="Aperçu animé de Lumaris" tabindex="-1" aria-hidden="true" sandbox="allow-scripts"></iframe>
     <video tabindex="-1" aria-hidden="true" preload="none" playsinline loop></video>
@@ -42,9 +62,14 @@ function mount(box) {
   let time = 0;
   let duration = 0;      // Connue quand la version HTML est prête.
   let wanted = !calm();  // Lecture souhaitée : seul le bouton Pause la retire.
-  // Le volume reste à 100 % de celui de la machine : machine basse, film bas ;
-  // machine coupée, film muet. Un navigateur ne donne pas ce niveau à la page.
-  let muted = false;
+  // Aucune API web ne permet de lire le volume global du système.
+  // On synchronise uniquement les réglages audio accessibles à Lumaris (volume média & muet).
+  let volume = readStoredVolume();
+  let muted = readStoredMuted();
+  audio.volume = volume;
+  audio.muted = muted;
+  video.volume = volume;
+  video.muted = muted;
   let blocked = false;   // Le navigateur attend un premier geste avant tout son.
   let visible = false;
   let held = false;      // Le curseur est tenu.
@@ -98,6 +123,8 @@ function mount(box) {
   }
 
   function playSound() {
+    audio.volume = volume;
+    audio.muted = muted;
     if (muted || blocked) return audio.pause();
     if (!audio.src) audio.src = `${BASE}lumaris.m4a`;
     if (Math.abs(audio.currentTime - time) > 0.3) audio.currentTime = time;
@@ -161,7 +188,7 @@ function mount(box) {
     sync();
     video.controls = true;
     video.muted = muted;
-    video.volume = 1;
+    video.volume = volume;
     place();
     // La lecture et le plein écran doivent être demandés pendant le clic.
     if (wanted) video.play().catch(() => {});
@@ -176,6 +203,11 @@ function mount(box) {
     // L'iPhone met toujours en pause à la fermeture : ce n'est pas un choix du visiteur.
     if (askFull && placed) wanted = !video.paused;
     muted = video.muted;
+    volume = Number.isFinite(video.volume) ? Math.min(1, Math.max(0, video.volume)) : volume;
+    audio.muted = muted;
+    audio.volume = volume;
+    writeStoredMuted(muted);
+    writeStoredVolume(volume);
     full = false;
     video.pause();
     video.controls = false;
@@ -187,6 +219,16 @@ function mount(box) {
     if ((document.fullscreenElement || document.webkitFullscreenElement) !== video) closeFull();
   }
   video.addEventListener("loadedmetadata", place);
+  video.addEventListener("volumechange", () => {
+    if (!full) return;
+    volume = Number.isFinite(video.volume) ? Math.min(1, Math.max(0, video.volume)) : volume;
+    muted = video.muted;
+    audio.volume = volume;
+    audio.muted = muted;
+    writeStoredVolume(volume);
+    writeStoredMuted(muted);
+    buttons();
+  });
   video.addEventListener("error", () => {
     sources.shift();
     if (sources.length) {
@@ -208,8 +250,24 @@ function mount(box) {
   sound.addEventListener("click", () => {
     muted = !(muted || blocked);
     blocked = false;
+    audio.muted = muted;
+    video.muted = muted;
+    writeStoredMuted(muted);
     buttons();
     sync();
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key === VOLUME_KEY) {
+      volume = readStoredVolume();
+      audio.volume = volume;
+      video.volume = volume;
+    } else if (event.key === MUTED_KEY) {
+      muted = readStoredMuted();
+      audio.muted = muted;
+      video.muted = muted;
+      buttons();
+      sync();
+    }
   });
   // Dès le premier geste sur la page, le son bloqué par le navigateur revient.
   const unlock = (event) => {

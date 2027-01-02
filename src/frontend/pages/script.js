@@ -169,8 +169,9 @@ const scenes = new IntersectionObserver(entries => {
 }, {rootMargin:'500px'});
 document.querySelectorAll('.stage canvas, .art canvas').forEach(canvas => scenes.observe(canvas));
 
-// The home page already opens on its own 3D scene.
-const hero = !story && document.querySelector('main h1')?.closest('section');
+// The home and sign-in pages already mount their own 3D scene.
+const heroCandidate = !story && !document.body.classList.contains('sign-in') && document.querySelector('main h1')?.closest('section');
+const hero = heroCandidate?.classList.contains('signup-card') ? heroCandidate.parentElement : heroCandidate;
 if (hero) import('/lib/hero.js').then(({ mountHero }) => mountHero(hero)).catch(() => { /* Decoration only. */ });
 
 let showDemo, showGuide;

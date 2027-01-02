@@ -33,6 +33,46 @@ export function edExtensionGtkAuto() {
   return !!ext && ext.gtkAuto !== false;
 }
 
+// Navigateur pour lequel l'extension a été construite (chrome, edge, opera,
+// firefox, safari) — null si le marqueur est ancien et ne le porte pas.
+export function edExtensionBrowser() {
+  hydrateExtensionInfo();
+  return window.__LUMARIS_ED_CONNECT?.browser || null;
+}
+
+// Handshake actif : la page demande et le content script répond, même quand le
+// marqueur passif a été manqué (script injecté après le chargement du module).
+export function pingEdExtension(timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    const challenge = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    let done = false;
+    let timer;
+    const finish = (info) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      window.removeEventListener("lumaris-ed-connect-ready", onReady);
+      resolve(info || null);
+    };
+    const onReady = (event) => {
+      const info = parseBridgeDetail(event.detail);
+      if (!info || info.challenge !== challenge || typeof info.gtkAuto !== "boolean") return;
+      const { challenge: _challenge, ...verifiedInfo } = info;
+      window.__LUMARIS_ED_CONNECT = verifiedInfo;
+      finish(verifiedInfo);
+    };
+    window.addEventListener("lumaris-ed-connect-ready", onReady);
+    timer = setTimeout(() => {
+      // A marker can survive after the extension was disabled. A timeout means
+      // there was no live content-script response in this tab.
+      window.__LUMARIS_ED_CONNECT = null;
+      try { document.documentElement?.removeAttribute("data-lumaris-ed-connect"); } catch { /* detached document */ }
+      finish(null);
+    }, timeoutMs);
+    try { window.dispatchEvent(new CustomEvent("lumaris-ed-connect-ping", { detail: challenge })); } catch { /* no listener */ }
+  });
+}
+
 function parseBridgeDetail(detail) {
   if (typeof detail !== "string") return detail && typeof detail === "object" ? detail : null;
   try { return JSON.parse(detail); } catch { return null; }
@@ -277,6 +317,9 @@ async function runEdNativeFlow({ user, pass, onStatus, onQcm }) {
 
 function detectBrowser() {
   const ua = navigator.userAgent;
+  // iOS : toutes les navigatrices sont WebKit et aucune ne peut charger
+  // l'extension — seul le relais Safari de l'app Lumaris fonctionne.
+  if (/iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return "ios";
   if (/edg\//i.test(ua)) return "edge";
   if (/opr\//i.test(ua) || /opera/i.test(ua)) return "opera";
   if (/firefox/i.test(ua)) return "firefox";
@@ -329,19 +372,27 @@ const BROWSER_INSTALL = {
 };
 
 // Safari : l'extension est fournie avec l'app Lumaris (iPhone, iPad, Mac).
-function safariCardHTML(detected) {
-  const mac = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
-  const store = appStoreUrl(mac ? "mac" : "ios");
-  const enable = mac
-    ? "Dans Safari → <strong>Réglages → Extensions</strong>, coche <strong>Lumaris ED Connect</strong>"
-    : "Ouvre <strong>Réglages → Apps → Safari → Extensions</strong> et active <strong>Lumaris ED Connect</strong>";
+function safariCardHTML(detected, platform = "safari") {
+  const mac = platform === "safari" && /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
+  const iosOnly = platform === "ios";
+  const store = appStoreUrl(iosOnly || !mac ? "ios" : "mac");
+  const enable = iosOnly
+    ? "Ouvre <strong>Réglages → Apps → Safari → Extensions</strong> et active <strong>Lumaris ED Connect</strong>"
+    : mac
+      ? "Dans Safari → <strong>Réglages → Extensions</strong>, coche <strong>Lumaris ED Connect</strong>"
+      : "Ouvre <strong>Réglages → Apps → Safari → Extensions</strong> et active <strong>Lumaris ED Connect</strong>";
+  const name = iosOnly ? "Safari / iOS" : "Safari";
+  const intro = iosOnly
+    ? "Sur iPhone et iPad, aucune extension ne peut être installée dans le navigateur : la connexion passe par l’app <strong>Lumaris</strong>, qui fournit l’extension à Safari."
+    : "L’extension est fournie avec l’app Lumaris (iPhone, iPad, Mac).";
   return `
     <div class="edc-browser${detected ? " is-detected" : ""}">
       <div class="edc-browser-head">
-        <strong>Safari</strong>
+        <strong>${name}</strong>
         ${detected ? `<span class="edc-badge">Navigateur détecté</span>` : ""}
       </div>
       <ol class="edc-steps">
+        <li>${intro}</li>
         <li>Installe l’app <strong>Lumaris</strong> sur cet appareil et ouvre-la une fois : l’extension est incluse</li>
         <li>${enable}</li>
         <li>Autorise-la sur <code>lumaris.fr.eu.org</code></li>
@@ -352,7 +403,8 @@ function safariCardHTML(detected) {
 }
 
 function browserCardHTML(id, detected) {
-  if (id === "safari") return safariCardHTML(detected);
+  if (id === "safari") return safariCardHTML(detected, "safari");
+  if (id === "ios") return safariCardHTML(detected, "ios");
   const b = BROWSER_INSTALL[id];
   return `
     <div class="edc-browser${detected ? " is-detected" : ""}">
@@ -365,8 +417,21 @@ function browserCardHTML(id, detected) {
     </div>`;
 }
 
+// Avertit quand l'extension détectée a été compilée pour un autre navigateur
+// (les archives chrome/edge/opera/firefox partagent le même code, mais une
+// version trop ancienne ou un build Safari sans relais peut quand même poser
+// problème — le message reste indicatif, la connexion tente quand même).
+function extensionMismatchNote() {
+  const extBrowser = edExtensionBrowser();
+  const pageBrowser = detectBrowser();
+  if (!extBrowser || pageBrowser === "ios" || extBrowser === pageBrowser) return "";
+  const ext = window.__LUMARIS_ED_CONNECT || {};
+  const names = { chrome: "Chrome", edge: "Edge", opera: "Opera", firefox: "Firefox", safari: "Safari" };
+  return `<p class="edc-note">Extension détectée : build ${esc(names[extBrowser] || extBrowser)} v${esc(String(ext.version || "?"))}, navigateur actuel : ${esc(names[pageBrowser] || pageBrowser)}. Si la connexion échoue, réinstalle l’archive prévue pour ce navigateur.</p>`;
+}
+
 function installGuideHTML(browser, notFound) {
-  const known = [...Object.keys(BROWSER_INSTALL), "safari"];
+  const known = [...Object.keys(BROWSER_INSTALL), "safari", "ios"];
   const detected = known.includes(browser) ? browser : null;
   const primary = detected || "chrome";
   const others = known.filter((b) => b !== primary);
@@ -415,6 +480,7 @@ export function openEdConnectModal({ onDone, onCancel, toast, rechecked = false 
           ${auto ? `
           <div class="edc-native">
             <p class="edc-lead"><strong>L’extension est prête.</strong> Saisis tes identifiants ÉcoleDirecte. Une question de vérification peut suivre.</p>
+            ${extensionMismatchNote()}
             <label>Identifiant ÉcoleDirecte <input class="edc-input" data-native-user autocomplete="username" placeholder="prenom.nom"></label>
             <label>Mot de passe ÉcoleDirecte <input class="edc-input" data-native-pass type="password" autocomplete="current-password"></label>
             <button class="ws-btn ws-btn-primary" type="button" data-native-go>Tout connecter</button>
@@ -433,8 +499,14 @@ export function openEdConnectModal({ onDone, onCancel, toast, rechecked = false 
     root.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => close(false)));
     root.querySelector(".ws-modal-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("ws-modal-backdrop")) close(false); });
 
-    root.querySelector("[data-recheck]")?.addEventListener("click", () => {
-      if (edExtensionGtkAuto()) return render();
+    root.querySelector("[data-recheck]")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      // Toujours vérifier le content script actif, même si un ancien marqueur
+      // passif affirme que l’extension est installée.
+      btn.disabled = true;
+      const info = await pingEdExtension(1500);
+      if (info) return render();
+      btn.disabled = false;
       // A page opened before the installation cannot see the extension.
       try { sessionStorage.setItem(RECHECK_KEY, String(Date.now())); } catch { /* the page still reloads */ }
       location.reload();

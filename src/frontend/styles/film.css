@@ -86,6 +86,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .film iframe, .film-bar, .film-bar > * { transition: none; }
-  /* Rien ne se lance seul ici : le bouton Lancer doit se voir. */
-  .film.idle .film-bar > * { opacity: 1; }
+  /* Rien ne se lance seul ici : seul le bouton Lancer doit se voir hors survol/focus. */
+  .film.idle .film-bar > button:first-child { opacity: 1; }
 }

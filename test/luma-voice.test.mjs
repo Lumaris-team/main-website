@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.window = {};
-const { announcementFor, hostedSpeech, speakWithBrowser } = await import('../src/frontend/lib/luma-voice.js');
+const { announcementFor, requestedSpeech, speakWithBrowser } = await import('../src/frontend/lib/luma-voice.js');
 
 test('Luma announces an analysis only when the request looks long', () => {
   assert.equal(announcementFor('Quelle est ma moyenne ce trimestre ?'), 'Je vais analyser tes notes, un instant.');
@@ -13,11 +13,11 @@ test('Luma announces an analysis only when the request looks long', () => {
   }
 });
 
-test('a failed hosted voice is asked only once, then the browser speaks', async () => {
+test('a failed local voice is requested only once, then the browser speaks', async () => {
   let calls = 0;
-  const request = async body => { calls++; assert.equal(body.fallback, true); throw new Error('503'); };
-  assert.equal(await hostedSpeech(request, 'Bonjour'), '');
-  assert.equal(await hostedSpeech(request, 'Encore'), '');
+  const request = async body => { calls++; assert.deepEqual(body, { text: 'Bonjour' }); throw new Error('unavailable'); };
+  assert.equal(await requestedSpeech(request, 'Bonjour'), '');
+  assert.equal(await requestedSpeech(request, 'Encore'), '');
   assert.equal(calls, 1);
 
   const spoken = [];

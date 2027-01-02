@@ -31,12 +31,19 @@ export function mountModelMenu({ root, categories, models, current, choose }) {
     return button;
   }
 
+  function levelHeading(label) {
+    const heading = document.createElement("div");
+    heading.className = "ai-model-level-title";
+    heading.textContent = label;
+    return heading;
+  }
+
   // Rebuild only the levels that depend on the one just changed, so that the
   // hovered button stays in place.
   function draw(from = 0) {
     const chosen = current();
     if (from === 0) {
-      columns[0].replaceChildren(...categories().map(({ id, name }) => {
+      columns[0].replaceChildren(levelHeading("Fonction"), ...categories().map(({ id, name }) => {
         const count = models(id).length;
         const button = item(name, {
           selected: id === chosen.category, open: id === view.category,
@@ -48,7 +55,7 @@ export function mountModelMenu({ root, categories, models, current, choose }) {
       }));
     }
     if (from <= 1) {
-      columns[1].replaceChildren(...brands(view.category).map((brand) => {
+      columns[1].replaceChildren(levelHeading("Fournisseur"), ...brands(view.category).map((brand) => {
         const button = item(brand, {
           selected: brand === chosen.brand && view.category === chosen.category,
           open: brand === view.brand, onPick: () => show(1, brand, true),
@@ -57,7 +64,7 @@ export function mountModelMenu({ root, categories, models, current, choose }) {
         return button;
       }));
     }
-    columns[2].replaceChildren(...models(view.category).filter((model) => model.brand === view.brand).map((model) =>
+    columns[2].replaceChildren(levelHeading("Modèle"), ...models(view.category).filter((model) => model.brand === view.brand).map((model) =>
       item(model.name, {
         selected: model.id === chosen.model && view.category === chosen.category,
         onPick: () => { choose(view.category, view.brand, model.id); close(true); },
@@ -65,7 +72,7 @@ export function mountModelMenu({ root, categories, models, current, choose }) {
   }
 
   function mark(level, label) {
-    for (const button of columns[level].children) {
+    for (const button of columns[level].querySelectorAll("button")) {
       button.dataset.open = String(button.firstChild.textContent === label);
     }
   }
@@ -88,8 +95,12 @@ export function mountModelMenu({ root, categories, models, current, choose }) {
     clearTimeout(closing);
     if (!menu.hidden) return;
     const chosen = current();
-    view.category = chosen.category;
-    view.brand = chosen.brand || brands(chosen.category)[0] || null;
+    const fallbackCategory = models(chosen.category).length
+      ? chosen.category
+      : categories().find(({ id }) => models(id).length)?.id || chosen.category;
+    view.category = fallbackCategory;
+    const availableBrands = brands(view.category);
+    view.brand = availableBrands.includes(chosen.brand) ? chosen.brand : availableBrands[0] || null;
     draw();
     menu.hidden = false;
     bubble.setAttribute("aria-expanded", "true");

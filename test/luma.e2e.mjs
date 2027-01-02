@@ -64,12 +64,14 @@ test('Luma listens on opening, buffers while locked, never records over speech, 
     if (url.pathname === '/__luma-test') return route.fulfill({ contentType: 'text/html', body: html });
     if (url.pathname === '/lib/auth.js') return route.fulfill({ contentType: 'text/javascript', body: 'export async function authedFetch(path, options) { return fetch(path, options); }' });
     if (url.pathname === '/lib/luma-voice.js') return route.fulfill({ contentType: 'text/javascript', body: await read('lib/luma-voice.js') });
+    if (url.pathname === '/lib/local-voice.js') return route.fulfill({ contentType: 'text/javascript', body: await read('lib/local-voice.js') });
+    if (url.pathname === '/lib/speech-text.js') return route.fulfill({ contentType: 'text/javascript', body: await read('lib/speech-text.js') });
     if (url.pathname === '/lib/select.js') return route.fulfill({ contentType: 'text/javascript', body: '' });
     if (url.pathname === '/api/luma/speak') { calls.speak++; return route.fulfill({ status: 503, json: { error: 'luma_unavailable' } }); }
     if (url.pathname === '/navbar.js' || url.pathname === '/styles/sidebar.css' || url.pathname === '/styles/block.css') return route.fulfill({ body: '' });
-    if (url.pathname === '/pages/luma/style.css') return route.fulfill({ contentType: 'text/css', body: await read('account-pages/luma/style.css') });
-    if (url.pathname === '/pages/luma/script.js') return route.fulfill({ contentType: 'text/javascript', body: await read('account-pages/luma/script.js') });
-    if (url.pathname === '/pages/luma/galaxy.js') return route.fulfill({ contentType: 'text/javascript', body: await read('account-pages/luma/galaxy.js') });
+    if (url.pathname === '/account-pages/luma/style.css') return route.fulfill({ contentType: 'text/css', body: await read('account-pages/luma/style.css') });
+    if (url.pathname === '/account-pages/luma/script.js') return route.fulfill({ contentType: 'text/javascript', body: await read('account-pages/luma/script.js') });
+    if (url.pathname === '/account-pages/luma/galaxy.js') return route.fulfill({ contentType: 'text/javascript', body: await read('account-pages/luma/galaxy.js') });
     if (url.pathname === '/api/luma/history') return route.fulfill({ json: { messages: [] } });
     if (url.pathname === '/api/settings/workspace' && route.request().method() === 'GET') return route.fulfill({ json: { prefs: {} } });
     if (url.pathname === '/api/settings/workspace' && route.request().method() === 'PUT') {
@@ -124,7 +126,7 @@ test('Luma listens on opening, buffers while locked, never records over speech, 
   assert.equal(await page.evaluate(() => window.__recognitions.length), 4, 'the announcement does not open the microphone');
   await page.evaluate(() => window.__finishLumaSpeech());
   await page.waitForFunction(() => window.__recognitions.length === 5);
-  assert.equal(calls.speak, 1, 'an unavailable hosted voice is not asked again');
+  assert.equal(calls.speak, 0, 'local voice must never request quota-backed server speech');
 
   await page.locator('#mute-toggle').click();
   await page.waitForTimeout(20);

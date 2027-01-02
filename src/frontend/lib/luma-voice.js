@@ -96,7 +96,7 @@ function readable(text) {
 
 // ---------- Luma's own voice ----------
 let proven = readProven();
-let hostedOff = false;
+let voiceOff = false;
 let retryAt = 0;
 let probe = Promise.resolve();
 
@@ -112,10 +112,10 @@ function setProven(value) {
 /** The device will have Luma's voice: until then, replies are shown as text. */
 export function expectOwnVoice() { setProven(true); }
 
-async function askHosted(request, text) {
-  if (hostedOff || Date.now() < retryAt) return "";
+async function askVoice(request, text) {
+  if (voiceOff || Date.now() < retryAt) return "";
   try {
-    const result = await request({ text, fallback: true });
+    const result = await request({ text });
     if (result?.reason === "loading") return "";
     if (!result?.audio) {
       // Luma's voice cannot run here: this device may use the browser voice.
@@ -126,17 +126,17 @@ async function askHosted(request, text) {
     return `data:${/^audio\/[\w.+-]+$/.test(result.mime) ? result.mime : "audio/wav"};base64,${result.audio}`;
   } catch {
     if (proven) retryAt = Date.now() + RETRY_DELAY;
-    else hostedOff = true;
+    else voiceOff = true;
     return "";
   }
 }
 
 /** Audio as a data URL, or "" when Luma's voice is not available. */
-export function hostedSpeech(request, text) {
-  if (proven) return askHosted(request, text);
+export function requestedSpeech(request, text) {
+  if (proven) return askVoice(request, text);
   // Until the first answer, requests wait for each other: an account without
   // this voice is asked only once.
-  const result = probe.then(() => askHosted(request, text));
+  const result = probe.then(() => askVoice(request, text));
   probe = result.then(() => {}, () => {});
   return result;
 }
@@ -151,7 +151,7 @@ async function announcementAudio(request, text) {
     const hit = await cache.match(cacheKey(text));
     if (hit) return await hit.blob();
   } catch { /* Cache Storage is optional. */ }
-  const audio = await hostedSpeech(request, text);
+  const audio = await requestedSpeech(request, text);
   if (!audio) return "";
   const blob = await (await fetch(audio)).blob();
   try { await cache?.put(cacheKey(text), new Response(blob)); } catch { /* full or refused storage */ }
@@ -199,10 +199,20 @@ if (hasDocument) {
   }
 }
 
+function readMediaVolume() {
+  try {
+    const raw = window.localStorage?.getItem("lumaris_media_volume");
+    if (raw === null || raw === undefined) return 1;
+    const value = Number(raw);
+    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+  } catch { return 1; }
+}
+
 async function playAudio(audio, length, onStop, onStart) {
   if (!window.Audio) return false;
   player ||= new window.Audio();
-  player.volume = 1; // The device decides how loud it is.
+  // Synchronize with Lumaris's app-accessible volume; browsers cannot read global OS volume.
+  player.volume = readMediaVolume();
   const source = typeof audio === "string" ? audio : URL.createObjectURL(audio);
   let timer = 0;
   try {
@@ -279,7 +289,7 @@ export async function speakWithBrowser(text, onStop = () => {}) {
 /** Starts producing the audio; call playSpeech when it is its turn to be heard. */
 export function prepareSpeech(request, raw) {
   const text = readable(raw);
-  const audio = text ? (isAnnouncement(text) ? announcementAudio : hostedSpeech)(request, text) : Promise.resolve("");
+  const audio = text ? (isAnnouncement(text) ? announcementAudio : requestedSpeech)(request, text) : Promise.resolve("");
   return { text, audio: audio.catch(() => "") };
 }
 
